@@ -107,3 +107,4 @@ CREATE TABLE ai_chat_messages (
 | `POST` | `/api/courses/{id}/ai/chat` | Enrolled Student | Ask AI question with RAG similarity retrieval |
 | `GET` | `/api/courses/{id}/ai/history` | Enrolled Student | Retrieve past chat conversation turns |
 | `DELETE`| `/api/courses/{id}/ai/history` | Enrolled Student | Clear AI conversation history |
+
