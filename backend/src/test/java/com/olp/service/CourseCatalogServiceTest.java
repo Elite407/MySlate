@@ -8,7 +8,6 @@ import com.olp.repository.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -28,7 +27,6 @@ class CourseCatalogServiceTest {
     @Mock private EnrollmentRepository enrollmentRepository;
     @Mock private UserRepository userRepository;
 
-    @InjectMocks
     private CourseCatalogService service;
 
     private Course course;
@@ -36,13 +34,17 @@ class CourseCatalogServiceTest {
 
     @BeforeEach
     void setUp() {
+        service = new CourseCatalogService(courseRepository, lectureRepository, bookmarkRepository,
+                enrollmentRepository, userRepository,
+                new CatalogSnapshotProvider(courseRepository, lectureRepository, reviewRepository));
         instructor = new User("Ivy", "ivy@olp.com", "hash", "instructor", "active");
         instructor.setId(10);
         course = new Course(instructor, "Java", "desc");
         course.setId(1);
         Lecture lecture = new Lecture(course, "Intro", "https://youtu.be/dQw4w9WgXcQ", "dQw4w9WgXcQ", 1);
         lecture.setId(100);
-        when(courseRepository.findById(1)).thenReturn(Optional.of(course));
+        lenient().when(courseRepository.findById(1)).thenReturn(Optional.of(course));
+        lenient().when(courseRepository.findByIdWithInstructor(1)).thenReturn(Optional.of(course));
         when(lectureRepository.findByCourseIdOrderByOrderIndexAsc(1)).thenReturn(List.of(lecture));
     }
 

@@ -8,7 +8,6 @@ import com.olp.entity.Course;
 import com.olp.entity.CourseStatus;
 import com.olp.entity.Enrollment;
 import com.olp.entity.Lecture;
-import com.olp.entity.Review;
 import com.olp.entity.User;
 import com.olp.exception.InvalidCredentialsException;
 import com.olp.exception.ResourceNotFoundException;
@@ -17,7 +16,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.access.AccessDeniedException;
@@ -41,7 +39,6 @@ class CourseCatalogServiceExtraTest {
     @Mock private EnrollmentRepository enrollmentRepository;
     @Mock private UserRepository userRepository;
 
-    @InjectMocks
     private CourseCatalogService service;
 
     private User instructor;
@@ -49,6 +46,9 @@ class CourseCatalogServiceExtraTest {
 
     @BeforeEach
     void setUp() {
+        service = new CourseCatalogService(courseRepository, lectureRepository, bookmarkRepository,
+                enrollmentRepository, userRepository,
+                new CatalogSnapshotProvider(courseRepository, lectureRepository, reviewRepository));
         instructor = new User("Ivy", "ivy@olp.com", "hash", "instructor", "active");
         instructor.setId(10);
         student = new User("Sam", "sam@olp.com", "hash", "student", "active");
@@ -67,8 +67,23 @@ class CourseCatalogServiceExtraTest {
         return l;
     }
 
-    private Review review() {
-        return new Review(30, 1, 5, "nice");
+    private ReviewRepository.CourseReviewStats stats(int courseId, long total, Double average) {
+        return new ReviewRepository.CourseReviewStats() {
+            public Integer getCourseId() { return courseId; }
+            public long getTotal() { return total; }
+            public Double getAverage() { return average; }
+        };
+    }
+
+    private LectureRepository.CourseLectureCount lectureCount(int courseId, long total) {
+        return new LectureRepository.CourseLectureCount() {
+            public Integer getCourseId() { return courseId; }
+            public long getTotal() { return total; }
+        };
+    }
+
+    private void givenPublished(Course... courses) {
+        when(courseRepository.findAllByStatusWithInstructor(CourseStatus.PUBLISHED)).thenReturn(List.of(courses));
     }
 
     // ===== resolveUserOptional / resolveUser =====
@@ -149,15 +164,12 @@ class CourseCatalogServiceExtraTest {
     // ===== getPublishedCourses =====
 
     @Test
-    void testGetPublishedCourses_Anonymous_ReturnsOnlyPublishedWithComputedStats() {
+    void testGetPublishedCourses_Anonymous_ReturnsPublishedWithBatchedStats() {
         Course java = course(1, "Java Basics", "Learn Java", CourseStatus.PUBLISHED);
         Course python = course(2, "Python", null, CourseStatus.PUBLISHED);
-        Course draft = course(3, "Draft course", "wip", CourseStatus.DRAFT);
-        when(courseRepository.findAll()).thenReturn(List.of(java, python, draft));
-        when(lectureRepository.countByCourseId(1)).thenReturn(12);
-        when(reviewRepository.findAverageRatingByCourseId(1)).thenReturn(4.26);
-        when(reviewRepository.findAverageRatingByCourseId(2)).thenReturn(null);
-        when(reviewRepository.findByCourseIdOrderByCreatedAtDesc(1)).thenReturn(List.of(review(), review()));
+        givenPublished(java, python);
+        when(lectureRepository.countByCourseIds(List.of(1, 2))).thenReturn(List.of(lectureCount(1, 12)));
+        when(reviewRepository.findReviewStatsByCourseIds(List.of(1, 2))).thenReturn(List.of(stats(1, 2, 4.26)));
 
         List<PublicCourseResponse> result = service.getPublishedCourses(null, null);
 
@@ -187,11 +199,9 @@ class CourseCatalogServiceExtraTest {
     void testGetPublishedCourses_LoggedInUser_FlagsEnrolledAndBookmarkedPerCourse() {
         Course java = course(1, "Java Basics", "Learn Java", CourseStatus.PUBLISHED);
         Course python = course(2, "Python", "Learn Python", CourseStatus.PUBLISHED);
-        when(courseRepository.findAll()).thenReturn(List.of(java, python));
-        when(enrollmentRepository.existsByStudentIdAndCourseId(20, 1)).thenReturn(true);
-        when(enrollmentRepository.existsByStudentIdAndCourseId(20, 2)).thenReturn(false);
-        when(bookmarkRepository.existsByStudentIdAndCourseId(20, 1)).thenReturn(false);
-        when(bookmarkRepository.existsByStudentIdAndCourseId(20, 2)).thenReturn(true);
+        givenPublished(java, python);
+        when(enrollmentRepository.findEnrolledCourseIds(20, List.of(1, 2))).thenReturn(List.of(1));
+        when(bookmarkRepository.findBookmarkedCourseIds(20, List.of(1, 2))).thenReturn(List.of(2));
 
         List<PublicCourseResponse> result = service.getPublishedCourses(null, student);
 
@@ -205,7 +215,7 @@ class CourseCatalogServiceExtraTest {
     void testGetPublishedCourses_CourseWithoutInstructor_UsesFallbackName() {
         Course orphan = new Course(null, "Orphan", "no owner", CourseStatus.PUBLISHED);
         orphan.setId(4);
-        when(courseRepository.findAll()).thenReturn(List.of(orphan));
+        givenPublished(orphan);
 
         PublicCourseResponse response = service.getPublishedCourses(null, null).get(0);
 
@@ -217,7 +227,7 @@ class CourseCatalogServiceExtraTest {
     void testGetPublishedCourses_SearchMatchesTitleCaseInsensitivelyAndTrimsInput() {
         Course java = course(1, "Java Basics", "Learn programming", CourseStatus.PUBLISHED);
         Course python = course(2, "Python", "Learn scripting", CourseStatus.PUBLISHED);
-        when(courseRepository.findAll()).thenReturn(List.of(java, python));
+        givenPublished(java, python);
 
         List<PublicCourseResponse> result = service.getPublishedCourses("  JAVA ", null);
 
@@ -229,7 +239,7 @@ class CourseCatalogServiceExtraTest {
     void testGetPublishedCourses_SearchMatchesDescription() {
         Course java = course(1, "Java Basics", "Learn programming", CourseStatus.PUBLISHED);
         Course sql = course(2, "SQL", "Databases", CourseStatus.PUBLISHED);
-        when(courseRepository.findAll()).thenReturn(List.of(java, sql));
+        givenPublished(java, sql);
 
         List<PublicCourseResponse> result = service.getPublishedCourses("database", null);
 
@@ -240,26 +250,25 @@ class CourseCatalogServiceExtraTest {
     @Test
     void testGetPublishedCourses_SearchIsNullSafeForMissingDescription() {
         Course noDescription = course(1, "Go Language", null, CourseStatus.PUBLISHED);
-        when(courseRepository.findAll()).thenReturn(List.of(noDescription));
+        givenPublished(noDescription);
 
         assertTrue(service.getPublishedCourses("rust", null).isEmpty());
         assertEquals(1, service.getPublishedCourses("go", null).size());
     }
 
     @Test
-    void testGetPublishedCourses_SearchNeverReturnsUnpublishedCourses() {
-        Course draftMatch = course(1, "Java Draft", "Java", CourseStatus.DRAFT);
-        Course pendingMatch = course(2, "Java Pending", "Java", CourseStatus.PENDING_REVIEW);
-        Course rejectedMatch = course(3, "Java Rejected", "Java", CourseStatus.REJECTED);
-        when(courseRepository.findAll()).thenReturn(List.of(draftMatch, pendingMatch, rejectedMatch));
+    void testGetPublishedCourses_OnlyQueriesPublishedStatus() {
+        givenPublished();
 
         assertTrue(service.getPublishedCourses("java", null).isEmpty());
+        verify(courseRepository).findAllByStatusWithInstructor(CourseStatus.PUBLISHED);
+        verify(courseRepository, never()).findAll();
         verifyNoInteractions(lectureRepository, reviewRepository);
     }
 
     @Test
     void testGetPublishedCourses_NoMatch_ReturnsEmptyList() {
-        when(courseRepository.findAll()).thenReturn(List.of(course(1, "Java", "d", CourseStatus.PUBLISHED)));
+        givenPublished(course(1, "Java", "d", CourseStatus.PUBLISHED));
 
         assertTrue(service.getPublishedCourses("zzz-no-match", null).isEmpty());
     }
@@ -268,23 +277,24 @@ class CourseCatalogServiceExtraTest {
     void testGetPublishedCourses_BlankSearchIsTreatedAsNoSearch() {
         Course java = course(1, "Java", "d", CourseStatus.PUBLISHED);
         Course python = course(2, "Python", "d", CourseStatus.PUBLISHED);
-        when(courseRepository.findAll()).thenReturn(List.of(java, python));
+        givenPublished(java, python);
 
         assertEquals(2, service.getPublishedCourses("   ", null).size());
     }
 
     @Test
     void testGetPublishedCourses_NoCourses_ReturnsEmptyList() {
-        when(courseRepository.findAll()).thenReturn(List.of());
+        givenPublished();
 
         assertTrue(service.getPublishedCourses(null, student).isEmpty());
+        verifyNoInteractions(enrollmentRepository, bookmarkRepository);
     }
 
     // ===== getCourseDetail =====
 
     @Test
     void testGetCourseDetail_CourseNotFound_Throws() {
-        when(courseRepository.findById(99)).thenReturn(Optional.empty());
+        when(courseRepository.findByIdWithInstructor(99)).thenReturn(Optional.empty());
 
         ResourceNotFoundException ex =
                 assertThrows(ResourceNotFoundException.class, () -> service.getCourseDetail(99, student));
@@ -295,13 +305,11 @@ class CourseCatalogServiceExtraTest {
     @Test
     void testGetCourseDetail_EnrolledStudent_SeesUnmaskedLecturesAndFlags() {
         Course java = course(1, "Java Basics", "Learn Java", CourseStatus.PUBLISHED);
-        when(courseRepository.findById(1)).thenReturn(Optional.of(java));
+        when(courseRepository.findByIdWithInstructor(1)).thenReturn(Optional.of(java));
         when(lectureRepository.findByCourseIdOrderByOrderIndexAsc(1)).thenReturn(List.of(lecture(java, 100, "Intro", 1)));
         when(enrollmentRepository.existsByStudentIdAndCourseId(20, 1)).thenReturn(true);
         when(bookmarkRepository.existsByStudentIdAndCourseId(20, 1)).thenReturn(true);
-        when(reviewRepository.findAverageRatingByCourseId(1)).thenReturn(4.0);
-        when(reviewRepository.findByCourseIdOrderByCreatedAtDesc(1))
-                .thenReturn(List.of(review(), review(), review()));
+        when(reviewRepository.findReviewStatsByCourseIds(List.of(1))).thenReturn(List.of(stats(1, 3, 4.0)));
 
         CourseDetailResponse detail = service.getCourseDetail(1, student);
 
@@ -323,9 +331,8 @@ class CourseCatalogServiceExtraTest {
     @Test
     void testGetCourseDetail_NoRatingsYet_UsesDefaultRating() {
         Course java = course(1, "Java Basics", "Learn Java", CourseStatus.PUBLISHED);
-        when(courseRepository.findById(1)).thenReturn(Optional.of(java));
+        when(courseRepository.findByIdWithInstructor(1)).thenReturn(Optional.of(java));
         when(lectureRepository.findByCourseIdOrderByOrderIndexAsc(1)).thenReturn(List.of());
-        when(reviewRepository.findAverageRatingByCourseId(1)).thenReturn(null);
 
         CourseDetailResponse detail = service.getCourseDetail(1, null);
 
@@ -340,9 +347,9 @@ class CourseCatalogServiceExtraTest {
     @Test
     void testGetCourseDetail_RatingIsRoundedToOneDecimal() {
         Course java = course(1, "Java Basics", "Learn Java", CourseStatus.PUBLISHED);
-        when(courseRepository.findById(1)).thenReturn(Optional.of(java));
+        when(courseRepository.findByIdWithInstructor(1)).thenReturn(Optional.of(java));
         when(lectureRepository.findByCourseIdOrderByOrderIndexAsc(1)).thenReturn(List.of());
-        when(reviewRepository.findAverageRatingByCourseId(1)).thenReturn(3.66);
+        when(reviewRepository.findReviewStatsByCourseIds(List.of(1))).thenReturn(List.of(stats(1, 1, 3.66)));
 
         assertEquals(3.7, service.getCourseDetail(1, null).getAverageRating(), 0.0001);
     }
@@ -351,7 +358,7 @@ class CourseCatalogServiceExtraTest {
     void testGetCourseDetail_CourseWithoutInstructor_UsesFallbackName() {
         Course orphan = new Course(null, "Orphan", "no owner", CourseStatus.PUBLISHED);
         orphan.setId(1);
-        when(courseRepository.findById(1)).thenReturn(Optional.of(orphan));
+        when(courseRepository.findByIdWithInstructor(1)).thenReturn(Optional.of(orphan));
         when(lectureRepository.findByCourseIdOrderByOrderIndexAsc(1)).thenReturn(List.of());
 
         CourseDetailResponse detail = service.getCourseDetail(1, null);

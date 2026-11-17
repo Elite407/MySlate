@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -20,4 +21,20 @@ public interface ReviewRepository extends JpaRepository<Review, Integer> {
 
     @Query("SELECT AVG(r.rating) FROM Review r WHERE r.courseId = :courseId")
     Double findAverageRatingByCourseId(@Param("courseId") Integer courseId);
+
+    @Query("SELECT COUNT(r) FROM Review r WHERE r.courseId = :courseId")
+    int countByCourseId(@Param("courseId") Integer courseId);
+
+    /** Review count and average rating for many courses in one grouped query (no N+1). */
+    @Query("SELECT r.courseId AS courseId, COUNT(r) AS total, AVG(r.rating) AS average " +
+           "FROM Review r WHERE r.courseId IN :courseIds GROUP BY r.courseId")
+    List<CourseReviewStats> findReviewStatsByCourseIds(@Param("courseIds") Collection<Integer> courseIds);
+
+    interface CourseReviewStats {
+        Integer getCourseId();
+
+        long getTotal();
+
+        Double getAverage();
+    }
 }

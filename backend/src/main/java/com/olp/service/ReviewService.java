@@ -1,5 +1,6 @@
 package com.olp.service;
 
+import com.olp.config.CacheConfig;
 import com.olp.dto.CreateReviewRequest;
 import com.olp.dto.ReviewResponse;
 import com.olp.entity.Review;
@@ -8,6 +9,7 @@ import com.olp.repository.EnrollmentCheckRepository;
 import com.olp.repository.ReviewRepository;
 import com.olp.repository.UserRepository;
 import org.springframework.http.HttpStatus;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -35,6 +37,7 @@ public class ReviewService {
      * 1. Student must be enrolled in the course.
      * 2. Student can only submit one review per course.
      */
+    @CacheEvict(cacheNames = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public ReviewResponse addReview(Integer courseId, Integer studentId, CreateReviewRequest request) {
         // 1. Verify student is enrolled
         if (!enrollmentCheckRepository.isStudentEnrolled(studentId, courseId)) {

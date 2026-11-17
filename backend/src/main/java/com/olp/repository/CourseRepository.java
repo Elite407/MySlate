@@ -2,6 +2,7 @@
 package com.olp.repository;
 
 import com.olp.entity.Course;
+import com.olp.entity.CourseStatus;
 import com.olp.entity.User;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -26,6 +27,14 @@ public interface CourseRepository extends JpaRepository<Course, Integer> {
     Optional<Course> findByIdAndInstructorId(Integer id, Integer instructorId);
 
     boolean existsByIdAndInstructorId(Integer id, Integer instructorId);
+
+    // Public catalog: published courses with their instructor loaded in the same query
+    @Query("SELECT c FROM Course c JOIN FETCH c.instructor WHERE c.status = :status ORDER BY c.id ASC")
+    List<Course> findAllByStatusWithInstructor(@Param("status") CourseStatus status);
+
+    // Single course with its instructor loaded in the same query
+    @Query("SELECT c FROM Course c JOIN FETCH c.instructor WHERE c.id = :id")
+    Optional<Course> findByIdWithInstructor(@Param("id") Integer id);
 
     // Paginated course retrieval by status
     @Query(

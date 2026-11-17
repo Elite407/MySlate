@@ -1,5 +1,6 @@
 package com.olp.service;
 
+import com.olp.config.CacheConfig;
 import com.olp.dto.AdminCourseResponse;
 import com.olp.dto.AdminUserResponse;
 import com.olp.dto.PageResponse;
@@ -14,6 +15,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -136,6 +138,7 @@ public class AdminService {
      * Permanently delete a user account.
      * FR-A02
      */
+    @CacheEvict(cacheNames = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     @Transactional
     public void deleteUser(Integer userId) {
         User user = findUserById(userId);
@@ -192,6 +195,7 @@ public class AdminService {
      * Approve a course, publishing it immediately for student catalog discovery.
      * FR-A07: Approve submitted course
      */
+    @CacheEvict(cacheNames = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     @Transactional
     public AdminCourseResponse approveCourse(Integer courseId) {
         Course course = findCourseById(courseId);
@@ -205,6 +209,7 @@ public class AdminService {
      * Reject a submitted course with structured feedback.
      * FR-A07: Reject submitted course with reasons provided
      */
+    @CacheEvict(cacheNames = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     @Transactional
     public AdminCourseResponse rejectCourse(Integer courseId, RejectCourseRequest request) {
         Course course = findCourseById(courseId);
@@ -218,6 +223,7 @@ public class AdminService {
      * Unpublish an active course (reverts status to 'draft').
      * FR-A08: Unpublish live course
      */
+    @CacheEvict(cacheNames = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     @Transactional
     public AdminCourseResponse unpublishCourse(Integer courseId) {
         Course course = findCourseById(courseId);
@@ -230,6 +236,7 @@ public class AdminService {
      * Permanently remove a course from the platform (cascades lectures & enrollments).
      * FR-A08: Remove a live course
      */
+    @CacheEvict(cacheNames = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     @Transactional
     public void deleteCourse(Integer courseId) {
         Course course = findCourseById(courseId);

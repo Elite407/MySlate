@@ -1,5 +1,6 @@
 package com.olp.service;
 
+import com.olp.config.CacheConfig;
 import com.olp.dto.CreateLectureRequest;
 import com.olp.dto.LectureResponse;
 import com.olp.dto.ReorderLecturesRequest;
@@ -15,6 +16,7 @@ import com.olp.repository.UserRepository;
 import com.olp.util.YoutubeUtil;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -68,6 +70,7 @@ public class InstructorLectureService {
     /**
      * Reorder lectures within an owned course.
      */
+    @CacheEvict(cacheNames = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     @Transactional
     public List<LectureResponse> reorderLectures(User currentUser, Integer courseId, ReorderLecturesRequest request) {
         validateInstructor(currentUser);
@@ -128,6 +131,7 @@ public class InstructorLectureService {
     /**
      * Delete a lecture from an owned course.
      */
+    @CacheEvict(cacheNames = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     @Transactional
     public void deleteLecture(User currentUser, Integer courseId, Integer lectureId) {
         validateInstructor(currentUser);
@@ -157,6 +161,7 @@ public class InstructorLectureService {
     /**
      * Create a new lecture for an owned course.
      */
+    @CacheEvict(cacheNames = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     @Transactional
     public LectureResponse createLecture(User currentUser, Integer courseId, CreateLectureRequest request) {
         validateInstructor(currentUser);
@@ -202,6 +207,7 @@ public class InstructorLectureService {
     /**
      * Update an existing lecture in an owned course.
      */
+    @CacheEvict(cacheNames = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     @Transactional
     public LectureResponse updateLecture(User currentUser, Integer courseId, Integer lectureId, UpdateLectureRequest request) {
         validateInstructor(currentUser);

@@ -5,9 +5,7 @@ import com.olp.dto.EnrollmentResponse;
 import com.olp.dto.LectureResponse;
 import com.olp.dto.PublicCourseResponse;
 import com.olp.entity.Course;
-import com.olp.entity.CourseStatus;
 import com.olp.entity.Enrollment;
-import com.olp.entity.Lecture;
 import com.olp.entity.User;
 import com.olp.exception.InvalidCredentialsException;
 import com.olp.exception.ResourceNotFoundException;
@@ -17,30 +15,32 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class CourseCatalogService {
 
     private final CourseRepository courseRepository;
     private final LectureRepository lectureRepository;
-    private final ReviewRepository reviewRepository;
     private final BookmarkRepository bookmarkRepository;
     private final EnrollmentRepository enrollmentRepository;
     private final UserRepository userRepository;
+    private final CatalogSnapshotProvider catalogSnapshots;
 
     public CourseCatalogService(CourseRepository courseRepository,
                                 LectureRepository lectureRepository,
-                                ReviewRepository reviewRepository,
                                 BookmarkRepository bookmarkRepository,
                                 EnrollmentRepository enrollmentRepository,
-                                UserRepository userRepository) {
+                                UserRepository userRepository,
+                                CatalogSnapshotProvider catalogSnapshots) {
         this.courseRepository = courseRepository;
         this.lectureRepository = lectureRepository;
-        this.reviewRepository = reviewRepository;
         this.bookmarkRepository = bookmarkRepository;
         this.enrollmentRepository = enrollmentRepository;
         this.userRepository = userRepository;
+        this.catalogSnapshots = catalogSnapshots;
     }
 
     /**
@@ -74,85 +74,83 @@ public class CourseCatalogService {
 
     /**
      * Public course catalog — returns all published courses.
+     * The user-independent data comes from {@link CatalogSnapshotProvider} (cached); only the
+     * per-user enrolled / bookmarked flags are queried here, in one batched query each.
+     * Deliberately not @Transactional so a cache hit never takes a database connection.
      */
-    @Transactional(readOnly = true)
     public List<PublicCourseResponse> getPublishedCourses(String search, User currentUser) {
-        List<Course> courses;
+        List<CatalogSnapshotProvider.CatalogCourse> courses = catalogSnapshots.publishedCatalog();
 
         if (search != null && !search.trim().isEmpty()) {
-            courses = courseRepository.findAll().stream()
-                    .filter(c -> c.getStatus() == CourseStatus.PUBLISHED)
-                    .filter(c -> c.getTitle().toLowerCase().contains(search.trim().toLowerCase()) ||
-                            (c.getDescription() != null && c.getDescription().toLowerCase().contains(search.trim().toLowerCase())))
-                    .toList();
-        } else {
-            courses = courseRepository.findAll().stream()
-                    .filter(c -> c.getStatus() == CourseStatus.PUBLISHED)
+            String term = search.trim().toLowerCase();
+            courses = courses.stream()
+                    .filter(c -> c.title().toLowerCase().contains(term) ||
+                            (c.description() != null && c.description().toLowerCase().contains(term)))
                     .toList();
         }
 
-        Integer currentUserId = currentUser != null ? currentUser.getId() : null;
+        if (courses.isEmpty()) {
+            return List.of();
+        }
 
-        return courses.stream().map(c -> {
-            int totalLectures = lectureRepository.countByCourseId(c.getId());
-            Double avgRating = reviewRepository.findAverageRatingByCourseId(c.getId());
-            int totalReviews = reviewRepository.findByCourseIdOrderByCreatedAtDesc(c.getId()).size();
-            boolean enrolled = currentUserId != null &&
-                    enrollmentRepository.existsByStudentIdAndCourseId(currentUserId, c.getId());
-            boolean bookmarked = currentUserId != null &&
-                    bookmarkRepository.existsByStudentIdAndCourseId(currentUserId, c.getId());
+        Set<Integer> enrolledIds = Set.of();
+        Set<Integer> bookmarkedIds = Set.of();
+        if (currentUser != null) {
+            List<Integer> courseIds = courses.stream().map(CatalogSnapshotProvider.CatalogCourse::id).toList();
+            enrolledIds = new HashSet<>(enrollmentRepository.findEnrolledCourseIds(currentUser.getId(), courseIds));
+            bookmarkedIds = new HashSet<>(bookmarkRepository.findBookmarkedCourseIds(currentUser.getId(), courseIds));
+        }
 
-            return new PublicCourseResponse(
-                    c.getId(),
-                    c.getTitle(),
-                    c.getDescription(),
-                    c.getStatus().name(),
-                    c.getInstructor() != null ? c.getInstructor().getId() : null,
-                    c.getInstructor() != null ? c.getInstructor().getName() : "Instructor",
-                    c.getCreatedAt(),
-                    totalLectures,
-                    avgRating != null ? Math.round(avgRating * 10.0) / 10.0 : 4.8,
-                    totalReviews,
-                    enrolled,
-                    bookmarked
-            );
-        }).toList();
+        final Set<Integer> enrolledSet = enrolledIds;
+        final Set<Integer> bookmarkedSet = bookmarkedIds;
+
+        return courses.stream().map(c -> new PublicCourseResponse(
+                c.id(),
+                c.title(),
+                c.description(),
+                c.status(),
+                c.instructorId(),
+                c.instructorName(),
+                c.createdAt(),
+                c.totalLectures(),
+                c.averageRating() != null ? Math.round(c.averageRating() * 10.0) / 10.0 : 4.8,
+                c.totalReviews(),
+                enrolledSet.contains(c.id()),
+                bookmarkedSet.contains(c.id())
+        )).toList();
     }
 
     /**
      * Course details with lecture curriculum and review info.
+     * Course data is cached; access to unmasked lecture content and the enrolled / bookmarked
+     * flags are decided per user. Not @Transactional so a cache hit never takes a connection.
      */
-    @Transactional(readOnly = true)
     public CourseDetailResponse getCourseDetail(Integer courseId, User currentUser) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new ResourceNotFoundException("Course not found with id: " + courseId));
+        CatalogSnapshotProvider.CourseSnapshot course = catalogSnapshots.courseSnapshot(courseId);
 
         Integer currentUserId = currentUser != null ? currentUser.getId() : null;
-
-        List<Lecture> lectures = lectureRepository.findByCourseIdOrderByOrderIndexAsc(courseId);
-        boolean canViewContent = canViewContent(course, currentUser);
-        List<LectureResponse> lectureResponses = lectures.stream()
-                .map(l -> canViewContent ? LectureResponse.fromEntity(l) : LectureResponse.previewOf(l))
-                .toList();
-
-        Double avgRating = reviewRepository.findAverageRatingByCourseId(courseId);
-        int totalReviews = reviewRepository.findByCourseIdOrderByCreatedAtDesc(courseId).size();
         boolean enrolled = currentUserId != null &&
                 enrollmentRepository.existsByStudentIdAndCourseId(currentUserId, courseId);
         boolean bookmarked = currentUserId != null &&
                 bookmarkRepository.existsByStudentIdAndCourseId(currentUserId, courseId);
 
+        boolean canViewContent = currentUser != null && (
+                "admin".equalsIgnoreCase(currentUser.getRole())
+                        || (course.instructorId() != null && course.instructorId().equals(currentUser.getId()))
+                        || enrolled);
+        List<LectureResponse> lectureResponses = canViewContent ? course.fullLectures() : course.previewLectures();
+
         return new CourseDetailResponse(
-                course.getId(),
-                course.getTitle(),
-                course.getDescription(),
-                course.getStatus().name(),
-                course.getInstructor() != null ? course.getInstructor().getId() : null,
-                course.getInstructor() != null ? course.getInstructor().getName() : "Instructor",
-                course.getCreatedAt(),
+                course.id(),
+                course.title(),
+                course.description(),
+                course.status(),
+                course.instructorId(),
+                course.instructorName(),
+                course.createdAt(),
                 lectureResponses.size(),
-                avgRating != null ? Math.round(avgRating * 10.0) / 10.0 : 4.8,
-                totalReviews,
+                course.averageRating() != null ? Math.round(course.averageRating() * 10.0) / 10.0 : 4.8,
+                course.totalReviews(),
                 enrolled,
                 bookmarked,
                 lectureResponses

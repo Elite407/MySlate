@@ -81,3 +81,4 @@ curl http://localhost:8080/actuator/metrics/http.server.requests?tag=uri:/api/co
 Use the provided benchmark suite in [`benchmarks/`](file:///d:/Project/MySlate/benchmarks):
 1. **k6 Scenario:** Run `k6 run benchmarks/k6-load-test.js` to simulate 100 concurrent virtual users ramping up over 2 minutes.
 2. **Python Runner:** Run `python benchmarks/benchmark-runner.py` for an instant zero-dependency latency histogram.
+

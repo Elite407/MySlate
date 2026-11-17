@@ -93,3 +93,4 @@ public CourseDetailResponse getCourseDetail(Long courseId) { ... }
 ### Performance Benefits:
 1. **Disables Hibernate Dirty Checking:** Hibernate does not keep snapshot copies of entities in memory to check if fields changed before commit, reducing CPU overhead by 20–30%.
 2. **Optimizes Connection Read Locking:** Informs PostgreSQL and connection pools that the transaction is read-only, allowing read-replica routing if multi-region databases are enabled.
+

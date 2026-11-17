@@ -73,3 +73,4 @@ If k6 is installed:
 k6 run benchmarks/k6-load-test.js
 ```
 Ramps from 20 to 100 virtual users and verifies that `http_req_duration p(95) < 150ms`.
+

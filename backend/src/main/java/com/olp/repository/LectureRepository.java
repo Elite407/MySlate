@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -26,4 +27,15 @@ public interface LectureRepository extends JpaRepository<Lecture, Integer> {
 
     @Query("SELECT CASE WHEN COUNT(l) > 0 THEN true ELSE false END FROM Lecture l WHERE l.id = :id AND l.course.id = :courseId")
     boolean existsByIdAndCourseId(@Param("id") Integer id, @Param("courseId") Integer courseId);
+
+    /** Lecture counts for many courses in one grouped query (no N+1). */
+    @Query("SELECT l.course.id AS courseId, COUNT(l) AS total FROM Lecture l " +
+           "WHERE l.course.id IN :courseIds GROUP BY l.course.id")
+    List<CourseLectureCount> countByCourseIds(@Param("courseIds") Collection<Integer> courseIds);
+
+    interface CourseLectureCount {
+        Integer getCourseId();
+
+        long getTotal();
+    }
 }

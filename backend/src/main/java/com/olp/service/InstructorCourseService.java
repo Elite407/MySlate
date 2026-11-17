@@ -1,5 +1,6 @@
 package com.olp.service;
 
+import com.olp.config.CacheConfig;
 import com.olp.dto.CourseResponse;
 import com.olp.dto.CreateCourseRequest;
 import com.olp.dto.UpdateCourseRequest;
@@ -13,6 +14,7 @@ import com.olp.repository.CourseRepository;
 import com.olp.repository.UserRepository;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -64,6 +66,7 @@ public class InstructorCourseService {
     /**
      * Create a new course for the authenticated instructor (starts in DRAFT status).
      */
+    @CacheEvict(cacheNames = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     @Transactional
     public CourseResponse createCourse(User currentUser, CreateCourseRequest request) {
         validateInstructor(currentUser);
@@ -86,6 +89,7 @@ public class InstructorCourseService {
     /**
      * FR-I09 — Update title and description for an owned course.
      */
+    @CacheEvict(cacheNames = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     @Transactional
     public CourseResponse updateCourse(User currentUser, Integer courseId, UpdateCourseRequest request) {
         validateInstructor(currentUser);
@@ -115,6 +119,7 @@ public class InstructorCourseService {
     /**
      * FR-I09 — Change status between DRAFT and PUBLISHED for an owned course.
      */
+    @CacheEvict(cacheNames = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     @Transactional
     public CourseResponse updateCourseStatus(User currentUser, Integer courseId, UpdateCourseStatusRequest request) {
         validateInstructor(currentUser);

@@ -131,3 +131,4 @@ When `spring-boot-starter-actuator` is active, scrape these metrics at `/actuato
 | `hikaricp_connections_pending` | Gauge | Threads blocked waiting for a connection | `> 0 for more than 5s` |
 | `hikaricp_connections_timeout_total` | Counter | Total requests that failed with timeout | `> 0` (Requires immediate alert) |
 | `hikaricp_connection_acquire_seconds`| Histogram | Time spent waiting to get a connection | `P95 > 50ms` |
+
