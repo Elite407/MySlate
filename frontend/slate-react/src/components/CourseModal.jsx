@@ -3,7 +3,6 @@ import { courseData } from '../data/courses';
 import { courseAPI } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import CourseSyllabusTree from './CourseSyllabusTree';
-import { SHOW_PREVIEW } from '../config/features';
 
 export default function CourseModal({ courseId, isOpen, onClose }) {
   const { user, isAuthenticated } = useAuth();
@@ -446,8 +445,7 @@ export default function CourseModal({ courseId, isOpen, onClose }) {
               </div>
             </div>
           ) : (
-            /* @preview-only — template syllabus from data/curriculumData.js (no DB lectures) */
-            SHOW_PREVIEW ? (
+            /* Template Course Modules / Syllabus Tree */
             <div className="flex flex-col gap-3">
               <CourseSyllabusTree
                 initialCourseId={
@@ -459,9 +457,6 @@ export default function CourseModal({ courseId, isOpen, onClose }) {
                 }
               />
             </div>
-            ) : (
-              <p className="text-sm text-on-surface-variant">Course content is not available yet.</p>
-            )
           )}
 
           {/* Reviews & Student Feedback Section */}

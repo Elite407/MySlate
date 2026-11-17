@@ -9,6 +9,7 @@ import com.olp.repository.UserRepository;
 import com.olp.security.JwtUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,18 +42,30 @@ public class OtpAuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
     private final EmailService emailService;
+    private final TokenBlacklistService tokenBlacklistService;
     private final SecureRandom secureRandom = new SecureRandom();
+
+    @Autowired
+    public OtpAuthService(TwoFactorTokenRepository tokenRepository,
+                          UserRepository userRepository,
+                          PasswordEncoder passwordEncoder,
+                          JwtUtil jwtUtil,
+                          EmailService emailService,
+                          TokenBlacklistService tokenBlacklistService) {
+        this.tokenRepository = tokenRepository;
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtUtil = jwtUtil;
+        this.emailService = emailService;
+        this.tokenBlacklistService = tokenBlacklistService != null ? tokenBlacklistService : new TokenBlacklistService();
+    }
 
     public OtpAuthService(TwoFactorTokenRepository tokenRepository,
                           UserRepository userRepository,
                           PasswordEncoder passwordEncoder,
                           JwtUtil jwtUtil,
                           EmailService emailService) {
-        this.tokenRepository = tokenRepository;
-        this.userRepository = userRepository;
-        this.passwordEncoder = passwordEncoder;
-        this.jwtUtil = jwtUtil;
-        this.emailService = emailService;
+        this(tokenRepository, userRepository, passwordEncoder, jwtUtil, emailService, new TokenBlacklistService());
     }
 
     // =========================================================================
@@ -281,6 +294,10 @@ public class OtpAuthService {
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);
 
+        if (tokenBlacklistService != null) {
+            tokenBlacklistService.revokeAllUserTokens(user.getId());
+        }
+
         log.info("[OTP Auth] Password successfully reset via OTP for email: {}", cleanEmail);
     }
 
@@ -386,6 +403,10 @@ public class OtpAuthService {
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);
 
+        if (tokenBlacklistService != null) {
+            tokenBlacklistService.revokeAllUserTokens(user.getId());
+        }
+
         log.info("[Password Change] User {} successfully changed password using current password", user.getEmail());
     }
 
@@ -410,15 +431,6 @@ public class OtpAuthService {
         log.info("  [{}] OTP   : {}", title, otpCode);
         log.info("  [{}] Expiry: {} minutes", title, OTP_EXPIRY_MINUTES);
         log.info("=============================================================");
-
-        System.out.println("\n");
-        System.out.println("╔══════════════════════════════════════════════╗");
-        System.out.printf ("║  %-44s║%n", title);
-        System.out.printf ("║  To      : %-34s║%n", email);
-        System.out.printf ("║  OTP     : %-34s║%n", otpCode);
-        System.out.printf ("║  Expires : %-34s║%n", "in " + OTP_EXPIRY_MINUTES + " minutes");
-        System.out.println("╚══════════════════════════════════════════════╝");
-        System.out.println();
     }
 
     private String maskEmail(String email) {
