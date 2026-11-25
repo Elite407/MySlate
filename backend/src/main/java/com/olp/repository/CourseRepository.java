@@ -153,6 +153,8 @@ public interface CourseRepository extends JpaRepository<Course, Integer> {
         @Param("search") String search,
         Pageable pageable
     );
+    @Query("SELECT c.status, COUNT(c) FROM Course c GROUP BY c.status")
+    List<Object[]> countCoursesByStatus();
 
     // Public catalog: published courses with their instructor loaded in the same query
     @Query("SELECT c FROM Course c JOIN FETCH c.instructor WHERE c.status = :status ORDER BY c.id ASC")
