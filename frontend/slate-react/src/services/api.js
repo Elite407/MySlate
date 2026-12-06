@@ -15,8 +15,11 @@ const api = axios.create({
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('olp_token');
-    if (token) {
+    if (token && !config.headers.Authorization) {
       config.headers.Authorization = `Bearer ${token}`;
+    }
+    if (config.data instanceof FormData && config.headers) {
+      delete config.headers['Content-Type'];
     }
     return config;
   },
@@ -51,6 +54,8 @@ export const authAPI = {
   loginWithGoogle: (data) => api.post('/auth/google', data),
   sendPasswordResetOtp: (data) => api.post('/auth/password-reset/send-otp', data),
   resetPasswordWithOtp: (data) => api.post('/auth/password-reset/reset', data),
+  sendMobilePasswordResetOtp: (data) => api.post('/auth/password-reset/send-mobile-otp', data),
+  resetPasswordWithMobileOtp: (data) => api.post('/auth/password-reset/reset-mobile', data),
   logout: () => api.post('/auth/logout'),
   me: () => api.get('/auth/me'),
   verifyEmail: (token) => api.get(`/auth/verify-email?token=${token}`),
@@ -90,6 +95,21 @@ api.sendPasswordResetOtp = async (email) => {
 api.resetPasswordWithOtp = async (email, otpCode, newPassword, confirmPassword) => {
   const res = await authAPI.resetPasswordWithOtp({
     email,
+    otpCode,
+    newPassword,
+    confirmPassword: confirmPassword || newPassword,
+  });
+  return res.data;
+};
+
+api.sendMobilePasswordResetOtp = async (phoneNumber) => {
+  const res = await authAPI.sendMobilePasswordResetOtp({ phoneNumber });
+  return res.data;
+};
+
+api.resetPasswordWithMobileOtp = async (phoneNumber, otpCode, newPassword, confirmPassword) => {
+  const res = await authAPI.resetPasswordWithMobileOtp({
+    phoneNumber,
     otpCode,
     newPassword,
     confirmPassword: confirmPassword || newPassword,
@@ -247,3 +267,23 @@ export const subscriptionAPI = {
   getQuote: (id) => api.get(`/payments/subscriptions/${id}/quote`),
   approveRenewal: (id, data) => api.post(`/payments/subscriptions/${id}/approve`, data),
 };
+
+export const aiLectureSynthesisAPI = {
+  uploadNotesDocument: (lessonId, formData) =>
+    api.post(`/instructor/lessons/${lessonId}/notes-documents`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+  getNotesDocuments: (lessonId) =>
+    api.get(`/instructor/lessons/${lessonId}/notes-documents`),
+  triggerSynthesis: (lessonId, data = {}) =>
+    api.post(`/instructor/lessons/${lessonId}/ai-synthesis`, data),
+  getLatestSynthesis: (lessonId) =>
+    api.get(`/instructor/lessons/${lessonId}/ai-synthesis`),
+  updateDraft: (synthesisId, data) =>
+    api.put(`/instructor/ai-syntheses/${synthesisId}`, data),
+  publishSynthesis: (synthesisId, data = {}) =>
+    api.post(`/instructor/ai-syntheses/${synthesisId}/publish`, data),
+  getStudentStudyGuide: (lessonId) =>
+    api.get(`/student/lessons/${lessonId}/study-guide`),
+};
+

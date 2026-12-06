@@ -1,6 +1,7 @@
 import { authErrorMessage } from '../utils/authError';
-import React, { useState, useEffect } from 'react';
-import EarthCanvas from './EarthCanvas';
+import React, { useState, useEffect, useRef } from 'react';
+import { ArrowLeft, Eye, EyeOff, GraduationCap, Presentation } from 'lucide-react';
+import './auth/auth.css';
 import OtpAuthModal from './OtpAuthModal';
 import { useAuth } from '../context/AuthContext';
 import api, { authAPI } from '../services/api';
@@ -10,20 +11,56 @@ const GOOGLE_CLIENT_ID =
   import.meta.env.VITE_GOOGLE_CLIENT_ID ||
   '507577176126-kqjfjqqhsh8fc38gb8t5kpejielav77s.apps.googleusercontent.com';
 
-export default function SignInPage({ onNavigateHome, onNavigateDashboard, initialNotice }) {
+let gsiInitialized = false;
+let gsiCallback = null;
+
+export default function SignInPage({ onNavigateHome, onNavigateDashboard, initialNotice, initialMode = 'signin', initialRole = 'student' }) {
   const { login, register, setSession } = useAuth();
 
+  const googleButton = useRef(null);
+
   // Navigation & view modes
-  const [isSignUp, setIsSignUp] = useState(false);
+  const [isSignUp, setIsSignUpState] = useState(initialMode === 'signup');
+  // Keep the address in step with the mode so #signin / #signup links and reloads land on the right form.
+  const setIsSignUp = (next) => {
+    setIsSignUpState(next);
+    const target = next ? '#signup' : '#signin';
+    if (/^#sign(in|up)$/.test(window.location.hash) && window.location.hash !== target) window.history.replaceState(null, '', target);
+  };
   const [isVerifyingSignup, setIsVerifyingSignup] = useState(false);
   const [isForgotPassword, setIsForgotPassword] = useState(false);
 
   // Form inputs
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState('');
+  const [phoneSession, setPhoneSession] = useState(null);
+  const [phoneCode, setPhoneCode] = useState('');
+  const [phoneNotice, setPhoneNotice] = useState('');
+  const [phoneBusy, setPhoneBusy] = useState(false);
+
+  async function signupPhoneRequest(session, verify) {
+    setPhoneBusy(true);
+    try {
+      await api.post('/auth/student-phone/' + (verify ? 'verify-otp' : 'send-otp'),
+        verify ? { code: phoneCode } : {}, { headers: { Authorization: 'Bearer ' + session.token } });
+      if (verify) finishPhoneSignup(session);
+      else setPhoneNotice('We sent a 6-digit code to your mobile number. Enter it below to verify your number.');
+    } catch (err) {
+      setPhoneNotice(err.response?.data?.message || 'We couldn’t verify your mobile number. Check the code and try again, or skip this step.');
+    } finally { setPhoneBusy(false); }
+  }
+
+  function finishPhoneSignup(session) {
+    setPhoneSession(null);
+    setPhoneCode('');
+    setSession(session.token, session.user);
+    onNavigateDashboard?.();
+  }
+
+  const [phoneNumber, setPhoneNumber] = useState('');
   const [password, setPassword] = useState('');
   const [fullname, setFullname] = useState('');
-  const [role, setRole] = useState('student');
+  const [role, setRole] = useState(initialRole);
   const [expertise, setExpertise] = useState('');
   const [qualification, setQualification] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
@@ -85,105 +122,39 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
   // INITIALIZE GOOGLE IDENTITY SERVICES (OFFICIAL MODERN WEB SDK)
   // =========================================================================
   useEffect(() => {
-    if (!window.google?.accounts?.id) return;
-
-    try {
-      window.google.accounts.id.initialize({
-        client_id: GOOGLE_CLIENT_ID,
-        callback: async (response) => {
-          if (response.credential) {
-            try {
-              const base64Url = response.credential.split('.')[1];
-              const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-              const jsonPayload = decodeURIComponent(
-                atob(base64)
-                  .split('')
-                  .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-                  .join('')
-              );
-              const payload = JSON.parse(jsonPayload);
-              await completeGoogleAuth(payload.email, payload.name, response.credential);
-            } catch (err) {
-              setAlertMessage({ type: 'error', text: 'Google authentication error: ' + err.message });
-            }
-          }
-        },
-      });
-    } catch (err) {
-      console.warn('Google Identity Services notice:', err);
-    }
+    gsiCallback = (response) => completeGoogleAuth(response.credential);
+    const script = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
+    const render = () => {
+      if (!googleButton.current || !window.google?.accounts?.id) return;
+      const identity = window.google.accounts.id;
+      if (!gsiInitialized) {
+        identity.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          callback: (response) => gsiCallback?.(response),
+        });
+        gsiInitialized = true;
+      }
+      googleButton.current.innerHTML = '';
+      identity.renderButton(googleButton.current, { theme: 'outline', size: 'large', shape: 'pill', width: 360, text: isSignUp ? 'signup_with' : 'signin_with' });
+    };
+    script?.addEventListener('load', render);
+    render();
+    return () => script?.removeEventListener('load', render);
   }, [isSignUp, isForgotPassword, isVerifyingSignup]);
 
-  // =========================================================================
-  // GOOGLE SIGN-IN POPUP TRIGGER (accounts.google.com)
-  // =========================================================================
-  const handleGoogleSignIn = () => {
-    if (!window.google?.accounts?.oauth2) {
-      setAlertMessage({
-        type: 'error',
-        text: 'Google Sign-In SDK is loading. Please check your connection or refresh the page.',
-      });
-      return;
-    }
-
-    try {
-      setIsLoading(true);
-      setAlertMessage(null);
-
-      const client = window.google.accounts.oauth2.initTokenClient({
-        client_id: GOOGLE_CLIENT_ID,
-        scope: 'openid email profile',
-        callback: async (tokenResponse) => {
-          if (tokenResponse.error) {
-            setIsLoading(false);
-            if (tokenResponse.error !== 'access_denied') {
-              setAlertMessage({
-                type: 'error',
-                text: `Google Sign-In: ${tokenResponse.error_description || tokenResponse.error}`,
-              });
-            }
-            return;
-          }
-
-          if (tokenResponse.access_token) {
-            try {
-              const userInfoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-                headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
-              });
-              const userInfo = await userInfoRes.json();
-              await completeGoogleAuth(userInfo.email, userInfo.name, tokenResponse.access_token);
-            } catch (err) {
-              setAlertMessage({
-                type: 'error',
-                text: 'Failed to retrieve profile from Google: ' + err.message,
-              });
-            } finally {
-              setIsLoading(false);
-            }
-          }
-        },
-      });
-
-      client.requestAccessToken();
-    } catch (err) {
-      setIsLoading(false);
-      setAlertMessage({ type: 'error', text: 'Error launching Google OAuth: ' + err.message });
-    }
-  };
-
-  const completeGoogleAuth = async (googleEmail, googleName = '', idToken = '') => {
+  const completeGoogleAuth = async (idToken) => {
     setIsLoading(true);
     setAlertMessage(null);
 
     try {
-      const data = await api.loginWithGoogle(googleEmail, googleName, idToken);
+      const { data } = await authAPI.loginWithGoogle({ idToken });
       localStorage.setItem('olp_token', data.token);
       localStorage.setItem('olp_user', JSON.stringify(data.user));
       if (setSession) setSession(data.token, data.user);
 
       setAlertMessage({
         type: 'success',
-        text: `Connected with Google (${googleEmail})! Welcome, ${data.user.name}.`,
+        text: `Connected with Google (${data.user.email})! Welcome, ${data.user.name}.`,
       });
 
       setTimeout(() => {
@@ -212,10 +183,20 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
 
     try {
       if (isSignUp) {
-        const extra = role === 'instructor' ? { expertise, qualification } : {};
-        const result = await register(fullname, email, password, role, extra);
+        const extra = {
+          ...(role === 'instructor' ? { expertise, qualification } : {}),
+          ...(role === 'student' && phoneNumber.trim() ? { phoneNumber: phoneNumber.trim() } : {}),
+        };
+        const verifyPhone = role === 'student' && Boolean(phoneNumber.trim());
+        const result = await register(fullname, email, password, role, extra, verifyPhone);
         setIsLoading(false);
         if (result.success) {
+          if (verifyPhone) {
+            setAlertMessage(null);
+            setPhoneSession(result);
+            await signupPhoneRequest(result, false);
+            return;
+          }
           if (role === 'instructor') {
             setAlertMessage({
               type: 'pending_approval',
@@ -297,409 +278,172 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
     }, 1400);
   };
 
+  const mode = isForgotPassword ? 'recover' : phoneSession ? 'phone' : isSignUp ? (role === 'instructor' ? 'teach' : 'join') : 'signin';
+  const story = {
+    signin: ['Back to', 'it.', 'Your courses, progress and certificates are where you left them.'],
+    join: ['Start a', 'folder.', 'Free courses open straight away. Paid ones always show the full price first.'],
+    teach: ['Open your', 'classroom.', 'Instructor accounts are reviewed by an admin before your first course goes live.'],
+    recover: ['Let’s get', 'you back in.', 'We’ll send a code to your email or mobile number.'],
+    phone: ['One last', 'check.', 'Verify your mobile number so you can use it to recover your account.'],
+  }[mode];
+  const alertTone = alertMessage ? ({ success: 'ok', pending_approval: 'wait', error: 'bad' }[alertMessage.type] || 'info') : null;
+
   return (
-    <div className="min-h-screen w-full flex flex-col bg-white font-body-md text-on-surface antialiased selection:bg-primary-container selection:text-on-primary">
-      {/* Top Accent Line matching theme */}
-      <div className="h-1 w-full bg-gradient-to-r from-primary via-primary-container to-secondary-container shrink-0" />
+    <div className={`au au-mode-${mode}`}>
+      <section className="au-stage" aria-hidden="true">
+        <button type="button" className="au-brand" tabIndex={-1} onClick={onNavigateHome}><span className="au-mark">F</span>Focotech</button>
+        <p className="au-big"><span>{story[0]}</span><span>{story[1]}</span></p>
+        <p className="au-story">{story[2]}</p>
+        <div className="au-folders">
+          <span className="au-folder au-f-blue"><i />Learn</span>
+          <span className="au-folder au-f-yellow"><i />Teach</span>
+          <span className="au-folder au-f-green"><i />Verify</span>
+        </div>
+      </section>
 
-      {/* Main Split Screen Container */}
-      <div className="flex-1 w-full grid grid-cols-1 lg:grid-cols-12 min-h-[calc(100vh-4px)]">
-        {/* =========================================================================
-            LEFT PANEL: Dark Ambient 3D Rotating Earth matching HackerRank design
-            ========================================================================= */}
-        <div className="lg:col-span-6 bg-[#0c0a09] text-white relative flex flex-col justify-between p-8 sm:p-12 lg:p-16 overflow-hidden min-h-[460px] lg:min-h-full">
-          <EarthCanvas />
-
-          <div className="relative z-10 flex items-center justify-between">
-            <button
-              type="button"
-              onClick={onNavigateHome}
-              className="flex items-center gap-2 group cursor-pointer focus:outline-none"
-            >
-              <div className="flex items-center gap-1">
-                <div className="w-5 h-7 rounded-[3px] bg-primary-container flex items-center justify-center font-bold text-white text-xs shadow-md group-hover:scale-105 transition-transform">
-                  F
-                </div>
-                <div className="w-1.5 h-7 rounded-[3px] bg-secondary-container" />
-              </div>
-              <span className="font-headline-md text-xl sm:text-2xl text-white font-bold tracking-tight ml-1 group-hover:text-primary-container transition-colors">
-                Focotech
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onNavigateHome}
-              className="lg:hidden text-white/70 hover:text-white flex items-center gap-1 text-xs sm:text-sm font-semibold transition-colors"
-            >
-              <span>Back</span>
-              <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-            </button>
-          </div>
-
-          <div className="relative z-10 mt-auto pt-16 flex flex-col gap-2 max-w-md">
-            <span className="text-white/80 font-normal text-base sm:text-lg">
-              Welcome to
-            </span>
-            <h1 className="font-headline-xl text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white tracking-tight leading-tight">
-              Focotech Community
-            </h1>
-            <p className="text-white/60 text-sm sm:text-base pt-1">
-              Home to 120,000+ developers &amp; designers worldwide
-            </p>
-            <div className="pt-1">
-              <button
-                type="button"
-                onClick={onNavigateHome}
-                className="text-primary-container hover:text-secondary-container font-medium text-sm transition-colors hover:underline flex items-center gap-1 group cursor-pointer"
-              >
-                <span>Know more</span>
-                <span className="material-symbols-outlined text-[14px] group-hover:translate-x-0.5 transition-transform">
-                  arrow_forward
-                </span>
-              </button>
-            </div>
-          </div>
+      <main className="au-panel">
+        <div className="au-top">
+          <button type="button" className="au-brand au-brand-sm" onClick={onNavigateHome}><span className="au-mark">F</span>Focotech</button>
+          <button type="button" className="au-back" onClick={onNavigateHome}><ArrowLeft size={16} aria-hidden="true" />Back to home</button>
         </div>
 
-        {/* =========================================================================
-            RIGHT PANEL: Clean Login / Sign Up Form
-            ========================================================================= */}
-        <div className="lg:col-span-6 bg-white flex flex-col justify-center px-6 sm:px-12 lg:px-20 py-12 relative">
-          {/* Top Return Link */}
-          <div className="absolute top-8 right-8 hidden lg:flex items-center">
-            <button
-              type="button"
-              onClick={onNavigateHome}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md hover:bg-neutral-100 text-neutral-600 hover:text-neutral-900 text-xs font-semibold transition-all duration-200 cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-[16px]">arrow_back</span>
-              <span>Back to Campus</span>
-            </button>
-          </div>
-
-          <div className="w-full max-w-[420px] mx-auto flex flex-col gap-6">
-            {/* Form Headers */}
-            <div className="flex flex-col">
-              <span className="text-neutral-700 font-semibold text-lg sm:text-xl">
-                {isForgotPassword ? 'Account recovery' : isSignUp ? 'Create your profile' : 'Welcome back!'}
-              </span>
-              <h2 className="text-neutral-900 font-bold text-2xl sm:text-3xl tracking-tight mt-0.5">
-                {isForgotPassword ? 'Reset your password' : isSignUp ? 'Sign up for Focotech' : 'Login to your account'}
-              </h2>
-              <p className="text-neutral-500 text-xs sm:text-sm mt-1.5">
-                {isForgotPassword ? 'Use your registered email to receive a reset code.' : isSignUp
-                  ? 'Join 120,000+ builders mastering real-world software.'
-                  : "It's nice to see you again. Ready to code?"}
-              </p>
+        <div className="au-card">
+          {!isForgotPassword && !phoneSession && !isVerifyingSignup && (
+            <div className="au-tabs" role="tablist" aria-label="Account">
+              <button type="button" role="tab" aria-selected={!isSignUp} className={!isSignUp ? 'is-on' : ''} onClick={() => { setIsSignUp(false); setAlertMessage(null); }}>Sign in</button>
+              <button type="button" role="tab" aria-selected={isSignUp} className={isSignUp ? 'is-on' : ''} onClick={() => { setIsSignUp(true); setAlertMessage(null); }}>Create account</button>
             </div>
+          )}
 
-            {/* Alert Banner */}
+          <div className="au-body">
+            <h1 className="au-title">{isForgotPassword ? 'Reset your password' : phoneSession ? 'Verify your mobile number' : isSignUp ? (role === 'instructor' ? 'Apply to teach' : 'Create your account') : 'Sign in to Focotech'}</h1>
+
             {alertMessage && (
-              <div role={alertMessage.type === 'error' ? 'alert' : 'status'}
-                className={`p-3 rounded-md text-xs sm:text-sm font-medium flex flex-col gap-1 transition-all animate-fadeIn ${
-                  alertMessage.type === 'success'
-                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                    : alertMessage.type === 'pending_approval'
-                      ? 'bg-amber-50 text-amber-900 border border-amber-300'
-                      : alertMessage.type === 'error'
-                        ? 'bg-rose-50 text-rose-800 border border-rose-200'
-                        : 'bg-primary-fixed/60 text-on-primary-fixed border border-primary-fixed'
-                }`}
-              >
-                <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-[18px]">
-                    {alertMessage.type === 'success'
-                      ? 'check_circle'
-                      : alertMessage.type === 'pending_approval'
-                        ? 'hourglass_top'
-                        : alertMessage.type === 'error'
-                          ? 'error'
-                          : 'info'}
-                  </span>
-                  <span>{alertMessage.text}</span>
-                </div>
+              <div role={alertMessage.type === 'error' ? 'alert' : 'status'} className={`au-alert au-alert-${alertTone}`}>
+                <span>{alertMessage.text}</span>
                 {alertMessage.verificationLink && (
-                  <div className="mt-1 pt-1 border-t border-amber-200 text-xs">
-                    <span className="font-semibold">Simulated Verification Link: </span>
-                    <a
-                      href={alertMessage.verificationLink}
-                      className="underline break-all text-amber-950 font-mono hover:text-black"
-                    >
-                      {alertMessage.verificationLink}
-                    </a>
-                  </div>
+                  <span className="au-alert-link">Development verification link: <a href={alertMessage.verificationLink}>{alertMessage.verificationLink}</a></span>
                 )}
               </div>
             )}
 
-            {/* ===================================================================
-                VIEW A: CREDENTIALS LOGIN & SIGN UP FORM
-                =================================================================== */}
-            {!isForgotPassword && !isVerifyingSignup && (
+            {phoneSession && (
+              <form className="au-form" onSubmit={(e) => { e.preventDefault(); signupPhoneRequest(phoneSession, true); }}>
+                <p className="au-note">We sent a code to the number ending in {phoneNumber.trim().slice(-4)}.</p>
+                <div className="au-field">
+                  <label htmlFor="au-sms">6-digit code</label>
+                  <input id="au-sms" className="au-input au-code" required autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={phoneCode} onChange={(e) => setPhoneCode(e.target.value)} />
+                </div>
+                <button type="submit" disabled={phoneBusy} className="au-go">{phoneBusy ? 'Checking…' : 'Verify mobile number'}</button>
+                <div className="au-row">
+                  <button type="button" className="au-link" disabled={phoneBusy} onClick={() => signupPhoneRequest(phoneSession, false)}>Send a new code</button>
+                  <button type="button" className="au-link" disabled={phoneBusy} onClick={() => finishPhoneSignup(phoneSession)}>Skip for now</button>
+                </div>
+                {phoneNotice && <p role="status" className="au-note">{phoneNotice}</p>}
+              </form>
+            )}
+
+            {!phoneSession && !isForgotPassword && !isVerifyingSignup && (
               <>
-                {/* Form Inputs & Submit */}
-                <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
-                  {/* Role selection when signing up */}
+                <form onSubmit={handleSubmit} className="au-form">
                   {isSignUp && (
-                    <div className="flex flex-col gap-1.5 animate-fadeIn">
-                      <label className="text-xs font-semibold text-neutral-600">Register as:</label>
-                      <div className="grid grid-cols-2 gap-2 p-1 bg-neutral-100 rounded-lg">
-                        <button
-                          type="button"
-                          onClick={() => setRole('student')}
-                          className={`py-1.5 px-3 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                            role === 'student'
-                              ? 'bg-white text-neutral-900 shadow-xs'
-                              : 'text-neutral-500 hover:text-neutral-800'
-                          }`}
-                        >
-                          🎓 Student
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setRole('instructor')}
-                          className={`py-1.5 px-3 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                            role === 'instructor'
-                              ? 'bg-white text-neutral-900 shadow-xs'
-                              : 'text-neutral-500 hover:text-neutral-800'
-                          }`}
-                        >
-                          👨‍🏫 Instructor
-                        </button>
-                      </div>
+                    <fieldset className="au-roles">
+                      <legend>I want to</legend>
+                      <label className={`au-role ${role === 'student' ? 'is-on' : ''}`}>
+                        <input type="radio" name="au-role" value="student" checked={role === 'student'} onChange={() => setRole('student')} />
+                        <GraduationCap size={26} aria-hidden="true" /><b>Learn</b><span>Take courses and earn certificates</span>
+                      </label>
+                      <label className={`au-role ${role === 'instructor' ? 'is-on' : ''}`}>
+                        <input type="radio" name="au-role" value="instructor" checked={role === 'instructor'} onChange={() => setRole('instructor')} />
+                        <Presentation size={26} aria-hidden="true" /><b>Teach</b><span>Publish courses after admin review</span>
+                      </label>
+                    </fieldset>
+                  )}
+
+                  {isSignUp && (
+                    <div className="au-field">
+                      <label htmlFor="auth-name">Full name</label>
+                      <input id="auth-name" className="au-input" autoComplete="name" type="text" required value={fullname} onChange={(e) => setFullname(e.target.value)} />
                     </div>
                   )}
 
-                  {/* Optional Name for Sign Up */}
-                  {isSignUp && (
-                    <div className="animate-fadeIn">
-                      <label htmlFor="auth-name" className="block mb-1 text-sm font-medium text-neutral-700">Full name</label>
-                      <input id="auth-name" autoComplete="name"
-                        type="text"
-                        required
-                        value={fullname}
-                        onChange={(e) => setFullname(e.target.value)}
-                        placeholder="Your full name"
-                        className="w-full px-3.5 py-2.5 rounded-md border border-neutral-300 bg-white text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:border-neutral-500 focus:ring-1 focus:ring-neutral-500 text-sm transition-all"
-                      />
+                  <div className="au-field">
+                    <label htmlFor="auth-email">Email</label>
+                    <input id="auth-email" className="au-input" autoComplete="username" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+                  </div>
+
+                  {isSignUp && role === 'student' && (
+                    <div className="au-field">
+                      <label htmlFor="auth-phone">Mobile number <span className="au-opt">optional</span></label>
+                      <input id="auth-phone" className="au-input" autoComplete="tel" type="tel" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} placeholder="+91 98765 43210" aria-describedby="auth-phone-hint" />
+                      <span id="auth-phone-hint" className="au-hint">Lets you reset your password by SMS.</span>
                     </div>
                   )}
 
-                  <div>
-                    <label htmlFor="auth-email" className="block mb-1 text-sm font-medium text-neutral-700">Email address</label>
-                      <input id="auth-email" autoComplete="username"
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="Email address"
-                      className="w-full px-3.5 py-2.5 rounded-md border border-neutral-300 bg-white text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:border-neutral-500 focus:ring-1 focus:ring-neutral-500 text-sm transition-all"
-                    />
+                  <div className="au-field">
+                    <div className="au-label-row">
+                      <label htmlFor="auth-password">Password</label>
+                      {!isSignUp && <button type="button" className="au-link" onClick={() => { setIsForgotPassword(true); setAlertMessage(null); }}>Forgot password?</button>}
+                    </div>
+                    <div className="au-pass">
+                      <input id="auth-password" className="au-input" autoComplete={isSignUp ? 'new-password' : 'current-password'} type={showPassword ? 'text' : 'password'} required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} aria-describedby={isSignUp ? 'auth-pass-hint' : undefined} />
+                      <button type="button" className="au-eye" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? <EyeOff size={19} /> : <Eye size={19} />}</button>
+                    </div>
+                    {isSignUp && <span id="auth-pass-hint" className="au-hint">At least 8 characters.</span>}
                   </div>
 
-                  {/* Password Input with show/hide toggle */}
-                  <label htmlFor="auth-password" className="text-sm font-medium text-neutral-700 -mb-2">Password</label>
-                  <div className="relative">
-                    <input
-                      id="auth-password" autoComplete={isSignUp ? 'new-password' : 'current-password'}
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      minLength={8}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder={isSignUp ? "Password (min 8 characters)" : "Your password"}
-                      className="w-full pl-3.5 pr-10 py-2.5 rounded-md border border-neutral-300 bg-white text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:border-neutral-500 focus:ring-1 focus:ring-neutral-500 text-sm transition-all"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-700 transition-colors focus:outline-none p-0.5"
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    >
-                      <span className="material-symbols-outlined text-[19px]">
-                        {showPassword ? 'visibility_off' : 'visibility'}
-                      </span>
-                    </button>
-                  </div>
-
-                  {/* FR-I01: Instructor specific registration fields */}
                   {isSignUp && role === 'instructor' && (
-                    <>
-                      <div className="animate-fadeIn">
-                        <label htmlFor="auth-expertise" className="block mb-1 text-sm font-medium text-neutral-700">Primary expertise</label>
-                      <input id="auth-expertise" autoComplete="off"
-                          type="text"
-                          required
-                          value={expertise}
-                          onChange={(e) => setExpertise(e.target.value)}
-                          placeholder="Primary expertise (e.g. Distributed Systems, AI, Web)"
-                          className="w-full px-3.5 py-2.5 rounded-md border border-neutral-300 bg-white text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:border-neutral-500 focus:ring-1 focus:ring-neutral-500 text-sm transition-all"
-                        />
+                    <div className="au-two">
+                      <div className="au-field">
+                        <label htmlFor="auth-expertise">Main area of expertise</label>
+                        <input id="auth-expertise" className="au-input" autoComplete="off" type="text" required value={expertise} onChange={(e) => setExpertise(e.target.value)} placeholder="Web development" />
                       </div>
-                      <div className="animate-fadeIn">
-                        <label htmlFor="auth-qualification" className="block mb-1 text-sm font-medium text-neutral-700">Highest qualification</label>
-                      <input id="auth-qualification" autoComplete="off"
-                          type="text"
-                          required
-                          value={qualification}
-                          onChange={(e) => setQualification(e.target.value)}
-                          placeholder="Highest qualification (e.g. Ph.D. in CS, M.Tech, Lead Architect)"
-                          className="w-full px-3.5 py-2.5 rounded-md border border-neutral-300 bg-white text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:border-neutral-500 focus:ring-1 focus:ring-neutral-500 text-sm transition-all"
-                        />
+                      <div className="au-field">
+                        <label htmlFor="auth-qualification">Highest qualification</label>
+                        <input id="auth-qualification" className="au-input" autoComplete="off" type="text" required value={qualification} onChange={(e) => setQualification(e.target.value)} placeholder="M.Tech, Computer Science" />
                       </div>
-                    </>
+                    </div>
                   )}
 
-                  {/* Primary Action Button */}
-                  <button
-                    type="submit"
-                    disabled={isLoading}
-                    className="w-full mt-1 py-2.5 px-4 rounded-md bg-primary-container hover:bg-secondary-container text-white font-medium text-sm shadow-xs hover:shadow-md transition-all duration-200 active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-75"
-                  >
-                    {isLoading ? (
-                      <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    ) : (
-                      <span>
-                        {isSignUp
-                          ? (role === 'instructor' ? 'Submit Instructor Registration' : 'Sign Up')
-                          : 'Log In'}
-                      </span>
-                    )}
+                  {!isSignUp && (
+                    <label className="au-check"><input type="checkbox" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} />Keep me signed in on this device</label>
+                  )}
+
+                  <button type="submit" disabled={isLoading} className="au-go">
+                    {isLoading ? <span className="au-spin" aria-hidden="true" /> : null}
+                    {isLoading ? (isSignUp ? 'Creating account…' : 'Signing in…') : isSignUp ? (role === 'instructor' ? 'Send application' : 'Create account') : 'Sign in'}
                   </button>
-
-                  <div className="flex items-center justify-between text-xs sm:text-sm pt-1">
-                    <label className="flex items-center gap-2 cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={rememberMe}
-                        onChange={(e) => setRememberMe(e.target.checked)}
-                        className="w-3.5 h-3.5 rounded border-neutral-300 text-neutral-900 focus:ring-neutral-900 accent-neutral-900 cursor-pointer"
-                      />
-                      <span className="text-neutral-700">Remember me</span>
-                    </label>
-
-                    {!isSignUp && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsForgotPassword(true);
-                          setAlertMessage(null);
-                        }}
-                        className="text-[#0066cc] hover:underline font-normal text-xs sm:text-sm cursor-pointer"
-                      >
-                        Forgot password?
-                      </button>
-                    )}
-                  </div>
                 </form>
 
-                <div className="relative flex items-center my-0.5">
-                  <div className="flex-grow border-t border-neutral-200" />
-                  <span className="px-3 text-xs text-neutral-400 bg-white">or</span>
-                  <div className="flex-grow border-t border-neutral-200" />
-                </div>
+                <div className="au-or"><span>or</span></div>
+                <div className="au-google" ref={googleButton} />
 
-                {/* Google Sign-In Button */}
-                <div>
-                  <button
-                    type="button"
-                    onClick={handleGoogleSignIn}
-                    disabled={isLoading}
-                    className="w-full flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-md border border-neutral-300 hover:bg-neutral-50 text-neutral-800 text-xs sm:text-sm font-medium transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
-                  >
-                    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-                      <path
-                        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.8-2.4 3.66v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.15z"
-                        fill="#4285F4"
-                      />
-                      <path
-                        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24z"
-                        fill="#34A853"
-                      />
-                      <path
-                        d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"
-                        fill="#FBBC05"
-                      />
-                      <path
-                        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
-                        fill="#EA4335"
-                      />
-                    </svg>
-                    <span>Continue with Google</span>
-                  </button>
-                </div>
-
-                <div className="pt-2 text-center text-xs sm:text-sm text-neutral-600">
-                  {isSignUp ? (
-                    <span>
-                      Already have an account?{' '}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsSignUp(false);
-                          setAlertMessage(null);
-                        }}
-                        className="text-[#0066cc] hover:underline font-normal cursor-pointer"
-                      >
-                        Log In
-                      </button>
-                    </span>
-                  ) : (
-                    <span>
-                      Don't have an account?{' '}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsSignUp(true);
-                          setAlertMessage(null);
-                        }}
-                        className="text-[#0066cc] hover:underline font-normal cursor-pointer"
-                      >
-                        Sign up
-                      </button>
-                    </span>
-                  )}
-                </div>
+                <p className="au-switch">
+                  {isSignUp ? 'Already have an account? ' : 'New to Focotech? '}
+                  <button type="button" className="au-link" onClick={() => { setIsSignUp(!isSignUp); setAlertMessage(null); }}>{isSignUp ? 'Sign in' : 'Create an account'}</button>
+                </p>
               </>
             )}
 
-            {/* ===================================================================
-                VIEW B & C: DELEGATED TO PERSON 2 (OtpAuthModal)
-                =================================================================== */}
             {isSignUp && isVerifyingSignup && (
-              <OtpAuthModal
-                mode="verify-signup"
-                email={email}
-                onSuccessSession={handleOtpSuccess}
-                onCancel={() => {
-                  setIsVerifyingSignup(false);
-                  setAlertMessage(null);
-                }}
-                setAlertMessage={setAlertMessage}
-                startCooldown={startCooldown}
-                resendCooldown={resendCooldown}
-              />
+              <div className="au-otp">
+                <OtpAuthModal mode="verify-signup" email={email} onSuccessSession={handleOtpSuccess}
+                  onCancel={() => { setIsVerifyingSignup(false); setAlertMessage(null); }}
+                  setAlertMessage={setAlertMessage} startCooldown={startCooldown} resendCooldown={resendCooldown} />
+              </div>
             )}
 
             {isForgotPassword && (
-              <OtpAuthModal
-                mode="forgot-password"
-                email={email}
-                onSuccessSession={handleOtpSuccess}
-                onCancel={() => {
-                  setIsForgotPassword(false);
-                  setAlertMessage(null);
-                }}
-                setAlertMessage={setAlertMessage}
-                startCooldown={startCooldown}
-                resendCooldown={resendCooldown}
-              />
+              <div className="au-otp">
+                <OtpAuthModal mode="forgot-password" email={email} onSuccessSession={handleOtpSuccess}
+                  onCancel={() => { setIsForgotPassword(false); setAlertMessage(null); }}
+                  setAlertMessage={setAlertMessage} startCooldown={startCooldown} resendCooldown={resendCooldown} />
+              </div>
             )}
           </div>
         </div>
-      </div>
+        {isSignUp && !phoneSession && <p className="au-fine">By creating an account you agree to the platform’s terms and privacy policy.</p>}
+      </main>
     </div>
   );
 }
-

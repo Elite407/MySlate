@@ -28,24 +28,24 @@ public interface CourseRepository extends JpaRepository<Course, Integer> {
 
     boolean existsByIdAndInstructorId(Integer id, Integer instructorId);
 
-    // Paginated course retrieval by status
+    // Paginated course retrieval by status (excludes soft-deleted courses)
     @Query(
-        value = "SELECT c FROM Course c JOIN FETCH c.instructor WHERE c.status = :status",
-        countQuery = "SELECT COUNT(c) FROM Course c WHERE c.status = :status"
+        value = "SELECT c FROM Course c JOIN FETCH c.instructor WHERE c.status = :status AND c.isDeleted = false",
+        countQuery = "SELECT COUNT(c) FROM Course c WHERE c.status = :status AND c.isDeleted = false"
     )
     Page<Course> findByStatus(
         @Param("status") CourseStatus status,
         Pageable pageable
     );
 
-    // Paginated course search and filtering
+    // Paginated course search and filtering (excludes soft-deleted courses)
     @Query(
-        value = "SELECT c FROM Course c JOIN FETCH c.instructor WHERE " +
+        value = "SELECT c FROM Course c JOIN FETCH c.instructor WHERE c.isDeleted = false AND " +
                 "(:status IS NULL OR c.status = :status) AND " +
                 "(CAST(:search AS string) IS NULL OR " +
                 "LOWER(c.title) LIKE CONCAT('%', LOWER(CAST(:search AS string)), '%') OR " +
                 "LOWER(c.description) LIKE CONCAT('%', LOWER(CAST(:search AS string)), '%'))",
-        countQuery = "SELECT COUNT(c) FROM Course c WHERE " +
+        countQuery = "SELECT COUNT(c) FROM Course c WHERE c.isDeleted = false AND " +
                      "(:status IS NULL OR c.status = :status) AND " +
                      "(CAST(:search AS string) IS NULL OR " +
                      "LOWER(c.title) LIKE CONCAT('%', LOWER(CAST(:search AS string)), '%') OR " +
@@ -153,8 +153,43 @@ public interface CourseRepository extends JpaRepository<Course, Integer> {
         @Param("search") String search,
         Pageable pageable
     );
-    @Query("SELECT c.status, COUNT(c) FROM Course c GROUP BY c.status")
+    /** Exclude soft-deleted courses from platform dashboard status breakdown. */
+    @Query("SELECT c.status, COUNT(c) FROM Course c WHERE c.isDeleted = false GROUP BY c.status")
     List<Object[]> countCoursesByStatus();
+
+    @Query(
+        value = "SELECT c FROM Course c LEFT JOIN FETCH c.instructor WHERE " +
+                "c.status = com.olp.entity.CourseStatus.PUBLISHED AND c.isDeleted = false AND " +
+                "(CAST(:search AS string) IS NULL OR " +
+                "LOWER(c.title) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) OR " +
+                "LOWER(COALESCE(c.description, '')) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%'))) " +
+                "ORDER BY c.id ASC"
+    )
+    List<Course> findPublishedCourses(@Param("search") String search);
+
+    @Query(
+        value = "SELECT c FROM Course c LEFT JOIN FETCH c.instructor WHERE " +
+                "c.status = com.olp.entity.CourseStatus.PUBLISHED AND c.isDeleted = false AND " +
+                "(CAST(:search AS string) IS NULL OR " +
+                "LOWER(c.title) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) OR " +
+                "LOWER(COALESCE(c.description, '')) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')))",
+        countQuery = "SELECT COUNT(c) FROM Course c WHERE " +
+                     "c.status = com.olp.entity.CourseStatus.PUBLISHED AND c.isDeleted = false AND " +
+                     "(CAST(:search AS string) IS NULL OR " +
+                     "LOWER(c.title) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) OR " +
+                     "LOWER(COALESCE(c.description, '')) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')))"
+    )
+    Page<Course> findPublishedCourses(
+        @Param("search") String search,
+        Pageable pageable
+    );
+
+    /** Exclude soft-deleted courses from per-instructor performance metrics. */
+    @Query("SELECT c.instructor.id, c.instructor.name, c.instructor.email, COUNT(c), " +
+           "SUM(CASE WHEN c.status = com.olp.entity.CourseStatus.PUBLISHED THEN 1L ELSE 0L END) " +
+           "FROM Course c WHERE c.instructor IS NOT NULL AND c.isDeleted = false " +
+           "GROUP BY c.instructor.id, c.instructor.name, c.instructor.email")
+    List<Object[]> summarizeCoursesByInstructor();
 
     // Public catalog: published courses with their instructor loaded in the same query
     @Query("SELECT c FROM Course c JOIN FETCH c.instructor WHERE c.status = :status ORDER BY c.id ASC")

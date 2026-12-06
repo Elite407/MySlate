@@ -5,12 +5,18 @@ import com.olp.entity.*;
 import com.olp.exception.InvalidCredentialsException;
 import com.olp.exception.ResourceNotFoundException;
 import com.olp.repository.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
 
 import java.util.*;
 import java.util.stream.Collectors;
+import java.io.IOException;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Service providing AI-based learning assistance, content querying, video/material summaries,
@@ -28,6 +34,40 @@ public class StudentAiLearningService {
     private final QuizAttemptAnswerRepository quizAttemptAnswerRepository;
     private final ExamAttemptRepository examAttemptRepository;
     private final AiLearningQueryRepository aiLearningQueryRepository;
+    private final LlmOrchestrationService llmOrchestrationService;
+    private final LessonRepository lessonRepository;
+    private final LectureNotesDocumentRepository notesDocumentRepository;
+    private final AiLectureSynthesisRepository synthesisRepository;
+
+    @Autowired(required = false)
+    private AiQuotaAndByokService aiQuotaAndByokService;
+
+    @Autowired
+    public StudentAiLearningService(CourseRepository courseRepository,
+                                    EnrollmentRepository enrollmentRepository,
+                                    LectureRepository lectureRepository,
+                                    LectureMaterialRepository lectureMaterialRepository,
+                                    QuestionRepository questionRepository,
+                                    QuizAttemptAnswerRepository quizAttemptAnswerRepository,
+                                    ExamAttemptRepository examAttemptRepository,
+                                    AiLearningQueryRepository aiLearningQueryRepository,
+                                    LlmOrchestrationService llmOrchestrationService,
+                                    LessonRepository lessonRepository,
+                                    LectureNotesDocumentRepository notesDocumentRepository,
+                                    AiLectureSynthesisRepository synthesisRepository) {
+        this.courseRepository = courseRepository;
+        this.enrollmentRepository = enrollmentRepository;
+        this.lectureRepository = lectureRepository;
+        this.lectureMaterialRepository = lectureMaterialRepository;
+        this.questionRepository = questionRepository;
+        this.quizAttemptAnswerRepository = quizAttemptAnswerRepository;
+        this.examAttemptRepository = examAttemptRepository;
+        this.aiLearningQueryRepository = aiLearningQueryRepository;
+        this.llmOrchestrationService = llmOrchestrationService;
+        this.lessonRepository = lessonRepository;
+        this.notesDocumentRepository = notesDocumentRepository;
+        this.synthesisRepository = synthesisRepository;
+    }
 
     public StudentAiLearningService(CourseRepository courseRepository,
                                     EnrollmentRepository enrollmentRepository,
@@ -37,17 +77,12 @@ public class StudentAiLearningService {
                                     QuizAttemptAnswerRepository quizAttemptAnswerRepository,
                                     ExamAttemptRepository examAttemptRepository,
                                     AiLearningQueryRepository aiLearningQueryRepository) {
-        this.courseRepository = courseRepository;
-        this.enrollmentRepository = enrollmentRepository;
-        this.lectureRepository = lectureRepository;
-        this.lectureMaterialRepository = lectureMaterialRepository;
-        this.questionRepository = questionRepository;
-        this.quizAttemptAnswerRepository = quizAttemptAnswerRepository;
-        this.examAttemptRepository = examAttemptRepository;
-        this.aiLearningQueryRepository = aiLearningQueryRepository;
+        this(courseRepository, enrollmentRepository, lectureRepository, lectureMaterialRepository,
+             questionRepository, quizAttemptAnswerRepository, examAttemptRepository, aiLearningQueryRepository,
+             null, null, null, null);
     }
 
-    @Transactional
+    
     public AiAskResponse askAssistant(User student, AiAskRequest request) {
         if (student == null) {
             throw new InvalidCredentialsException("User is not authenticated");
@@ -71,19 +106,75 @@ public class StudentAiLearningService {
         }
 
         String contextTitle = course.getTitle();
-        String contextSnippet = course.getDescription() != null ? course.getDescription() : "";
+        StringBuilder contextBuilder = new StringBuilder();
+        if (course.getDescription() != null && !course.getDescription().isBlank()) {
+            contextBuilder.append("Course Description: ").append(course.getDescription()).append("\n");
+        }
+        if (course.getLearningOutcomesList() != null && !course.getLearningOutcomesList().isEmpty()) {
+            contextBuilder.append("Learning Outcomes: ").append(String.join("; ", course.getLearningOutcomesList())).append("\n");
+        }
 
         if ("LECTURE".equalsIgnoreCase(request.getContextType()) && request.getContextId() != null) {
             Lecture lecture = lectureRepository.findByIdAndCourseId(request.getContextId(), course.getId()).orElse(null);
             if (lecture != null) {
                 contextTitle = lecture.getTitle();
-                contextSnippet = "Lecture: " + lecture.getTitle();
+                contextBuilder.append("Lecture: ").append(lecture.getTitle()).append("\n");
+                List<LectureMaterial> materials = lectureMaterialRepository.findByLectureIdAndDeletedAtIsNullOrderByOrderIndexAscIdAsc(lecture.getId());
+                if (!materials.isEmpty()) {
+                    contextBuilder.append("Attached Materials: ");
+                    contextBuilder.append(materials.stream().map(LectureMaterial::getTitle).collect(Collectors.joining(", ")));
+                    contextBuilder.append("\n");
+                }
+            }
+        } else if ("LESSON".equalsIgnoreCase(request.getContextType()) && request.getContextId() != null) {
+            if (lessonRepository != null) {
+                Lesson lesson = lessonRepository.findById(request.getContextId()).orElse(null);
+                if (lesson != null) {
+                    contextTitle = lesson.getTitle();
+                    contextBuilder.append("Lesson: ").append(lesson.getTitle()).append("\n");
+                    if (lesson.getContent() != null && !lesson.getContent().isBlank()) {
+                        contextBuilder.append("Transcript/Content: ").append(lesson.getContent()).append("\n");
+                    }
+                    if (notesDocumentRepository != null) {
+                        List<LectureNotesDocument> notes = notesDocumentRepository.findByLessonIdOrderByCreatedAtDesc(lesson.getId());
+                        if (!notes.isEmpty() && notes.get(0).getExtractedText() != null && !notes.get(0).getExtractedText().isBlank()) {
+                            contextBuilder.append("Lecture Notes: ").append(notes.get(0).getExtractedText()).append("\n");
+                        }
+                    }
+                    if (synthesisRepository != null) {
+                        List<AiLectureSynthesis> syntheses = synthesisRepository.findPublishedByLessonId(lesson.getId());
+                        if (!syntheses.isEmpty()) {
+                            contextBuilder.append("Synthesis Summary: ").append(syntheses.get(0).getExecutiveSummary()).append("\n");
+                        }
+                    }
+                }
+            }
+        } else if ("MATERIAL".equalsIgnoreCase(request.getContextType()) && request.getContextId() != null) {
+            LectureMaterial material = lectureMaterialRepository.findByIdAndDeletedAtIsNull(request.getContextId()).orElse(null);
+            if (material != null && lectureMaterialRepository.existsByIdAndCourseId(material.getId(), course.getId())) {
+                contextTitle = material.getTitle();
+                contextBuilder.append("Supplementary Material: ").append(material.getTitle())
+                        .append(" (Type: ").append(material.getFileType()).append(")\n");
             }
         }
 
-        // Generate context-aware educational response
-        String aiReply = generateAiResponse(request.getPrompt().trim(), course.getTitle(), contextTitle, contextSnippet);
-        List<String> followUps = generateFollowUps(request.getPrompt().trim(), contextTitle);
+        String contextSnippet = contextBuilder.toString().trim();
+        boolean usedByok = authorizeAiCall(student);
+
+        // Generate context-aware educational response via synthesis engine with fallback
+        String aiReply = null;
+        List<String> followUps = null;
+        if (llmOrchestrationService != null) {
+            aiReply = llmOrchestrationService.generateAssistantResponse(request.getPrompt().trim(), course.getTitle(), contextTitle, contextSnippet);
+            followUps = llmOrchestrationService.generateFollowUps(request.getPrompt().trim(), contextTitle, contextSnippet);
+        }
+        if (aiReply == null || aiReply.isBlank()) {
+            aiReply = generateAiResponse(request.getPrompt().trim(), course.getTitle(), contextTitle, contextSnippet);
+        }
+        if (followUps == null || followUps.isEmpty()) {
+            followUps = generateFollowUps(request.getPrompt().trim(), contextTitle);
+        }
+        recordAiUsage(student, "CHAT_QUERY", request.getPrompt(), aiReply, usedByok);
 
         AiLearningQuery log = new AiLearningQuery(
                 student, course, "CHAT_QUERY", request.getContextType(),
@@ -97,7 +188,7 @@ public class StudentAiLearningService {
         );
     }
 
-    @Transactional
+    
     public AiSummaryResponse generateSummary(User student, AiSummaryRequest request) {
         if (student == null) {
             throw new InvalidCredentialsException("User is not authenticated");
@@ -120,6 +211,10 @@ public class StudentAiLearningService {
         String sourceType = "COURSE";
         Integer sourceId = course.getId();
         String sourceTitle = course.getTitle();
+        StringBuilder contextContent = new StringBuilder();
+        if (course.getDescription() != null && !course.getDescription().isBlank()) {
+            contextContent.append("Course Description: ").append(course.getDescription()).append("\n");
+        }
 
         if (request.getLectureId() != null) {
             Lecture lecture = lectureRepository.findByIdAndCourseId(request.getLectureId(), course.getId())
@@ -127,36 +222,60 @@ public class StudentAiLearningService {
             sourceType = "LECTURE";
             sourceId = lecture.getId();
             sourceTitle = lecture.getTitle();
+            contextContent.append("Lecture: ").append(lecture.getTitle()).append("\n");
+            List<LectureMaterial> mats = lectureMaterialRepository.findByLectureIdAndDeletedAtIsNullOrderByOrderIndexAscIdAsc(lecture.getId());
+            if (!mats.isEmpty()) {
+                contextContent.append("Attached Materials: ")
+                        .append(mats.stream().map(LectureMaterial::getTitle).collect(Collectors.joining(", ")))
+                        .append("\n");
+            }
         } else if (request.getMaterialId() != null) {
             LectureMaterial material = lectureMaterialRepository.findByIdAndDeletedAtIsNull(request.getMaterialId())
                     .orElseThrow(() -> new ResourceNotFoundException("Material not found: " + request.getMaterialId()));
+            if (!lectureMaterialRepository.existsByIdAndCourseId(material.getId(), course.getId())) {
+                throw new AccessDeniedException("Access denied: Material does not belong to this course");
+            }
             sourceType = "MATERIAL";
             sourceId = material.getId();
             sourceTitle = material.getTitle();
+            contextContent.append("Supplementary Material: ").append(material.getTitle())
+                    .append(" (").append(material.getFileType()).append(")\n");
         }
 
-        String summary = "Comprehensive summary for " + sourceTitle + ":\n" +
-                "This module focuses on fundamental concepts and best practices in " + sourceTitle + ". " +
-                "Key themes covered include architectural patterns, syntactic specifications, and practical implementations.";
+        String snippet = contextContent.toString().trim();
+        boolean usedByok = authorizeAiCall(student);
+        AiSummaryResponse summaryResponse = null;
+        if (llmOrchestrationService != null) {
+            summaryResponse = llmOrchestrationService.generateContextualSummary(
+                    course.getId(), sourceType, sourceId, sourceTitle, snippet
+            );
+        }
+        if (summaryResponse == null) {
+            String summary = "Comprehensive summary for " + sourceTitle + ":\n" +
+                    "This module focuses on fundamental concepts and best practices in " + sourceTitle + ". " +
+                    "Key themes covered include architectural patterns, syntactic specifications, and practical implementations.";
 
-        List<String> keyTakeaways = List.of(
-                "Grasped core definitions and theoretical foundation of " + sourceTitle,
-                "Understood structural relationships and execution flows",
-                "Reviewed syntax, common pitfalls, and validation mechanisms"
-        );
+            List<String> keyTakeaways = List.of(
+                    "Grasped core definitions and theoretical foundation of " + sourceTitle,
+                    "Understood structural relationships and execution flows",
+                    "Reviewed syntax, common pitfalls, and validation mechanisms"
+            );
 
-        List<String> suggestedReviewTopics = List.of(
-                sourceTitle + " Fundamentals",
-                "Advanced practical applications",
-                "Self-assessment quiz preparation"
-        );
+            List<String> suggestedReviewTopics = List.of(
+                    sourceTitle + " Fundamentals",
+                    "Advanced practical applications",
+                    "Self-assessment quiz preparation"
+            );
+            summaryResponse = new AiSummaryResponse(course.getId(), sourceType, sourceId, sourceTitle, summary, keyTakeaways, suggestedReviewTopics);
+        }
 
         AiLearningQuery log = new AiLearningQuery(
-                student, course, "SUMMARY", sourceType, sourceId, "Generate summary for: " + sourceTitle, summary
+                student, course, "SUMMARY", sourceType, sourceId, "Generate summary for: " + sourceTitle, summaryResponse.getSummary()
         );
         aiLearningQueryRepository.save(log);
+        recordAiUsage(student, "SUMMARY", sourceTitle, summaryResponse.getSummary(), usedByok);
 
-        return new AiSummaryResponse(course.getId(), sourceType, sourceId, sourceTitle, summary, keyTakeaways, suggestedReviewTopics);
+        return summaryResponse;
     }
 
     @Transactional(readOnly = true)
@@ -164,12 +283,15 @@ public class StudentAiLearningService {
         if (student == null) {
             throw new InvalidCredentialsException("User is not authenticated");
         }
+        if (questionId == null) {
+            throw new IllegalArgumentException("Question ID is required");
+        }
         Question question = questionRepository.findByIdWithDetails(questionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Question not found: " + questionId));
 
         if (attemptId != null) {
             ExamAttempt attempt = examAttemptRepository.findById(Objects.requireNonNull(attemptId)).orElse(null);
-            if (attempt != null && !student.getId().equals(attempt.getStudent().getId())) {
+            if (attempt != null && (attempt.getStudent() == null || !student.getId().equals(attempt.getStudent().getId()))) {
                 throw new AccessDeniedException("Access denied to attempt questions");
             }
         }
@@ -287,6 +409,9 @@ public class StudentAiLearningService {
 
         List<Lecture> allLectures = lectureRepository.findByCourseIdOrderByOrderIndexAsc(courseId);
         for (Lecture lec : allLectures) {
+            if (lec == null || lec.getTitle() == null) {
+                continue;
+            }
             boolean matches = weakTopics.isEmpty() || weakTopics.stream().anyMatch(t ->
                     lec.getTitle().toLowerCase().contains(t.toLowerCase()));
 
@@ -299,14 +424,35 @@ public class StudentAiLearningService {
             }
         }
 
-        List<LectureMaterial> materials = lectureMaterialRepository.findAllActiveMaterials();
+        List<LectureMaterial> materials = lectureMaterialRepository.findActiveMaterialsByCourseId(courseId);
         for (LectureMaterial mat : materials) {
-            if (recMaterials.size() < 3) {
+            if (mat == null || mat.getTitle() == null) {
+                continue;
+            }
+            boolean matches = weakTopics.isEmpty() || weakTopics.stream().anyMatch(t ->
+                    mat.getTitle().toLowerCase().contains(t.toLowerCase()));
+
+            if (matches && recMaterials.size() < 3) {
                 recMaterials.add(new ResourceRecommendationResponse.RecommendedItemDto(
                         mat.getId(), mat.getTitle(), "READING_MATERIAL",
                         weakTopics.isEmpty() ? "General" : weakTopics.get(0), "INTERMEDIATE",
                         mat.getFileUrl()
                 ));
+            }
+        }
+        if (recMaterials.size() < 3) {
+            for (LectureMaterial mat : materials) {
+                if (mat == null || mat.getTitle() == null) {
+                    continue;
+                }
+                boolean alreadyAdded = recMaterials.stream().anyMatch(r -> r.getId().equals(mat.getId()));
+                if (!alreadyAdded && recMaterials.size() < 3) {
+                    recMaterials.add(new ResourceRecommendationResponse.RecommendedItemDto(
+                            mat.getId(), mat.getTitle(), "READING_MATERIAL",
+                            weakTopics.isEmpty() ? "General" : weakTopics.get(0), "INTERMEDIATE",
+                            mat.getFileUrl()
+                    ));
+                }
             }
         }
 
@@ -353,5 +499,135 @@ public class StudentAiLearningService {
                 "What are the most common mistakes beginners make in " + contextTitle + "?",
                 "How is this topic tested on the course quizzes?"
         );
+    }
+
+    
+    public RagAskResponse askAssistantWithPdf(
+            User student,
+            Integer courseId,
+            String question,
+            Integer lectureId,
+            Integer lessonId,
+            MultipartFile file) {
+
+        if (student == null) {
+            throw new InvalidCredentialsException("User is not authenticated");
+        }
+        if (courseId == null) {
+            throw new IllegalArgumentException("Course ID is required");
+        }
+        if (question == null || question.trim().isEmpty()) {
+            throw new IllegalArgumentException("Question cannot be blank");
+        }
+
+        Course course = courseRepository.findById(Objects.requireNonNull(courseId))
+                .orElseThrow(() -> new ResourceNotFoundException("Course not found: " + courseId));
+
+        if ("student".equalsIgnoreCase(student.getRole())) {
+            boolean isEnrolled = enrollmentRepository.existsByStudentIdAndCourseId(student.getId(), course.getId());
+            if (!isEnrolled) {
+                throw new AccessDeniedException("Access denied: You must be enrolled in this course to query course content");
+            }
+        }
+
+        byte[] pdfBytes = null;
+        String pdfFilename = null;
+        if (file != null && !file.isEmpty()) {
+            pdfFilename = file.getOriginalFilename();
+            try {
+                pdfBytes = file.getBytes();
+            } catch (IOException e) {
+                throw new IllegalArgumentException("Failed to read uploaded file: " + e.getMessage());
+            }
+        }
+
+        String videoId = null;
+        String contextTitle = course.getTitle();
+        String transcriptText = null;
+        String contextType = "COURSE";
+        Integer contextId = course.getId();
+
+        if (lectureId != null) {
+            Lecture lecture = lectureRepository.findByIdAndCourseId(lectureId, course.getId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Lecture not found in course: " + lectureId));
+            contextType = "LECTURE";
+            contextId = lecture.getId();
+            contextTitle = lecture.getTitle();
+            videoId = resolveVideoId(lecture.getVideoId(), lecture.getYoutubeUrl());
+        } else if (lessonId != null && lessonRepository != null) {
+            Lesson lesson = lessonRepository.findById(lessonId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Lesson not found: " + lessonId));
+            contextType = "LESSON";
+            contextId = lesson.getId();
+            contextTitle = lesson.getTitle();
+            transcriptText = lesson.getContent();
+            videoId = resolveVideoId(null, lesson.getContentUrl());
+        } else {
+            List<Lecture> courseLectures = lectureRepository.findByCourseIdOrderByOrderIndexAsc(course.getId());
+            if (courseLectures != null && !courseLectures.isEmpty()) {
+                Lecture firstLecture = courseLectures.get(0);
+                contextTitle = firstLecture.getTitle();
+                videoId = resolveVideoId(firstLecture.getVideoId(), firstLecture.getYoutubeUrl());
+            }
+        }
+
+        boolean usedByok = authorizeAiCall(student);
+        RagAskResponse ragResponse;
+        if (llmOrchestrationService != null) {
+            ragResponse = llmOrchestrationService.askWithPdfRag(
+                    question.trim(), pdfBytes, pdfFilename, videoId, contextTitle, course.getTitle(), transcriptText
+            );
+        } else {
+            ragResponse = new RagAskResponse();
+            ragResponse.setQuestion(question.trim());
+            ragResponse.setContextTitle(contextTitle);
+            ragResponse.setAnswer(generateAiResponse(question.trim(), course.getTitle(), contextTitle,
+                    transcriptText != null ? transcriptText : ""));
+            ragResponse.setMode("DETERMINISTIC_FALLBACK");
+        }
+
+        List<String> followUps = (llmOrchestrationService != null)
+                ? llmOrchestrationService.generateFollowUps(question.trim(), contextTitle, transcriptText)
+                : generateFollowUps(question.trim(), contextTitle);
+        recordAiUsage(student, "RAG_QA", question, ragResponse.getAnswer(), usedByok);
+
+        AiLearningQuery logEntry = new AiLearningQuery(
+                student, course, "RAG_PDF_QUERY", contextType,
+                contextId, question.trim(), ragResponse.getAnswer()
+        );
+        AiLearningQuery saved = aiLearningQueryRepository.save(logEntry);
+
+        ragResponse.setQueryId(saved.getId());
+        ragResponse.setCourseId(course.getId());
+        ragResponse.setSuggestedFollowUps(followUps);
+        ragResponse.setCreatedAt(saved.getCreatedAt());
+        return ragResponse;
+    }
+
+    private String resolveVideoId(String videoId, String url) {
+        if (videoId != null && !videoId.isBlank()) {
+            return videoId.trim();
+        }
+        if (url == null || url.isBlank()) {
+            return null;
+        }
+        Matcher matcher = Pattern.compile("(?:v=|youtu\\.be/|embed/)([A-Za-z0-9_-]{11})").matcher(url);
+        return matcher.find() ? matcher.group(1) : null;
+    }
+
+    private boolean authorizeAiCall(User student) {
+        if (aiQuotaAndByokService == null || student == null || student.getId() == null) {
+            return false;
+        }
+        return aiQuotaAndByokService.authorizeAndResolveByok(student, "gemini").isPresent();
+    }
+
+    private void recordAiUsage(User student, String feature, String promptText, String responseText, boolean usedByok) {
+        if (aiQuotaAndByokService == null || student == null || student.getId() == null) {
+            return;
+        }
+        int promptTokens = promptText != null ? Math.max(1, promptText.length() / 4) : 0;
+        int completionTokens = responseText != null ? Math.max(1, responseText.length() / 4) : 0;
+        aiQuotaAndByokService.recordUsage(student.getId(), feature, "gemini", promptTokens, completionTokens, usedByok);
     }
 }

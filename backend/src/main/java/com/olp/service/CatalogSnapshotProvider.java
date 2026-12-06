@@ -69,7 +69,7 @@ public class CatalogSnapshotProvider {
                 .forEach(row -> lectureCounts.put(row.getCourseId(), row.getTotal()));
 
         Map<Integer, ReviewRepository.CourseReviewStats> reviewStats = new HashMap<>();
-        reviewRepository.findReviewStatsByCourseIds(courseIds)
+        reviewRepository.findCourseReviewStatsByCourseIds(courseIds)
                 .forEach(row -> reviewStats.put(row.getCourseId(), row));
 
         return courses.stream().map(c -> {
@@ -101,7 +101,7 @@ public class CatalogSnapshotProvider {
         List<LectureResponse> preview = lectures.stream().map(LectureResponse::previewOf).toList();
 
         ReviewRepository.CourseReviewStats stats =
-                reviewRepository.findReviewStatsByCourseIds(List.of(courseId)).stream().findFirst().orElse(null);
+                reviewRepository.findCourseReviewStatsByCourseIds(List.of(courseId)).stream().findFirst().orElse(null);
 
         return new CourseSnapshot(
                 course.getId(),

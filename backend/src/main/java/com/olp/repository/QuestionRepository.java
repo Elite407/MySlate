@@ -59,11 +59,16 @@ public interface QuestionRepository extends JpaRepository<Question, Integer> {
     Optional<Question> findLatestVersionByRootId(@Param("rootId") Integer rootId);
 
     @Query("SELECT q FROM Question q WHERE q.course.id = :courseId " +
-            "AND (:topic IS NULL OR LOWER(q.topic) = LOWER(:topic)) " +
-            "AND (:difficulty IS NULL OR LOWER(q.difficulty) = LOWER(:difficulty)) " +
+            "AND (CAST(:topic AS string) IS NULL OR LOWER(q.topic) = LOWER(CAST(:topic AS string))) " +
+            "AND (CAST(:difficulty AS string) IS NULL OR LOWER(q.difficulty) = LOWER(CAST(:difficulty AS string))) " +
             "ORDER BY q.id ASC")
     List<Question> findByCourseIdAndTopicAndDifficulty(@Param("courseId") Integer courseId,
                                                       @Param("topic") String topic,
                                                       @Param("difficulty") String difficulty);
+
+    @Query("SELECT DISTINCT q FROM Question q LEFT JOIN FETCH q.subtopics qs LEFT JOIN FETCH qs.subtopic " +
+           "WHERE q.course.id = :courseId AND q.isLatest = true AND q.requiresManualGrading = false " +
+           "AND NOT EXISTS (SELECT qq FROM QuizQuestion qq WHERE qq.question.id = q.id AND qq.quiz.isExam = true)")
+    List<Question> findAdaptiveEligibleQuestionsByCourseId(@Param("courseId") Integer courseId);
 }
 

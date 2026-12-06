@@ -1,6 +1,21 @@
 package com.olp.service;
 
 import com.olp.dto.AdminDashboardStatsResponse;
+import com.olp.dto.InstructorPerformanceResponse;
+import com.olp.dto.AdminRoleAssignRequest;
+import com.olp.dto.AdminRoleAssignmentResponse;
+import com.olp.entity.AdminPermission;
+import com.olp.entity.AdminRoleAssignment;
+import com.olp.repository.AdminRoleAssignmentRepository;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.stream.Collectors;
+import com.olp.repository.CertificateRepository;
+import com.olp.repository.ReviewRepository;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import com.olp.repository.EnrollmentRepository;
 import com.olp.repository.PaymentRepository;
 import java.math.BigDecimal;
@@ -20,6 +35,7 @@ import com.olp.exception.DuplicateEmailException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import java.security.SecureRandom;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.olp.dto.AdminCourseResponse;
@@ -35,6 +51,7 @@ import com.olp.repository.CourseRepository;
 import com.olp.repository.CourseSubmissionRepository;
 import com.olp.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -67,6 +84,43 @@ private EnrollmentRepository enrollmentRepository;
 
 @Autowired(required = false)
 private PaymentRepository paymentRepository;
+
+@Autowired(required = false)
+private CertificateRepository certificateRepository;
+
+@Autowired(required = false)
+private ReviewRepository reviewRepository;
+@Autowired(required = false)
+private AdminRoleAssignmentRepository adminRoleAssignmentRepository;
+@Autowired(required = false)
+private com.olp.security.UserSecurityIdentityCache userCache;
+@Autowired(required = false)
+private TokenBlacklistService tokenBlacklistService;
+
+    @Value("${app.public-api-url:${PUBLIC_API_URL:http://localhost:8080}}")
+    private String publicApiUrl = "http://localhost:8080";
+
+    @Value("${app.frontend-url:${FRONTEND_URL:http://localhost:3000}}")
+    private String frontendUrl = "http://localhost:3000";
+
+    public void setPublicApiUrl(String publicApiUrl) {
+        this.publicApiUrl = publicApiUrl;
+    }
+
+    public void setFrontendUrl(String frontendUrl) {
+        this.frontendUrl = frontendUrl;
+    }
+
+    private String cleanBaseUrl(String url, String fallback) {
+        if (url == null || url.isBlank()) {
+            url = fallback;
+        }
+        url = url.trim();
+        while (url.endsWith("/")) {
+            url = url.substring(0, url.length() - 1);
+        }
+        return url;
+    }
     public AdminService(
             UserRepository userRepository,
             CourseRepository courseRepository,
@@ -172,6 +226,7 @@ private PaymentRepository paymentRepository;
       }
 
       User user = findUserById(userId);
+      requireNotDeleted(user, "update");
       String beforeState = String.format("name=%s, email=%s, role=%s",
               user.getName(), user.getEmail(), user.getRole());
 
@@ -196,19 +251,23 @@ private PaymentRepository paymentRepository;
 
       if (request.getRole() != null) {
           String normalizedRole = request.getRole().trim().toLowerCase();
-          if ("admin".equals(normalizedRole)) {
+          // ADM-022 / ADM-027: Prevent admin or sub_admin promotion/modification outside AdminRoleService
+          if ("admin".equals(normalizedRole) || "sub_admin".equals(normalizedRole)) {
               throw new IllegalArgumentException("Cannot promote or assign admin role via this endpoint");
           }
           if (!"student".equals(normalizedRole) && !"instructor".equals(normalizedRole)) {
               throw new IllegalArgumentException("Role must be 'student' or 'instructor'");
           }
-          if ("admin".equalsIgnoreCase(user.getRole())) {
+          if ("admin".equalsIgnoreCase(user.getRole()) || "sub_admin".equalsIgnoreCase(user.getRole())) {
               throw new IllegalArgumentException("Admin role cannot be modified via this endpoint");
           }
           user.setRole(normalizedRole);
       }
 
       user = userRepository.save(user);
+      if (userCache != null) {
+          userCache.invalidate(user.getId());
+      }
       String afterState = String.format("name=%s, email=%s, role=%s",
               user.getName(), user.getEmail(), user.getRole());
 
@@ -226,15 +285,20 @@ private PaymentRepository paymentRepository;
    */
   public ApiResponse triggerPasswordReset(Integer userId) {
       User user = findUserById(userId);
+      requireNotDeleted(user, "trigger password reset for");
+      // ADM-023: Align with AuthService.forgotPassword by blocking suspended and rejected accounts
       if ("rejected".equalsIgnoreCase(user.getAccountStatus())) {
           throw new IllegalArgumentException("Cannot trigger password reset for a rejected account");
+      }
+      if ("suspended".equalsIgnoreCase(user.getAccountStatus())) {
+          throw new IllegalArgumentException("Cannot trigger password reset for a suspended account");
       }
       if (jwtUtil == null) {
           throw new IllegalStateException("JwtUtil is not configured");
       }
 
       String resetToken = jwtUtil.generatePasswordResetToken(user.getId(), 15 * 60 * 1000L);
-      String resetLink = "http://localhost:8080/api/auth/password-reset/confirm?token=" + resetToken;
+      String resetLink = cleanBaseUrl(publicApiUrl, "http://localhost:8080") + "/api/auth/password-reset/confirm?token=" + resetToken;
 
       if (emailService != null) {
           emailService.sendPasswordResetLinkEmail(user.getEmail(), user.getName(), resetLink, 15);
@@ -291,14 +355,23 @@ private PaymentRepository paymentRepository;
     @Transactional
     public AdminUserResponse approveInstructor(Integer userId) {
         User user = findUserById(userId);
+        requireNotDeleted(user, "approve");
 
         if (!"instructor".equalsIgnoreCase(user.getRole())) {
             throw new IllegalArgumentException("Only users with role 'instructor' can be approved as instructors");
         }
 
+        // ADM-006: Only pending or previously rejected instructors can be approved via this workflow
         String prevStatus = user.getAccountStatus();
+        if (!"pending".equalsIgnoreCase(prevStatus) && !"rejected".equalsIgnoreCase(prevStatus)) {
+            throw new IllegalArgumentException(
+                    "Cannot approve instructor with current status '" + prevStatus + "'. Expected 'pending' or 'rejected'.");
+        }
         user.setAccountStatus("active");
         user = userRepository.save(user);
+        if (userCache != null) {
+            userCache.invalidate(user.getId());
+        }
 
         if (adminAuditService != null) {
             adminAuditService.recordLog("INSTRUCTOR_APPROVED", "USER", String.valueOf(user.getId()),
@@ -321,14 +394,23 @@ private PaymentRepository paymentRepository;
     @Transactional
     public AdminUserResponse rejectInstructor(Integer userId) {
         User user = findUserById(userId);
+        requireNotDeleted(user, "reject");
 
         if (!"instructor".equalsIgnoreCase(user.getRole())) {
             throw new IllegalArgumentException("Only users with role 'instructor' can be rejected as instructors");
         }
 
+        // ADM-007: Only pending instructor applications can be rejected
         String prevStatus = user.getAccountStatus();
+        if (!"pending".equalsIgnoreCase(prevStatus)) {
+            throw new IllegalArgumentException(
+                    "Cannot reject instructor with current status '" + prevStatus + "'. Expected 'pending'.");
+        }
         user.setAccountStatus("rejected");
         user = userRepository.save(user);
+        if (userCache != null) {
+            userCache.invalidate(user.getId());
+        }
 
         if (adminAuditService != null) {
             adminAuditService.recordLog("INSTRUCTOR_REJECTED", "USER", String.valueOf(user.getId()),
@@ -351,6 +433,7 @@ private PaymentRepository paymentRepository;
     @Transactional
     public AdminUserResponse suspendUser(Integer userId) {
         User user = findUserById(userId);
+        requireNotDeleted(user, "suspend");
 
         if ("admin".equalsIgnoreCase(user.getRole())) {
             throw new IllegalArgumentException("Admin accounts cannot be suspended");
@@ -359,6 +442,9 @@ private PaymentRepository paymentRepository;
         String prevStatus = user.getAccountStatus();
         user.setAccountStatus("suspended");
         user = userRepository.save(user);
+        if (userCache != null) {
+            userCache.invalidate(user.getId());
+        }
 
         if (adminAuditService != null) {
             adminAuditService.recordLog("USER_SUSPENDED", "USER", String.valueOf(user.getId()),
@@ -375,6 +461,7 @@ private PaymentRepository paymentRepository;
     @Transactional
     public AdminUserResponse activateUser(Integer userId) {
         User user = findUserById(userId);
+        requireNotDeleted(user, "activate");
         String prevStatus = user.getAccountStatus();
         if (!"suspended".equalsIgnoreCase(prevStatus)) {
             if ("pending".equalsIgnoreCase(prevStatus) || "rejected".equalsIgnoreCase(prevStatus)) {
@@ -386,6 +473,9 @@ private PaymentRepository paymentRepository;
         }
         user.setAccountStatus("active");
         user = userRepository.save(user);
+        if (userCache != null) {
+            userCache.invalidate(user.getId());
+        }
 
         if (adminAuditService != null) {
             adminAuditService.recordLog("USER_ACTIVATED", "USER", String.valueOf(user.getId()),
@@ -396,8 +486,8 @@ private PaymentRepository paymentRepository;
     }
 
     /**
-     * Permanently delete a user account.
-     * FR-A02
+     * Soft-delete and anonymize a user account (ADM-033, FR-A02).
+     * Preserves referential integrity for enrollments, payments, and audit logs.
      */
     @Transactional
     public void deleteUser(Integer userId) {
@@ -406,14 +496,33 @@ private PaymentRepository paymentRepository;
         if ("admin".equalsIgnoreCase(user.getRole())) {
             throw new IllegalArgumentException("Admin accounts cannot be deleted");
         }
+        requireNotDeleted(user, "delete");
 
-        String details = "Deleted user: " + user.getName() + " (" + user.getEmail() + ", role: " + user.getRole() + ")";
+        String originalName = user.getName();
+        String details = "Soft-deleted and anonymized user: " + originalName + " (" + user.getEmail() + ", role: " + user.getRole() + ")";
         String prevStatus = user.getAccountStatus();
-        userRepository.delete(user);
+
+        PasswordEncoder encoder = (passwordEncoder != null) ? passwordEncoder : new BCryptPasswordEncoder();
+        user.setName("Deleted User #" + userId);
+        user.setEmail("deleted_" + userId + "_" + UUID.randomUUID().toString().substring(0, 8) + "@deleted.local");
+        user.setPhoneNumber(null);
+        user.setPhoneVerified(false);
+        user.setPasswordHash(encoder.encode(UUID.randomUUID().toString()));
+        user.setAccountStatus("deleted");
+        user.setDeleted(true);
+        user.setDeletedAt(LocalDateTime.now());
+
+        userRepository.save(user);
+        if (tokenBlacklistService != null) {
+            tokenBlacklistService.revokeAllUserTokens(userId);
+        }
+        if (userCache != null) {
+            userCache.invalidate(userId);
+        }
 
         if (adminAuditService != null) {
             adminAuditService.recordLog("USER_DELETED", "USER", String.valueOf(userId),
-                    user.getName(), details, prevStatus, "DELETED");
+                    originalName, details, prevStatus, "deleted");
         }
     }
 
@@ -865,11 +974,256 @@ private PaymentRepository paymentRepository;
               revenueAvailable,
               totalRevenue);
   }
+
+      /**
+   * Per-instructor performance metrics across all their courses (FR-A22, ADM-029).
+   */
+  @Transactional(readOnly = true)
+  public List<InstructorPerformanceResponse> getInstructorPerformance(String sortBy, String sortDir) {
+      Map<Integer, Long> enrollmentMap = new HashMap<>();
+      if (enrollmentRepository != null) {
+          List<Object[]> rows = enrollmentRepository.countEnrollmentsByInstructor();
+          if (rows != null) {
+              for (Object[] r : rows) {
+                  if (r != null && r.length >= 2 && r[0] != null) {
+                      enrollmentMap.put(((Number) r[0]).intValue(), ((Number) r[1]).longValue());
+                  }
+              }
+          }
+      }
+
+      Map<Integer, Long> certMap = new HashMap<>();
+      if (certificateRepository != null) {
+          List<Object[]> rows = certificateRepository.countCertificatesByInstructor();
+          if (rows != null) {
+              for (Object[] r : rows) {
+                  if (r != null && r.length >= 2 && r[0] != null) {
+                      certMap.put(((Number) r[0]).intValue(), ((Number) r[1]).longValue());
+                  }
+              }
+          }
+      }
+
+      Map<Integer, double[]> ratingMap = new HashMap<>();
+      if (reviewRepository != null) {
+          List<Object[]> rows = reviewRepository.summarizeRatingsByInstructor();
+          if (rows != null) {
+              for (Object[] r : rows) {
+                  if (r != null && r.length >= 3 && r[0] != null) {
+                      double avg = r[1] != null ? ((Number) r[1]).doubleValue() : 0.0;
+                      double cnt = r[2] != null ? ((Number) r[2]).doubleValue() : 0.0;
+                      ratingMap.put(((Number) r[0]).intValue(), new double[]{avg, cnt});
+                  }
+              }
+          }
+      }
+
+      List<InstructorPerformanceResponse> results = new ArrayList<>();
+      List<Object[]> courseRows = courseRepository.summarizeCoursesByInstructor();
+      if (courseRows != null) {
+          for (Object[] row : courseRows) {
+              if (row == null || row.length < 5 || row[0] == null) {
+                  continue;
+              }
+              Integer instructorId = ((Number) row[0]).intValue();
+              String name = row[1] != null ? String.valueOf(row[1]) : "";
+              String email = row[2] != null ? String.valueOf(row[2]) : "";
+              long totalCourses = row[3] != null ? ((Number) row[3]).longValue() : 0L;
+              long publishedCourses = row[4] != null ? ((Number) row[4]).longValue() : 0L;
+
+              long enrollments = enrollmentMap.getOrDefault(instructorId, 0L);
+              Double completionRate = null;
+              if (enrollments > 0 && certificateRepository != null) {
+                  long certs = certMap.getOrDefault(instructorId, 0L);
+                  completionRate = Math.round((certs * 10000.0) / enrollments) / 100.0;
+              }
+
+              Double averageRating = null;
+              long totalReviews = 0L;
+              double[] ratingInfo = ratingMap.get(instructorId);
+              if (ratingInfo != null && ratingInfo[1] > 0) {
+                  averageRating = Math.round(ratingInfo[0] * 100.0) / 100.0;
+                  totalReviews = (long) ratingInfo[1];
+              }
+
+              results.add(new InstructorPerformanceResponse(
+                      instructorId, name, email, totalCourses, publishedCourses,
+                      enrollments, completionRate, averageRating, totalReviews));
+          }
+      }
+
+      Comparator<InstructorPerformanceResponse> comparator = switch (sortBy != null ? sortBy : "totalEnrollments") {
+          case "instructorName" -> Comparator.comparing(InstructorPerformanceResponse::getInstructorName,
+                  String.CASE_INSENSITIVE_ORDER);
+          case "totalCourses" -> Comparator.comparingLong(InstructorPerformanceResponse::getTotalCourses);
+          case "publishedCourses" -> Comparator.comparingLong(InstructorPerformanceResponse::getPublishedCourses);
+          case "completionRate" -> Comparator.comparing(InstructorPerformanceResponse::getCompletionRate,
+                  Comparator.nullsLast(Comparator.naturalOrder()));
+          case "averageRating" -> Comparator.comparing(InstructorPerformanceResponse::getAverageRating,
+                  Comparator.nullsLast(Comparator.naturalOrder()));
+          default -> Comparator.comparingLong(InstructorPerformanceResponse::getTotalEnrollments);
+      };
+      if (!"asc".equalsIgnoreCase(sortDir)) {
+          comparator = comparator.reversed();
+      }
+      results.sort(comparator);
+      return results;
+  }
+  /**
+   * List all admin and sub-admin role assignments (FR-A04, ADM-027).
+   */
+  @Transactional(readOnly = true)
+  public List<AdminRoleAssignmentResponse> getAdminRoleAssignments() {
+      if (adminRoleAssignmentRepository == null) {
+          return List.of();
+      }
+      return adminRoleAssignmentRepository.findAllWithUser().stream()
+              .map(this::toAdminRoleAssignmentResponse)
+              .toList();
+  }
+
+  /**
+   * Assign or update an admin / sub-admin role with explicit permission sets (FR-A04, ADM-027).
+   */
+  @Transactional
+  public AdminRoleAssignmentResponse assignAdminRole(AdminRoleAssignRequest request, User actingAdmin) {
+      if (request == null || request.getUserId() == null) {
+          throw new IllegalArgumentException("User ID is required");
+      }
+      if (adminRoleAssignmentRepository == null) {
+          throw new IllegalStateException("AdminRoleAssignmentRepository is not configured");
+      }
+
+      User target = findUserById(request.getUserId());
+      if (!"active".equalsIgnoreCase(target.getAccountStatus())) {
+          throw new IllegalArgumentException("Only active users can be assigned admin or sub-admin roles");
+      }
+
+      String normalizedRole = request.getAdminRole() != null
+              ? request.getAdminRole().trim().toUpperCase()
+              : "";
+      if (!"SUB_ADMIN".equals(normalizedRole) && !"ADMIN".equals(normalizedRole) && !"SUPER_ADMIN".equals(normalizedRole)) {
+          throw new IllegalArgumentException("adminRole must be SUPER_ADMIN, ADMIN, or SUB_ADMIN");
+      }
+
+      Set<String> resolvedPermissions = new LinkedHashSet<>();
+      if ("SUPER_ADMIN".equals(normalizedRole) || "ADMIN".equals(normalizedRole)) {
+          for (AdminPermission p : AdminPermission.values()) {
+              resolvedPermissions.add(p.name());
+          }
+          target.setRole("admin");
+      } else {
+          if (request.getPermissions() == null || request.getPermissions().isEmpty()) {
+              throw new IllegalArgumentException("At least one permission must be specified for SUB_ADMIN");
+          }
+          for (String p : request.getPermissions()) {
+              resolvedPermissions.add(AdminPermission.fromString(p).name());
+          }
+          target.setRole("sub_admin");
+      }
+
+      target = userRepository.save(target);
+      if (userCache != null) {
+          userCache.invalidate(target.getId());
+      }
+
+      String permCsv = String.join(",", resolvedPermissions);
+        User savedTarget = target;
+      AdminRoleAssignment assignment = adminRoleAssignmentRepository.findByUserId(target.getId())
+              .orElseGet(() -> new AdminRoleAssignment(savedTarget, normalizedRole, permCsv, actingAdmin));
+      String beforeState = assignment.getId() != null
+              ? assignment.getAdminRole() + " [" + assignment.getPermissions() + "] active=" + assignment.isActive()
+              : "none";
+      assignment.setAdminRole(normalizedRole);
+      assignment.setPermissions(permCsv);
+      assignment.setActive(true);
+      if (actingAdmin != null) {
+          assignment.setAssignedBy(actingAdmin);
+      }
+      assignment = adminRoleAssignmentRepository.save(assignment);
+
+      if (adminAuditService != null) {
+          adminAuditService.recordLog(
+                  "ADMIN_ROLE_ASSIGNED",
+                  "USER",
+                  String.valueOf(target.getId()),
+                  target.getName(),
+                  "Assigned " + normalizedRole + " with permissions [" + permCsv + "]",
+                  beforeState,
+                  normalizedRole + " [" + permCsv + "]");
+      }
+
+      return toAdminRoleAssignmentResponse(assignment);
+  }
+
+  /**
+   * Revoke admin or sub-admin role immediately (FR-A04, ADM-027).
+   */
+  @Transactional
+  public AdminRoleAssignmentResponse revokeAdminRole(Integer userId) {
+      if (adminRoleAssignmentRepository == null) {
+          throw new IllegalStateException("AdminRoleAssignmentRepository is not configured");
+      }
+      User target = findUserById(userId);
+      AdminRoleAssignment assignment = adminRoleAssignmentRepository.findByUserId(userId)
+              .orElseThrow(() -> new ResourceNotFoundException("Admin role assignment not found for user id: " + userId));
+
+      String beforeState = assignment.getAdminRole() + " [" + assignment.getPermissions() + "]";
+      assignment.setActive(false);
+      assignment.setPermissions("");
+      assignment = adminRoleAssignmentRepository.save(assignment);
+
+      target.setRole("student");
+      userRepository.save(target);
+      if (userCache != null) {
+          userCache.invalidate(target.getId());
+      }
+
+      if (adminAuditService != null) {
+          adminAuditService.recordLog(
+                  "ADMIN_ROLE_REVOKED",
+                  "USER",
+                  String.valueOf(target.getId()),
+                  target.getName(),
+                  "Revoked administrative privileges for " + target.getEmail(),
+                  beforeState,
+                  "REVOKED (role=student)");
+      }
+
+      return toAdminRoleAssignmentResponse(assignment);
+  }
+
+  private AdminRoleAssignmentResponse toAdminRoleAssignmentResponse(AdminRoleAssignment a) {
+      Set<String> perms = (a.getPermissions() == null || a.getPermissions().isBlank())
+              ? Set.of()
+              : Arrays.stream(a.getPermissions().split(","))
+                      .map(String::trim)
+                      .filter(s -> !s.isEmpty())
+                      .collect(Collectors.toCollection(LinkedHashSet::new));
+      User u = a.getUser();
+      return new AdminRoleAssignmentResponse(
+              a.getId(),
+              u != null ? u.getId() : null,
+              u != null ? u.getName() : null,
+              u != null ? u.getEmail() : null,
+              u != null ? u.getRole() : null,
+              a.getAdminRole(),
+              perms,
+              a.isActive(),
+              a.getUpdatedAt());
+  }
     // ===== Helper Methods =====
 
     private User findUserById(Integer userId) {
         return userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
+    }
+
+    /** ADM-033: Prevent administrative mutations on already soft-deleted/anonymized accounts. */
+    private void requireNotDeleted(User user, String action) {
+        if (user.isDeleted() || "deleted".equalsIgnoreCase(user.getAccountStatus())) {
+            throw new IllegalArgumentException("Cannot " + action + " a deleted user account");
+        }
     }
     /**
  * Enforces allowed course status transitions for administrative actions:

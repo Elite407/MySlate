@@ -371,20 +371,34 @@ public class CourseCompletionService {
     private void evaluateLessonCompletion(User student, Course course,
                                           CourseCompletionCriteria criteria,
                                           CompletionEvaluationResult result) {
-        List<Lesson> lessons = lessonRepository != null ? lessonRepository.findByCourseId(course.getId()) : Collections.emptyList();
-        List<Lecture> lectures = lectureRepository != null ? lectureRepository.findByCourseIdOrderByOrderIndexAsc(course.getId()) : Collections.emptyList();
+        List<Lecture> lectures = lectureRepository != null
+                ? lectureRepository.findByCourseIdOrderByOrderIndexAsc(course.getId())
+                : Collections.emptyList();
 
-        int totalItems = lessons.size() + lectures.size();
+        int totalItems;
         int completedCount = 0;
 
-        if (!lessons.isEmpty() && lessonProgressRepository != null) {
-            Set<Integer> lessonIds = lessons.stream().map(Lesson::getId).collect(Collectors.toSet());
-            completedCount += lessonProgressRepository.countCompletedByStudentIdAndLessonIds(student.getId(), lessonIds);
-        }
-
-        if (!lectures.isEmpty() && lectureProgressRepository != null) {
-            Set<Integer> lectureIds = lectures.stream().map(Lecture::getId).collect(Collectors.toSet());
-            completedCount += lectureProgressRepository.countCompletedByStudentIdAndLectureIds(student.getId(), lectureIds);
+        if (!lectures.isEmpty()) {
+            // Course player tracks completion against published course lectures; avoid double-counting curriculum lessons.
+            totalItems = lectures.size();
+            if (lectureProgressRepository != null) {
+                Set<Integer> lectureIds = lectures.stream().map(Lecture::getId).collect(Collectors.toSet());
+                completedCount = (int) lectureProgressRepository.countCompletedByStudentIdAndLectureIds(student.getId(), lectureIds);
+            }
+        } else {
+            LocalDateTime now = LocalDateTime.now();
+            List<Lesson> lessons = lessonRepository != null
+                    ? lessonRepository.findByCourseId(course.getId()).stream()
+                            .filter(l -> Boolean.TRUE.equals(l.getIsReleased())
+                                    || l.getReleaseAt() == null
+                                    || !l.getReleaseAt().isAfter(now))
+                            .toList()
+                    : Collections.emptyList();
+            totalItems = lessons.size();
+            if (!lessons.isEmpty() && lessonProgressRepository != null) {
+                Set<Integer> lessonIds = lessons.stream().map(Lesson::getId).collect(Collectors.toSet());
+                completedCount = (int) lessonProgressRepository.countCompletedByStudentIdAndLessonIds(student.getId(), lessonIds);
+            }
         }
 
         result.setTotalLessons(totalItems);
@@ -732,15 +746,8 @@ public class CourseCompletionService {
     }
 
     private void validateInstructor(User currentUser) {
-        if (currentUser == null) {
-            throw new InvalidCredentialsException("User is not authenticated");
-        }
-        if (!"instructor".equalsIgnoreCase(currentUser.getRole()) && !"admin".equalsIgnoreCase(currentUser.getRole())) {
-            throw new AccessDeniedException("Access denied: only instructors or admins can access issued certificates");
-        }
-        if (!"admin".equalsIgnoreCase(currentUser.getRole()) && !"active".equalsIgnoreCase(currentUser.getAccountStatus())) {
-            throw new AccessDeniedException("Access denied: Instructor account is awaiting admin approval");
-        }
+        com.olp.security.SecurityUtils.requireActiveInstructorOrAdmin(
+                currentUser, "Access denied: only instructors or admins can access issued certificates");
     }
 
     private CertificateResponse mapToCertificateResponse(Certificate cert) {
@@ -795,29 +802,6 @@ public class CourseCompletionService {
     }
 
     public LocalDateTime parseDateTime(String input, boolean isEndOfDay) {
-        if (input == null || input.trim().isEmpty()) {
-            return null;
-        }
-        String s = input.trim();
-        try {
-            LocalDate date = LocalDate.parse(s);
-            return isEndOfDay ? date.atTime(LocalTime.MAX) : date.atStartOfDay();
-        } catch (DateTimeParseException ignored) {}
-
-        try {
-            return LocalDateTime.parse(s);
-        } catch (DateTimeParseException ignored) {}
-
-        try {
-            DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm[:ss]");
-            return LocalDateTime.parse(s, formatter);
-        } catch (DateTimeParseException ignored) {}
-
-        try {
-            Instant instant = Instant.parse(s);
-            return LocalDateTime.ofInstant(instant, ZoneId.systemDefault());
-        } catch (DateTimeParseException ignored) {}
-
-        throw new IllegalArgumentException("Invalid date format: " + input + ". Expected yyyy-MM-dd or ISO date-time.");
+        return com.olp.util.DateTimeParseUtils.parseFlexibleDateTime(input, isEndOfDay);
     }
 }

@@ -265,4 +265,177 @@ class CourseCatalogServiceTest {
         assertNotNull(result);
         assertEquals(new java.math.BigDecimal("500.00"), result.getBasePrice());
     }
+
+    // ===== Issue #281: N+1 and Full Table Scan Elimination Verification =====
+
+    @Test
+    void getPublishedCourses_UsesBatchRepositoryQueries_EliminatingNPlusOne() {
+        Course c1 = new Course(instructor, "Course 1", "Desc 1", CourseStatus.PUBLISHED);
+        c1.setId(101);
+        Course c2 = new Course(instructor, "Course 2", "Desc 2", CourseStatus.PUBLISHED);
+        c2.setId(102);
+
+        User student = new User("Sam", "sam@olp.com", "hash", "student", "active");
+        student.setId(20);
+
+        when(courseRepository.findPublishedCourses((String) null)).thenReturn(List.of(c1, c2));
+        when(lectureRepository.countLecturesByCourseIds(List.of(101, 102))).thenReturn(List.of(
+                new Object[]{101, 8},
+                new Object[]{102, 14}
+        ));
+        when(reviewRepository.findReviewStatsByCourseIds(List.of(101, 102))).thenReturn(List.of(
+                new Object[]{101, 5, 4.6},
+                new Object[]{102, 12, 4.85}
+        ));
+        when(enrollmentRepository.findEnrolledCourseIds(20, List.of(101, 102))).thenReturn(java.util.Set.of(101));
+        when(bookmarkRepository.findBookmarkedCourseIds(20, List.of(101, 102))).thenReturn(java.util.Set.of(102));
+
+        List<PublicCourseResponse> result = service.getPublishedCourses(null, student);
+
+        assertEquals(2, result.size());
+
+        PublicCourseResponse resp1 = result.get(0);
+        assertEquals(101, resp1.getId());
+        assertEquals(8, resp1.getTotalLectures());
+        assertEquals(5, resp1.getTotalReviews());
+        assertEquals(4.6, resp1.getAverageRating(), 0.0001);
+        assertTrue(resp1.isEnrolled());
+        assertFalse(resp1.isBookmarked());
+
+        PublicCourseResponse resp2 = result.get(1);
+        assertEquals(102, resp2.getId());
+        assertEquals(14, resp2.getTotalLectures());
+        assertEquals(12, resp2.getTotalReviews());
+        assertEquals(4.9, resp2.getAverageRating(), 0.0001);
+        assertFalse(resp2.isEnrolled());
+        assertTrue(resp2.isBookmarked());
+
+        // Verify batch queries were invoked exactly once
+        verify(courseRepository).findPublishedCourses((String) null);
+        verify(courseRepository, never()).findAll();
+        verify(lectureRepository).countLecturesByCourseIds(List.of(101, 102));
+        verify(reviewRepository).findReviewStatsByCourseIds(List.of(101, 102));
+        verify(enrollmentRepository).findEnrolledCourseIds(20, List.of(101, 102));
+        verify(bookmarkRepository).findBookmarkedCourseIds(20, List.of(101, 102));
+
+        // Verify per-row N+1 queries were NOT invoked
+        verify(lectureRepository, never()).countByCourseId(101);
+        verify(lectureRepository, never()).countByCourseId(102);
+        verify(reviewRepository, never()).findAverageRatingByCourseId(101);
+        verify(reviewRepository, never()).findAverageRatingByCourseId(102);
+        verify(reviewRepository, never()).findByCourseIdOrderByCreatedAtDesc(101);
+        verify(reviewRepository, never()).findByCourseIdOrderByCreatedAtDesc(102);
+        verify(enrollmentRepository, never()).existsByStudentIdAndCourseId(20, 101);
+        verify(enrollmentRepository, never()).existsByStudentIdAndCourseId(20, 102);
+        verify(bookmarkRepository, never()).existsByStudentIdAndCourseId(20, 101);
+        verify(bookmarkRepository, never()).existsByStudentIdAndCourseId(20, 102);
+    }
+
+    @Test
+    void getPublishedCourses_Paginated_ReturnsPageOfResponses() {
+        Course c1 = new Course(instructor, "Java Spring", "Desc", CourseStatus.PUBLISHED);
+        c1.setId(101);
+        org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(0, 10);
+        org.springframework.data.domain.Page<Course> coursePage =
+                new org.springframework.data.domain.PageImpl<>(List.of(c1), pageable, 1);
+
+        when(courseRepository.findPublishedCourses("spring", pageable)).thenReturn(coursePage);
+        when(lectureRepository.countLecturesByCourseIds(List.of(101))).thenReturn(List.<Object[]>of(new Object[]{101, 5}));
+
+        org.springframework.data.domain.Page<PublicCourseResponse> result =
+                service.getPublishedCourses("spring", null, pageable);
+
+        assertNotNull(result);
+        assertEquals(1, result.getTotalElements());
+        assertEquals(101, result.getContent().get(0).getId());
+        assertEquals(5, result.getContent().get(0).getTotalLectures());
+        verify(courseRepository).findPublishedCourses("spring", pageable);
+    }
+
+    @Test
+    void getCourseDetail_UsesCountByCourseId_AvoidsHydratingFullEntities() {
+        when(reviewRepository.countByCourseId(1)).thenReturn(7L);
+        when(reviewRepository.findAverageRatingByCourseId(1)).thenReturn(4.5);
+
+        CourseDetailResponse detail = service.getCourseDetail(1, null);
+
+        assertEquals(7, detail.getTotalReviews());
+        assertEquals(4.5, detail.getAverageRating(), 0.0001);
+        verify(reviewRepository).countByCourseId(1);
+        verify(reviewRepository, never()).findByCourseIdOrderByCreatedAtDesc(1);
+    }
+
+    @Test
+    void testCourseDetailPricingCertificatesAndVisibilityBranches_KillsMutants() {
+        User enrolledStudent = new User("Sam", "sam@olp.com", "hash", "student", "active");
+        enrolledStudent.setId(77);
+
+        course.setPrice(new java.math.BigDecimal("500.00"));
+        course.setDiscountType(com.olp.entity.DiscountType.PERCENTAGE);
+        course.setDiscountValue(new java.math.BigDecimal("20.00"));
+        course.setEnrollmentLimit(100);
+
+        com.olp.dto.CoursePricingResponse pricingResp = new com.olp.dto.CoursePricingResponse();
+        pricingResp.setCourseId(1);
+        pricingResp.setDiscountAmount(new java.math.BigDecimal("100.00"));
+        pricingResp.setDiscountedPrice(new java.math.BigDecimal("400.00"));
+        pricingResp.setTaxRate(new java.math.BigDecimal("0.18"));
+        pricingResp.setTaxAmount(new java.math.BigDecimal("72.00"));
+        pricingResp.setFinalPayableAmount(new java.math.BigDecimal("472.00"));
+        pricingResp.setEnrollmentLimitReached(true);
+
+        when(coursePricingService.calculatePricing(course)).thenReturn(pricingResp);
+        when(coursePricingService.calculatePricing(1)).thenReturn(pricingResp);
+        when(enrollmentRepository.existsByStudentIdAndCourseId(77, 1)).thenReturn(true);
+        when(bookmarkRepository.existsByStudentIdAndCourseId(77, 1)).thenReturn(true);
+        when(reviewRepository.findAverageRatingByCourseId(1)).thenReturn(null);
+        when(reviewRepository.countByCourseId(1)).thenReturn(0L);
+
+        CourseDetailResponse detail = service.getCourseDetail(1, enrolledStudent);
+        assertEquals("https://youtu.be/dQw4w9WgXcQ", detail.getLectures().get(0).getVideoUrl());
+        assertEquals(new java.math.BigDecimal("500.00"), detail.getPrice());
+        assertEquals(new java.math.BigDecimal("100.00"), detail.getDiscountAmount());
+        assertEquals(new java.math.BigDecimal("400.00"), detail.getDiscountedPrice());
+        assertEquals(new java.math.BigDecimal("0.18"), detail.getTaxRate());
+        assertEquals(new java.math.BigDecimal("72.00"), detail.getTaxAmount());
+        assertEquals(new java.math.BigDecimal("472.00"), detail.getFinalPayableAmount());
+        assertEquals(100, detail.getEnrollmentLimit());
+        assertTrue(detail.isEnrollmentLimitReached());
+        assertTrue(detail.isEnrolled());
+        assertTrue(detail.isBookmarked());
+
+        // getCoursePricing delegates when pricing service present
+        assertSame(pricingResp, service.getCoursePricing(1));
+
+        // getCoursePricing fallback when pricing service null
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "coursePricingService", null);
+        com.olp.dto.CoursePricingResponse fallbackPricing = service.getCoursePricing(1);
+        assertEquals(1, fallbackPricing.getCourseId());
+        assertEquals("Java", fallbackPricing.getCourseTitle());
+        assertEquals(new java.math.BigDecimal("500.00"), fallbackPricing.getBasePrice());
+        assertEquals(new java.math.BigDecimal("500.00"), fallbackPricing.getInstructorPrice());
+        assertFalse(fallbackPricing.isFree());
+        assertEquals(100, fallbackPricing.getEnrollmentLimit());
+
+        // getCourseCertificates empty when certificateRepository is null vs populated
+        assertTrue(service.getCourseCertificates(1, instructor).isEmpty());
+        CertificateRepository certRepo = mock(CertificateRepository.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "certificateRepository", certRepo);
+        com.olp.entity.Certificate cert = new com.olp.entity.Certificate();
+        cert.setCourse(course);
+        cert.setStudent(enrolledStudent);
+        when(certRepo.findByCourseId(1)).thenReturn(List.of(cert));
+        assertEquals(1, service.getCourseCertificates(1, instructor).size());
+
+        // Draft course detail denies content view to non-associated user
+        Course draftCourse = new Course(instructor, "Draft", "d", CourseStatus.DRAFT);
+        draftCourse.setId(2);
+        when(courseRepository.findById(2)).thenReturn(Optional.of(draftCourse));
+        assertThrows(AccessDeniedException.class, () -> service.getCourseDetail(2, enrolledStudent));
+        // Associated instructor can view draft content
+        Lecture draftLec = new Lecture(draftCourse, "L", "https://youtu.be/abc", "abc", 1);
+        when(lectureRepository.findByCourseIdOrderByOrderIndexAsc(2)).thenReturn(List.of(draftLec));
+        CourseDetailResponse ownerDraft = service.getCourseDetail(2, instructor);
+        assertEquals("https://youtu.be/abc", ownerDraft.getLectures().get(0).getVideoUrl());
+    }
 }

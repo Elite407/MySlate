@@ -1,6 +1,9 @@
 package com.olp.service;
 
 import com.olp.dto.AdminDashboardStatsResponse;
+import com.olp.dto.InstructorPerformanceResponse;
+import com.olp.repository.CertificateRepository;
+import com.olp.repository.ReviewRepository;
 import com.olp.repository.EnrollmentRepository;
 import com.olp.repository.PaymentRepository;
 import java.math.BigDecimal;
@@ -63,7 +66,11 @@ class AdminServiceTest {
     @Mock private CourseInstructorRepository courseInstructorRepository;
     @Mock private EnrollmentRepository enrollmentRepository; 
     @Mock private PaymentRepository paymentRepository;
+    @Mock
+private CertificateRepository certificateRepository;
 
+@Mock
+private ReviewRepository reviewRepository;
     @InjectMocks
     private AdminService adminService;
 
@@ -89,6 +96,8 @@ class AdminServiceTest {
         ReflectionTestUtils.setField(adminService, "courseInstructorRepository", courseInstructorRepository);    
         ReflectionTestUtils.setField(adminService, "enrollmentRepository", enrollmentRepository);
         ReflectionTestUtils.setField(adminService, "paymentRepository", paymentRepository);
+        ReflectionTestUtils.setField(adminService, "certificateRepository", certificateRepository);
+ReflectionTestUtils.setField(adminService, "reviewRepository", reviewRepository);
     }
 
     @Test
@@ -168,6 +177,22 @@ class AdminServiceTest {
 
       assertThrows(IllegalArgumentException.class, () -> adminService.triggerPasswordReset(2));
       verify(emailService, never()).sendPasswordResetLinkEmail(any(), any(), any(), anyInt());
+  }
+
+  @Test
+  void testTriggerPasswordReset_WithCustomPublicApiUrl_GeneratesConfiguredResetLink() {
+      when(userRepository.findById(1)).thenReturn(Optional.of(sampleStudent));
+      when(jwtUtil.generatePasswordResetToken(1, 15 * 60 * 1000L)).thenReturn("custom-jwt-token");
+
+      adminService.setPublicApiUrl("https://admin.production.com/");
+      ApiResponse response = adminService.triggerPasswordReset(1);
+
+      assertTrue(response.isSuccess());
+      verify(emailService).sendPasswordResetLinkEmail(
+              eq("alice@student.com"),
+              eq("Alice"),
+              eq("https://admin.production.com/api/auth/password-reset/confirm?token=custom-jwt-token"),
+              eq(15));
   }
     @Test
     void testGetUsers_WithFilters() {
@@ -387,14 +412,68 @@ class AdminServiceTest {
       assertThrows(IllegalArgumentException.class, () -> adminService.removeCourseInstructor(10, 2));
       verify(courseInstructorRepository, never()).delete(any());
   }
+    /** ADM-033: Soft-delete sets isDeleted/deleted status and anonymizes PII instead of hard deleting. */
     @Test
     void testDeleteUser_Success() {
         when(userRepository.findById(1)).thenReturn(Optional.of(sampleStudent));
-        doNothing().when(userRepository).delete(sampleStudent);
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
         adminService.deleteUser(1);
 
-        verify(userRepository, times(1)).delete(sampleStudent);
+        assertTrue(sampleStudent.isDeleted());
+        assertNotNull(sampleStudent.getDeletedAt());
+        assertEquals("deleted", sampleStudent.getAccountStatus());
+        assertEquals("Deleted User #1", sampleStudent.getName());
+        assertTrue(sampleStudent.getEmail().startsWith("deleted_1_"));
+        assertNull(sampleStudent.getPhoneNumber());
+        verify(userRepository, times(1)).save(sampleStudent);
+        verify(userRepository, never()).delete(any());
+    }
+
+    @Test
+    void testDeleteUser_AlreadyDeleted_ThrowsException() {
+        sampleStudent.setDeleted(true);
+        sampleStudent.setAccountStatus("deleted");
+        when(userRepository.findById(1)).thenReturn(Optional.of(sampleStudent));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> adminService.deleteUser(1));
+        assertTrue(ex.getMessage().contains("deleted user"));
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void testTriggerPasswordReset_SuspendedUser_ThrowsException() {
+        sampleStudent.setAccountStatus("suspended");
+        when(userRepository.findById(1)).thenReturn(Optional.of(sampleStudent));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> adminService.triggerPasswordReset(1));
+        assertTrue(ex.getMessage().contains("suspended"));
+    }
+
+    @Test
+    void testApproveInstructor_AlreadyActive_ThrowsException() {
+        User activeInstructor = new User("Active Prof", "active@inst.com", "hash", "instructor", "active");
+        activeInstructor.setId(22);
+        when(userRepository.findById(22)).thenReturn(Optional.of(activeInstructor));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> adminService.approveInstructor(22));
+        assertTrue(ex.getMessage().contains("Expected 'pending' or 'rejected'"));
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void testRejectInstructor_AlreadyActive_ThrowsException() {
+        User activeInstructor = new User("Active Prof", "active@inst.com", "hash", "instructor", "active");
+        activeInstructor.setId(22);
+        when(userRepository.findById(22)).thenReturn(Optional.of(activeInstructor));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> adminService.rejectInstructor(22));
+        assertTrue(ex.getMessage().contains("Expected 'pending'"));
+        verify(userRepository, never()).save(any());
     }
 
     @Test
@@ -766,5 +845,137 @@ class AdminServiceTest {
       assertEquals(5L, stats.getTotalUsers());
       assertFalse(stats.isRevenueAvailable());
       assertNull(stats.getTotalRevenue());
+  }
+
+  @Test
+  void testGetInstructorPerformance_ReturnsSortedMetrics() {
+      when(courseRepository.summarizeCoursesByInstructor()).thenReturn(List.of(
+              new Object[]{2, "Dr. Chen", "chen@instructor.com", 3L, 2L},
+              new Object[]{4, "Prof. Lee", "lee@instructor.com", 5L, 4L}
+      ));
+      when(enrollmentRepository.countEnrollmentsByInstructor()).thenReturn(List.of(
+              new Object[]{2, 40L},
+              new Object[]{4, 100L}
+      ));
+      when(certificateRepository.countCertificatesByInstructor()).thenReturn(List.of(
+              new Object[]{2, 20L},
+              new Object[]{4, 50L}
+      ));
+      when(reviewRepository.summarizeRatingsByInstructor()).thenReturn(List.of(
+              new Object[]{2, 4.5, 10L},
+              new Object[]{4, 4.8, 25L}
+      ));
+
+      List<InstructorPerformanceResponse> list = adminService.getInstructorPerformance("totalEnrollments", "desc");
+
+      assertEquals(2, list.size());
+      assertEquals(4, list.get(0).getInstructorId());
+      assertEquals(100L, list.get(0).getTotalEnrollments());
+      assertEquals(50.0, list.get(0).getCompletionRate());
+      assertEquals(4.8, list.get(0).getAverageRating());
+  }
+
+  @Test
+  void testGetInstructorPerformance_NoEnrollmentsOrReviews_ReturnsNullsGracefully() {
+      when(courseRepository.summarizeCoursesByInstructor()).thenReturn(
+              java.util.Collections.singletonList(new Object[]{2, "Dr. Chen", "chen@instructor.com", 1L, 0L}));
+      when(enrollmentRepository.countEnrollmentsByInstructor()).thenReturn(List.of());
+      when(certificateRepository.countCertificatesByInstructor()).thenReturn(List.of());
+      when(reviewRepository.summarizeRatingsByInstructor()).thenReturn(List.of());
+
+      List<InstructorPerformanceResponse> list = adminService.getInstructorPerformance("totalCourses", "asc");
+
+      assertEquals(1, list.size());
+      assertNull(list.get(0).getCompletionRate());
+      assertNull(list.get(0).getAverageRating());
+      assertEquals(0L, list.get(0).getTotalReviews());
+  }
+
+  @Test
+  void testCreateUser_ValidationsTempPasswordEmailAndPerformanceSorts() {
+      assertThrows(IllegalArgumentException.class, () -> adminService.createUser(null));
+      assertThrows(IllegalArgumentException.class,
+              () -> adminService.createUser(new com.olp.dto.AdminCreateUserRequest("  ", "a@test.com", "student", "Pass1234!")));
+      assertThrows(IllegalArgumentException.class,
+              () -> adminService.createUser(new com.olp.dto.AdminCreateUserRequest("Alice", "  ", "student", "Pass1234!")));
+      assertThrows(IllegalArgumentException.class,
+              () -> adminService.createUser(new com.olp.dto.AdminCreateUserRequest("Alice", "a@test.com", "admin", "Pass1234!")));
+
+      when(userRepository.existsByEmail("dup@test.com")).thenReturn(true);
+      assertThrows(DuplicateEmailException.class,
+              () -> adminService.createUser(new com.olp.dto.AdminCreateUserRequest("Alice", "dup@test.com", "student", "Pass1234!")));
+
+      when(userRepository.existsByEmail("short@test.com")).thenReturn(false);
+      assertThrows(IllegalArgumentException.class,
+              () -> adminService.createUser(new com.olp.dto.AdminCreateUserRequest("Alice", "short@test.com", "student", "1234567")));
+
+      // Blank password triggers 12-char temp password generation & sends email
+      when(userRepository.existsByEmail("temp@test.com")).thenReturn(false);
+      when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+          User saved = inv.getArgument(0);
+          saved.setId(55);
+          return saved;
+      });
+
+      AdminUserResponse created = adminService.createUser(
+              new com.olp.dto.AdminCreateUserRequest("New Inst", "  TEMP@Test.com ", "INSTRUCTOR", " "));
+      assertEquals(55, created.getId());
+      assertEquals("New Inst", created.getName());
+      assertEquals("temp@test.com", created.getEmail());
+      assertEquals("instructor", created.getRole());
+      assertEquals("active", created.getAccountStatus());
+      verify(emailService).sendAccountCreatedEmail(eq("temp@test.com"), eq("New Inst"), eq("instructor"),
+              argThat(pw -> pw != null && pw.length() == 12));
+
+      // Instructor performance sort branches + null row filtering
+      when(courseRepository.summarizeCoursesByInstructor()).thenReturn(java.util.Arrays.asList(
+              null,
+              new Object[]{2, "Dr. Beta", "beta@olp.com", 2L, 1L},
+              new Object[]{3, "Dr. Alpha", "alpha@olp.com", 4L, 3L}
+      ));
+      when(enrollmentRepository.countEnrollmentsByInstructor()).thenReturn(List.of(
+              new Object[]{2, 10L},
+              new Object[]{3, 20L}
+      ));
+      when(certificateRepository.countCertificatesByInstructor()).thenReturn(List.of(
+              new Object[]{2, 5L},
+              new Object[]{3, 4L}
+      ));
+      when(reviewRepository.summarizeRatingsByInstructor()).thenReturn(List.of(
+              new Object[]{2, 4.0, 0L},
+              new Object[]{3, 4.9, 5L}
+      ));
+
+      List<InstructorPerformanceResponse> byNameAsc = adminService.getInstructorPerformance("instructorName", "asc");
+      assertEquals(2, byNameAsc.size());
+      assertEquals("Dr. Alpha", byNameAsc.get(0).getInstructorName());
+      assertNull(byNameAsc.get(1).getAverageRating());
+
+      List<InstructorPerformanceResponse> byPubDesc = adminService.getInstructorPerformance("publishedCourses", "desc");
+      assertEquals(3, byPubDesc.get(0).getInstructorId());
+
+      List<InstructorPerformanceResponse> byCompAsc = adminService.getInstructorPerformance("completionRate", "asc");
+      assertEquals(3, byCompAsc.get(0).getInstructorId()); // 20.0 < 50.0
+
+      List<InstructorPerformanceResponse> byRatingDesc = adminService.getInstructorPerformance("averageRating", "desc");
+      assertEquals(2, byRatingDesc.get(0).getInstructorId()); // nullsLast.reversed() puts null first
+      assertEquals(3, byRatingDesc.get(1).getInstructorId());
+      List<InstructorPerformanceResponse> byRatingAsc = adminService.getInstructorPerformance("averageRating", "asc");
+      assertEquals(3, byRatingAsc.get(0).getInstructorId());
+      assertEquals(2, byRatingAsc.get(1).getInstructorId());
+
+      // getCourses with null instructor & status covers toAdminCourseResponse branches
+      Course orphanCourse = new Course();
+      orphanCourse.setId(90);
+      orphanCourse.setTitle("Orphan");
+      orphanCourse.setStatus((CourseStatus) null);
+      orphanCourse.setRejectionReason("Missing video");
+      when(courseRepository.findCoursesWithFilters(eq(null), eq(null), any(Pageable.class)))
+              .thenReturn(new PageImpl<>(List.of(orphanCourse)));
+      PageResponse<AdminCourseResponse> coursePage = adminService.getCourses(null, null, 0, 10, "createdAt", "asc");
+      assertEquals(1, coursePage.getContent().size());
+      assertNull(coursePage.getContent().get(0).getInstructorId());
+      assertNull(coursePage.getContent().get(0).getStatus());
+      assertEquals("Missing video", coursePage.getContent().get(0).getRejectionReason());
   }
 }

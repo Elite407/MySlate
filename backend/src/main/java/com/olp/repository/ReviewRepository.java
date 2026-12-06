@@ -23,12 +23,20 @@ public interface ReviewRepository extends JpaRepository<Review, Integer> {
     Double findAverageRatingByCourseId(@Param("courseId") Integer courseId);
 
     @Query("SELECT COUNT(r) FROM Review r WHERE r.courseId = :courseId")
-    int countByCourseId(@Param("courseId") Integer courseId);
+    long countByCourseId(@Param("courseId") Integer courseId);
+
+    @Query("SELECT r.courseId, COUNT(r), AVG(r.rating) FROM Review r WHERE r.courseId IN :courseIds GROUP BY r.courseId")
+    List<Object[]> findReviewStatsByCourseIds(@Param("courseIds") Collection<Integer> courseIds);
+
+    @Query("SELECT c.instructor.id, AVG(r.rating), COUNT(r) FROM Review r " +
+           "JOIN Course c ON r.courseId = c.id " +
+           "WHERE c.instructor IS NOT NULL GROUP BY c.instructor.id")
+    List<Object[]> summarizeRatingsByInstructor();
 
     /** Review count and average rating for many courses in one grouped query (no N+1). */
     @Query("SELECT r.courseId AS courseId, COUNT(r) AS total, AVG(r.rating) AS average " +
            "FROM Review r WHERE r.courseId IN :courseIds GROUP BY r.courseId")
-    List<CourseReviewStats> findReviewStatsByCourseIds(@Param("courseIds") Collection<Integer> courseIds);
+    List<CourseReviewStats> findCourseReviewStatsByCourseIds(@Param("courseIds") Collection<Integer> courseIds);
 
     interface CourseReviewStats {
         Integer getCourseId();
