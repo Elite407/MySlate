@@ -32,6 +32,8 @@ Documentation/
 │   ├── role-based-functionality-matrix.md      # Matrix linking each role to controllers, services, and UI
 │   ├── codebase-functionality-review.md        # Complete implementation audit and clickable file links
 │   ├── database-architecture.md                # Schema documentation, tables, constraints, relations
+│   ├── RELATIONAL_SCHEMA.svg                   # Full relational schema diagram (vector)
+│   ├── RELATIONAL_SCHEMA.jpg                   # Full relational schema diagram (raster)
 │   ├── why-spring-boot-for-ai-rag.md           # Rationale: Enterprise Java 21 vs. script-based backends
 │   └── deployment-platform-comparison.md       # Cloud deployment trade-offs (Neon, GHCR, Render, AWS)
 │
@@ -43,7 +45,10 @@ Documentation/
 │   ├── 01-unit-and-integration-coverage.md     # JaCoCo test execution & 94% code coverage metrics (541 tests)
 │   ├── 02-api-latency-benchmarking.md          # P50, P90, P95, P99 latency distribution & SLO targets
 │   ├── 03-hikaricp-pool-tuning-and-benchmarking.md # HikariCP pool sizing, Neon SSL tuning & saturation stress
-│   └── 04-database-and-query-performance.md    # N+1 query prevention, indexes, and EXPLAIN profiling
+│   ├── 04-database-and-query-performance.md    # N+1 query prevention, indexes, and EXPLAIN profiling
+│   ├── NFR_Test_Report.md                      # Non-functional requirement test execution report & proof
+│   ├── GUI_Testing_Report.md                   # End-to-end desktop & mobile GUI verification report
+│   └── nfr-screenshots/                        # Captured terminal outputs for Java/Python NFR test suites
 │
 ├── guides-and-reports/                         # Audit reports, theory & playbooks
 │   ├── project-theory-guide.md                 # Theoretical concepts quick-reference

@@ -1,0 +1,22 @@
+#1/8 Agentic Evals: Task Completion Rate, Tool-Call Accuracy, Trajectory Efficiency, Step Count, Cost per Task, Error Recovery Rate
+
+  
+#2/8 RAG Evals: Retrieval: Precision@K, Recall@K, MRR, NDCG@K · Generation: Faithfulness, Answer Relevance, Context Precision, Context Recall
+
+  
+#3/8 Chatbot Evals: Response Relevance, Coherence, Conversation Completion, Hallucination Rate, CSAT
+
+  
+#4/8 Search / RecSys Evals: NDCG, Hit Rate, MAP, Coverage, Diversity
+
+  
+#5/8 Code Generation Evals: Pass@k, Unit Test Pass Rate, Compile Success Rate, Edit Similarity
+
+  
+#6/8 Text-to-SQL Evals: Execution Accuracy, Exact Match, Query Validity, Valid Efficiency Score
+
+  
+#7/8 RL Evals: Cumulative Reward, Avg Episode Return, Sample Efficiency, Convergence Stability, Success Rate
+
+  
+#8/8 Production AI System Evals: Latency (p95), Cost per Request, Throughput, Hallucination Rate, Guardrail Violations
