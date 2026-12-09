@@ -44,6 +44,8 @@ public class CourseCatalogService {
     private final InstructorProfileRepository instructorProfileRepository;
     private final CoursePricingService coursePricingService;
     private final CertificateRepository certificateRepository;
+    @Autowired(required = false)
+    private PaymentRepository paymentRepository;
 
     public CourseCatalogService(CourseRepository courseRepository,
                                 LectureRepository lectureRepository,
@@ -418,10 +420,39 @@ public class CourseCatalogService {
             return new EnrollmentResponse(true, "Already enrolled in this course", courseId, true);
         }
 
+        if (isPaidCourse(course)) {
+            boolean paid = paymentRepository != null
+                    && paymentRepository.existsByStudentIdAndCourseIdAndStatus(currentUser.getId(), courseId, "success");
+            if (!paid) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.PAYMENT_REQUIRED,
+                        "Payment is required before enrolling in this paid course");
+            }
+        }
+
         Enrollment enrollment = new Enrollment(currentUser, course);
         enrollmentRepository.save(enrollment);
 
         return new EnrollmentResponse(true, "Successfully enrolled in " + course.getTitle(), courseId, true);
+    }
+
+    private boolean isPaidCourse(Course course) {
+        if (course == null) {
+            return false;
+        }
+        if (coursePricingService != null) {
+            try {
+                CoursePricingResponse pricing = coursePricingService.calculatePricing(course.getId());
+                if (pricing != null) {
+                    return !pricing.isFree()
+                            && pricing.getFinalPayableAmount() != null
+                            && pricing.getFinalPayableAmount().compareTo(BigDecimal.ZERO) > 0;
+                }
+            } catch (Exception ignored) {
+                // Fall back to entity price if pricing lookup is not stubbed in unit tests
+            }
+        }
+        return course.getPrice() != null && course.getPrice().compareTo(BigDecimal.ZERO) > 0;
     }
 
     /**

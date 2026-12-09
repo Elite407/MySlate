@@ -919,6 +919,11 @@ public class InstructorCourseService {
         }
 
         CourseStatus newStatus = CourseStatus.fromString(request.getStatus());
+        if (newStatus == CourseStatus.PUBLISHED || newStatus == CourseStatus.REJECTED) {
+            throw new AccessDeniedException(
+                    "Instructors cannot directly set course status to " + newStatus.name()
+                            + ". Submit the course for administrator review instead.");
+        }
         if (newStatus == CourseStatus.ARCHIVED || course.getStatus() == CourseStatus.ARCHIVED) {
             verifyOwnerOnly(course, currentUser, "archive or unarchive");
         }

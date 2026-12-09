@@ -312,14 +312,21 @@ public class ExamService {
     }
 
     public ExamResponse getExam(User currentUser, Integer examId) {
+        if (currentUser == null) {
+            throw new InvalidCredentialsException("User is not authenticated");
+        }
         Exam exam = examRepository.findById(examId)
                 .orElseThrow(() -> new ResourceNotFoundException("Exam not found: " + examId));
 
-        if (currentUser != null && !"admin".equalsIgnoreCase(currentUser.getRole())) {
+        if (!"admin".equalsIgnoreCase(currentUser.getRole())) {
             boolean isInstructor = "instructor".equalsIgnoreCase(currentUser.getRole());
             if (isInstructor) {
                 verifyCourseAssociation(exam.getCourse().getId(), currentUser);
             } else {
+                String status = exam.getStatus();
+                if ("DRAFT".equalsIgnoreCase(status) || "CANCELLED".equalsIgnoreCase(status)) {
+                    throw new AccessDeniedException("Exam is not available to students");
+                }
                 if (Boolean.TRUE.equals(exam.getRequireEnrollment())) {
                     boolean enrolled = enrollmentRepository.existsByStudentIdAndCourseId(currentUser.getId(), exam.getCourse().getId());
                     if (!enrolled) {
@@ -334,16 +341,28 @@ public class ExamService {
     }
 
     public List<ExamResponse> getCourseExams(User currentUser, Integer courseId) {
+        if (currentUser == null) {
+            throw new InvalidCredentialsException("User is not authenticated");
+        }
         courseRepository.findById(courseId)
                 .orElseThrow(() -> new ResourceNotFoundException("Course not found: " + courseId));
 
-        if (currentUser != null && "instructor".equalsIgnoreCase(currentUser.getRole())) {
+        boolean isInstructor = "instructor".equalsIgnoreCase(currentUser.getRole());
+        boolean isAdmin = "admin".equalsIgnoreCase(currentUser.getRole()) || "sub_admin".equalsIgnoreCase(currentUser.getRole());
+        if (isInstructor) {
             verifyCourseAssociation(courseId, currentUser);
+        } else if (!isAdmin) {
+            boolean enrolled = enrollmentRepository.existsByStudentIdAndCourseId(currentUser.getId(), courseId);
+            if (!enrolled) {
+                throw new AccessDeniedException("Student is not enrolled in course: " + courseId);
+            }
         }
 
         List<Exam> exams = examRepository.findByCourseId(courseId);
         LocalDateTime serverNow = LocalDateTime.now(clock);
         return exams.stream()
+                .filter(e -> isInstructor || isAdmin
+                        || (!"DRAFT".equalsIgnoreCase(e.getStatus()) && !"CANCELLED".equalsIgnoreCase(e.getStatus())))
                 .map(e -> mapToExamResponse(e, serverNow))
                 .collect(Collectors.toList());
     }

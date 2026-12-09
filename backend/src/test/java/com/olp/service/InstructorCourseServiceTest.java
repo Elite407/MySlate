@@ -604,8 +604,12 @@ class InstructorCourseServiceTest {
     }
 
     @Test
-    void testUpdateCourseStatus_LowercasePublished_IsNormalised() {
-        assertStatusChange("published", CourseStatus.PUBLISHED);
+    void testUpdateCourseStatus_DirectPublish_DeniedForInstructor() {
+        Course existing = givenOwnedCourse(10, instructor(1));
+
+        assertThrows(AccessDeniedException.class, () ->
+                service.updateCourseStatus(instructor(1), 10, new UpdateCourseStatusRequest("published")));
+        verify(courseRepository, never()).save(any());
     }
 
     @Test
@@ -619,8 +623,12 @@ class InstructorCourseServiceTest {
     }
 
     @Test
-    void testUpdateCourseStatus_InstructorCanSetRejected_NoTransitionRules() {
-        assertStatusChange("REJECTED", CourseStatus.REJECTED);
+    void testUpdateCourseStatus_DirectRejected_DeniedForInstructor() {
+        Course existing = givenOwnedCourse(10, instructor(1));
+
+        assertThrows(AccessDeniedException.class, () ->
+                service.updateCourseStatus(instructor(1), 10, new UpdateCourseStatusRequest("REJECTED")));
+        verify(courseRepository, never()).save(any());
     }
 
     @Test

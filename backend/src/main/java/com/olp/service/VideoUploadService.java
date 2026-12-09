@@ -48,8 +48,8 @@ public class VideoUploadService {
     private final EmailService emailService;
     private final ApplicationEventPublisher eventPublisher;
 
-    @Value("${app.transcoder.webhook-secret:olp-transcoder-secret-2026}")
-    private String webhookSecret = "olp-transcoder-secret-2026";
+    @Value("${app.transcoder.webhook-secret:}")
+    private String webhookSecret = "";
 
     @Autowired
     public VideoUploadService(
@@ -290,7 +290,15 @@ public class VideoUploadService {
      * Enforces signature/secret authentication, strict state transition validation, and idempotency.
      */
     public VideoUploadResponse processTranscoderWebhook(String incomingSecret, TranscoderWebhookRequest request) {
-        if (incomingSecret == null || !incomingSecret.trim().equals(this.webhookSecret.trim())) {
+        String configured = this.webhookSecret != null ? this.webhookSecret.trim() : "";
+        if (configured.isEmpty()) {
+            logger.error("Transcoder webhook rejected: app.transcoder.webhook-secret is not configured.");
+            throw new AccessDeniedException("Transcoder webhook secret is not configured");
+        }
+        String candidate = incomingSecret != null ? incomingSecret.trim() : "";
+        if (candidate.isEmpty() || !java.security.MessageDigest.isEqual(
+                candidate.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                configured.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
             logger.warn("Transcoder webhook authentication failed. Provided secret did not match.");
             throw new AccessDeniedException("Invalid or missing transcoder webhook secret");
         }

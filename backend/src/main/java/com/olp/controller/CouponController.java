@@ -53,7 +53,7 @@ public class CouponController {
      * Admin view: lists all campaigns and promo codes.
      */
     @GetMapping("/admin/all")
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("hasRole('admin') or hasAuthority('PERM_MANAGE_FINANCE')")
     public ResponseEntity<List<Coupon>> getAllCoupons(
             @AuthenticationPrincipal User currentUser) {
         List<Coupon> coupons = couponService.getAllCoupons(currentUser);

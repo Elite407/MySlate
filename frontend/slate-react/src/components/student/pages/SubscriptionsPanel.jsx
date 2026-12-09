@@ -77,7 +77,7 @@ export default function SubscriptionsPanel({ user, courses, onChanged }) {
                         {s.paymentMethodSummary && <span className="sp-small"><CreditCard size={13} aria-hidden="true" /> {s.paymentMethodSummary}</span>}
                         {s.notice?.message && <p className="sp-warning sp-small"><CalendarClock size={16} aria-hidden="true" style={{ flex: 'none' }} />{s.notice.message}</p>}
                         <div className="sp-between">
-                          <button type="button" className="sp-btn sp-btn-primary sp-btn-sm" disabled={busy || !s.notice || !due} onClick={() => review(s)} title={!due ? 'Available when the renewal is due' : undefined}><BadgeCheck size={14} aria-hidden="true" />Review renewal</button>
+                          <button type="button" className="sp-btn sp-btn-primary sp-btn-sm" disabled={busy || !s.notice} onClick={() => review(s)} title={!s.notice ? 'Renewal notice is issued 24 hours before the due date' : undefined}><BadgeCheck size={14} aria-hidden="true" />Review renewal</button>
                           <button type="button" className="sp-btn sp-btn-danger sp-btn-sm" disabled={busy} onClick={() => setConfirm({ kind: 'cancel', id: s.id, label: titleFor(s) })}>Cancel</button>
                         </div>
                       </article>

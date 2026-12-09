@@ -40,16 +40,15 @@ public class PaymentSubscriptionService {
         if(!consent)throw new IllegalArgumentException("Explicit subscription consent is required.");
         if(methods.list(user).stream().noneMatch(m -> token!=null && token.equals(m.get("token"))))throw new IllegalArgumentException("Choose an active saved method.");
         var courseOpt = courses.findById(courseId);
-        if(courseId==null || courseOpt.filter(c -> c.getStatus()==com.olp.entity.CourseStatus.PUBLISHED).isEmpty())throw new IllegalArgumentException("Choose a published course for subscription billing.");
+        if(courseId==null || courseOpt.filter(c -> c.getStatus()==com.olp.entity.CourseStatus.PUBLISHED && !c.isDeleted()).isEmpty())throw new IllegalArgumentException("Choose a published course for subscription billing.");
         if(list(user).stream().anyMatch(m -> courseId.equals(((Number)m.get("courseId")).intValue()) && !"cancelled".equals(m.get("status"))))throw new IllegalStateException("An active subscription already exists for this course.");
 
         var course = courseOpt.get();
         java.math.BigDecimal monthlyPrice = policies.price(course);
         int duration = (durationMonths != null && durationMonths > 0) ? durationMonths : 1;
         String resolvedPlan = (planName != null && !planName.isBlank()) ? planName : (duration == 1 ? "Monthly Plan" : duration + "-Month Plan");
-        java.math.BigDecimal totalPlanCost = (customTotalAmount != null && customTotalAmount.compareTo(java.math.BigDecimal.ZERO) > 0)
-                ? customTotalAmount
-                : monthlyPrice.multiply(java.math.BigDecimal.valueOf(duration));
+        // Always compute subscription total server-side; ignore client-supplied total/monthly overrides.
+        java.math.BigDecimal totalPlanCost = monthlyPrice.multiply(java.math.BigDecimal.valueOf(duration));
 
         String id="sub_"+UUID.randomUUID();
         Instant nextRenewal = Instant.now().plus(30,ChronoUnit.DAYS);
@@ -171,7 +170,7 @@ public class PaymentSubscriptionService {
         if("cancelled".equals(state.get("status")))throw new IllegalStateException("Subscription is cancelled.");
         Instant due=Instant.parse(state.get("nextRenewalAt").toString());
         String cycle=id+"-"+due;
-        if(Instant.now().isBefore(due) || !audit.exists("notice-"+cycle) || Instant.now().isBefore(Instant.parse(audit.get("notice-"+cycle).get("notifiedAt").toString()).plus(1,ChronoUnit.DAYS)))throw new IllegalStateException("Renewal requires a due date and at least 24 hours advance notice.");
+        if(!audit.exists("notice-"+cycle) || Instant.now().isBefore(due.minus(1,ChronoUnit.DAYS)))throw new IllegalStateException("Renewal approval opens inside the 24-hour advance notice window after a notice has been issued.");
         // Locking the owner serializes renewal and cancellation, including across application instances.
         var request=new CreatePaymentOrderRequest(((Number)state.get("courseId")).intValue(),null,"INR");
         var quote=quote(user,id);

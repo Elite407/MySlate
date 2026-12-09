@@ -56,6 +56,11 @@ public class SecurityConfig {
                 // Stateless sessions — no server-side session, JWT only
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
+                // HTTP security response headers
+                .headers(headers -> headers
+                        .contentTypeOptions(withDefaults -> {})
+                        .frameOptions(frame -> frame.sameOrigin()))
+
                 // Exception handling for 401 Unauthorized & 403 Forbidden
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(customAuthenticationEntryPoint)
@@ -73,9 +78,12 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/courses", "/api/courses/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/certificates", "/api/certificates/**").permitAll()
                         .requestMatchers("/api/payments/webhook", "/api/webhooks/**", "/api/videos/webhook/**").permitAll()
-                        .requestMatchers("/media/**", "/api/media/**", "/api/storage/files/**", "/api/storage/presigned/**").permitAll()
+                        .requestMatchers("/api/storage/presigned/upload", "/api/storage/presigned/download").permitAll()
+                        .requestMatchers("/media/**", "/api/media/**", "/api/storage/files/**", "/api/storage/presigned-download-url").authenticated()
                         .requestMatchers("/api/payments/simulator/**", "/api/payments/wallet/add-reward").hasRole("admin")
-                        .requestMatchers("/api/payments/admin/**", "/api/payments/coupons/admin/**", "/api/payments/instructor/admin/**").hasRole("admin") 
+                        .requestMatchers("/api/payments/admin/**", "/api/payments/coupons/admin/**", "/api/payments/instructor/admin/**")
+                            .access(new org.springframework.security.web.access.expression.WebExpressionAuthorizationManager(
+                                    "hasRole('admin') or hasAuthority('PERM_MANAGE_FINANCE')"))
                         .requestMatchers("/api/payments/**").authenticated()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/actuator/**").hasRole("admin")

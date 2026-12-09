@@ -539,10 +539,20 @@ class ExamServiceTest {
         assertTrue(resp.getIsInsideWindow());
         assertEquals(baseNow, resp.getServerTime());
 
-        // getCourseExams for student vs instructor + getCorrectionPolicy
-        when(examRepository.findByCourseId(100)).thenReturn(List.of(standardExam));
+        // getCourseExams for student vs instructor + draft/cancelled exclusion + getCorrectionPolicy
+        Exam draftExam = new Exam();
+        draftExam.setId(99);
+        draftExam.setCourse(course);
+        draftExam.setTitle("Secret Draft");
+        draftExam.setStatus("DRAFT");
+        draftExam.setStartWindow(baseNow.plusDays(1));
+        draftExam.setEndWindow(baseNow.plusDays(2));
+        when(examRepository.findByCourseId(100)).thenReturn(List.of(standardExam, draftExam));
+        when(enrollmentRepository.existsByStudentIdAndCourseId(20, 100)).thenReturn(false);
+        assertThrows(AccessDeniedException.class, () -> examService.getCourseExams(student, 100));
+        when(enrollmentRepository.existsByStudentIdAndCourseId(20, 100)).thenReturn(true);
         assertEquals(1, examService.getCourseExams(student, 100).size());
-        assertEquals(1, examService.getCourseExams(instructor, 100).size());
+        assertEquals(2, examService.getCourseExams(instructor, 100).size());
 
         when(enrollmentRepository.existsByStudentIdAndCourseId(20, 100)).thenReturn(false);
         assertThrows(AccessDeniedException.class, () -> examService.getCorrectionPolicy(student, 1));

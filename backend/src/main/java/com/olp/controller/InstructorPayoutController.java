@@ -37,7 +37,7 @@ public class InstructorPayoutController {
      * Admin endpoint: Marks an instructor payout as settled and transferred.
      */
     @PostMapping("/payouts/{earningId}/settle")
-    @PreAuthorize("hasRole('admin')")
+    @PreAuthorize("hasRole('admin') or hasAuthority('PERM_MANAGE_FINANCE')")
     public ResponseEntity<Map<String, String>> settlePayout(
             @AuthenticationPrincipal User currentUser,
             @PathVariable Integer earningId) {
@@ -77,6 +77,7 @@ public class InstructorPayoutController {
      * Admin endpoint: Lists all instructor earnings across platform for payout management.
      */
     @GetMapping("/admin/all")
+    @PreAuthorize("hasRole('admin') or hasAuthority('PERM_MANAGE_FINANCE')")
     public ResponseEntity<java.util.List<InstructorEarningsResponse.SaleRecord>> getAllEarningsForAdmin(
             @AuthenticationPrincipal User currentUser) {
         java.util.List<InstructorEarningsResponse.SaleRecord> records = payoutService.getAllEarningsForAdmin(currentUser);

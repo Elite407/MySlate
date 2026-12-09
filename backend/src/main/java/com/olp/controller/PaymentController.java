@@ -127,11 +127,12 @@ public class PaymentController {
      * Admin view: Platform-wide financial audit log (FR-A23, NFR-33).
      */
     @GetMapping("/admin/all")
-    @org.springframework.security.access.prepost.PreAuthorize("hasRole('admin')")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('admin') or hasAuthority('PERM_MANAGE_FINANCE')")
     public ResponseEntity<List<PaymentTransactionResponse>> getAllTransactions(
             @AuthenticationPrincipal User currentUser) {
         List<PaymentTransactionResponse> transactions = paymentService.getAllTransactions(currentUser);
         return ResponseEntity.ok(transactions);
     }
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('admin') or hasAuthority('PERM_MANAGE_FINANCE')")
     @GetMapping("/admin/transactions") public Map<String,Object> page(@AuthenticationPrincipal User user,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="50") int size){return paymentService.transactionsPage(user,page,size);}
 }

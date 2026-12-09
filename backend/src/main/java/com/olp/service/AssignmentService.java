@@ -224,6 +224,9 @@ public class AssignmentService {
         boolean isStudent = "student".equalsIgnoreCase(currentUser.getRole());
         if (isStudent) {
             verifyStudentEnrolled(assignment.getCourse().getId(), currentUser);
+            if (!"PUBLISHED".equalsIgnoreCase(assignment.getStatus())) {
+                throw new AccessDeniedException("Assignment is not published yet");
+            }
         } else if (!"admin".equalsIgnoreCase(currentUser.getRole())) {
             verifyCourseAssociation(assignment.getCourse().getId(), currentUser);
         }

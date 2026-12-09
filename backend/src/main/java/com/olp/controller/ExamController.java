@@ -118,6 +118,7 @@ public class ExamController {
     // =========================================================================
 
     @GetMapping("/courses/{courseId}/exams")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<List<ExamResponse>> getCourseExams(
             @PathVariable Integer courseId,
             Authentication authentication) {
@@ -127,6 +128,7 @@ public class ExamController {
     }
 
     @GetMapping("/exams/{examId}")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ExamResponse> getExam(
             @PathVariable Integer examId,
             Authentication authentication) {
