@@ -16,7 +16,7 @@ export default function App() {
       return 'dashboard';
     }
     if (window.location.hash === '#payments') return 'payments';
-    if (window.location.hash === '#signin') return 'signin';
+    if (window.location.hash === '#signin' || window.location.hash.startsWith('#verify-email') || window.location.hash.startsWith('#reset-password')) return 'signin';
     if (['#signup', '#signup-teach'].includes(window.location.hash)) return 'signup';
     if (/^#dashboard(?:[/?]|$)/.test(window.location.hash)) return 'dashboard';
     return 'home';
@@ -27,7 +27,7 @@ export default function App() {
   useEffect(() => {
     const handleHashChange = () => {
       if (window.location.hash === '#payments') { setCurrentPage('payments');
-      } else if (window.location.hash === '#signin') {
+      } else if (window.location.hash === '#signin' || window.location.hash.startsWith('#verify-email') || window.location.hash.startsWith('#reset-password')) {
         setCurrentPage('signin');
       } else if (['#signup', '#signup-teach'].includes(window.location.hash)) {
         setCurrentPage('signup');

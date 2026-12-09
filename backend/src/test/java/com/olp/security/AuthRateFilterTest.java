@@ -40,10 +40,13 @@ class AuthRateFilterTest {
         MockHttpServletRequest getOtp = new MockHttpServletRequest("GET", "/api/auth/otp/send");
         assertTrue(filter.shouldNotFilter(getOtp));
 
-        MockHttpServletRequest nonOtpPost = new MockHttpServletRequest("POST", "/api/auth/login");
-        assertTrue(filter.shouldNotFilter(nonOtpPost));
+        MockHttpServletRequest getCourses = new MockHttpServletRequest("GET", "/api/courses");
+        assertTrue(filter.shouldNotFilter(getCourses));
 
         for (String path : List.of(
+                "/api/auth/login",
+                "/api/auth/register",
+                "/api/auth/google",
                 "/api/auth/student-phone/send",
                 "/api/auth/password-reset/send-mobile-otp",
                 "/api/auth/password-reset/reset-mobile",
@@ -84,6 +87,7 @@ class AuthRateFilterTest {
         filter.doFilterInternal(trustedReq, blockedResp, chain);
         assertEquals(429, blockedResp.getStatus());
         assertEquals("60", blockedResp.getHeader("Retry-After"));
+        assertTrue(blockedResp.getContentAsString().contains("\"status\":429"));
         verifyNoMoreInteractions(chain);
 
         // Untrusted remoteAddr ignores X-Real-IP; null Redis result also returns 429

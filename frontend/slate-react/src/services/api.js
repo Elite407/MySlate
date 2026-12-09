@@ -54,6 +54,7 @@ export const authAPI = {
   loginWithGoogle: (data) => api.post('/auth/google', data),
   sendPasswordResetOtp: (data) => api.post('/auth/password-reset/send-otp', data),
   resetPasswordWithOtp: (data) => api.post('/auth/password-reset/reset', data),
+  confirmPasswordReset: (data) => api.post('/auth/password-reset/confirm', data),
   sendMobilePasswordResetOtp: (data) => api.post('/auth/password-reset/send-mobile-otp', data),
   resetPasswordWithMobileOtp: (data) => api.post('/auth/password-reset/reset-mobile', data),
   logout: () => api.post('/auth/logout'),

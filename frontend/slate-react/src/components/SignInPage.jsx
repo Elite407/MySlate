@@ -76,13 +76,26 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
     initialNotice ? { type: 'info', text: initialNotice } : null
   );
   const [resendCooldown, setResendCooldown] = useState(0);
+  const cooldownRef = useRef(null);
+  const [resetToken, setResetToken] = useState('');
+  const [resetNewPassword, setResetNewPassword] = useState('');
+  const [resetConfirmPassword, setResetConfirmPassword] = useState('');
+  const [pendingGoogleToken, setPendingGoogleToken] = useState(null);
+
+  useEffect(() => {
+    return () => {
+      if (cooldownRef.current) clearInterval(cooldownRef.current);
+    };
+  }, []);
 
   const startCooldown = (seconds = 30) => {
+    if (cooldownRef.current) clearInterval(cooldownRef.current);
     setResendCooldown(seconds);
-    const timer = setInterval(() => {
+    cooldownRef.current = setInterval(() => {
       setResendCooldown((prev) => {
         if (prev <= 1) {
-          clearInterval(timer);
+          clearInterval(cooldownRef.current);
+          cooldownRef.current = null;
           return 0;
         }
         return prev - 1;
@@ -90,13 +103,26 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
     }, 1000);
   };
 
-  // Check for email verification link in URL hash
+  // Check for email verification or password reset link in URL hash
   useEffect(() => {
     const hash = window.location.hash;
-    if (hash && hash.includes('verify-email')) {
-      const query = hash.includes('?') ? hash.split('?')[1] : '';
-      const params = new URLSearchParams(query);
+    if (!hash) return;
+    const query = hash.includes('?') ? hash.split('?')[1] : '';
+    const params = new URLSearchParams(query);
+
+    if (hash.startsWith('#verify-email')) {
+      const verified = params.get('verified');
+      const verifyError = params.get('verify_error');
+      const msg = params.get('message');
       const token = params.get('token');
+      if (verified === '1') {
+        setAlertMessage({ type: 'pending_approval', text: msg || 'Email verified successfully.' });
+        return;
+      }
+      if (verifyError) {
+        setAlertMessage({ type: 'error', text: verifyError });
+        return;
+      }
       if (token) {
         setIsLoading(true);
         authAPI
@@ -114,6 +140,13 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
             });
           })
           .finally(() => setIsLoading(false));
+      }
+    } else if (hash.startsWith('#reset-password')) {
+      const token = params.get('token');
+      if (token) {
+        setResetToken(token);
+      } else {
+        setAlertMessage({ type: 'error', text: 'Password reset link is missing a valid token.' });
       }
     }
   }, []);
@@ -140,14 +173,38 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
     script?.addEventListener('load', render);
     render();
     return () => script?.removeEventListener('load', render);
-  }, [isSignUp, isForgotPassword, isVerifyingSignup]);
+  }, [isSignUp, isForgotPassword, isVerifyingSignup, role, expertise, qualification, resetToken]);
 
   const completeGoogleAuth = async (idToken) => {
+    if (isSignUp && role === 'instructor' && (!expertise.trim() || !qualification.trim())) {
+      setPendingGoogleToken(idToken);
+      setAlertMessage({
+        type: 'info',
+        text: 'Google account verified! Enter your area of expertise and highest qualification above, then click Complete teacher application.',
+      });
+      return;
+    }
+
     setIsLoading(true);
     setAlertMessage(null);
 
     try {
-      const { data } = await authAPI.loginWithGoogle({ idToken });
+      const payload = {
+        idToken,
+        ...(isSignUp ? { role } : {}),
+        ...(isSignUp && role === 'instructor' ? { expertise: expertise.trim(), qualification: qualification.trim() } : {}),
+      };
+      const { data } = await authAPI.loginWithGoogle(payload);
+      setPendingGoogleToken(null);
+
+      if (!data.token) {
+        setAlertMessage({
+          type: 'pending_approval',
+          text: data.message || 'Google account connected. Your instructor application is awaiting administrator approval.',
+        });
+        return;
+      }
+
       localStorage.setItem('olp_token', data.token);
       localStorage.setItem('olp_user', JSON.stringify(data.user));
       if (setSession) setSession(data.token, data.user);
@@ -168,6 +225,38 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
     } catch (err) {
       const msg = authErrorMessage(err);
       setAlertMessage({ type: 'error', text: msg });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleConfirmTokenReset = async (e) => {
+    e.preventDefault();
+    if (resetNewPassword !== resetConfirmPassword) {
+      setAlertMessage({ type: 'error', text: 'New password and confirm password do not match.' });
+      return;
+    }
+    setIsLoading(true);
+    setAlertMessage(null);
+    try {
+      const res = await authAPI.confirmPasswordReset({
+        token: resetToken,
+        newPassword: resetNewPassword,
+        confirmPassword: resetConfirmPassword,
+      });
+      setResetToken('');
+      setResetNewPassword('');
+      setResetConfirmPassword('');
+      window.history.replaceState(null, '', '#signin');
+      setAlertMessage({
+        type: 'success',
+        text: res.data?.message || 'Password has been reset successfully. Please sign in.',
+      });
+    } catch (err) {
+      setAlertMessage({
+        type: 'error',
+        text: authErrorMessage(err, 'Invalid or expired password reset token.'),
+      });
     } finally {
       setIsLoading(false);
     }
@@ -308,15 +397,15 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
         </div>
 
         <div className="au-card">
-          {!isForgotPassword && !phoneSession && !isVerifyingSignup && (
+          {!resetToken && !isForgotPassword && !phoneSession && !isVerifyingSignup && (
             <div className="au-tabs" role="tablist" aria-label="Account">
-              <button type="button" role="tab" aria-selected={!isSignUp} className={!isSignUp ? 'is-on' : ''} onClick={() => { setIsSignUp(false); setAlertMessage(null); }}>Sign in</button>
-              <button type="button" role="tab" aria-selected={isSignUp} className={isSignUp ? 'is-on' : ''} onClick={() => { setIsSignUp(true); setAlertMessage(null); }}>Create account</button>
+              <button type="button" role="tab" aria-selected={!isSignUp} className={!isSignUp ? 'is-on' : ''} onClick={() => { setIsSignUp(false); setPendingGoogleToken(null); setAlertMessage(null); }}>Sign in</button>
+              <button type="button" role="tab" aria-selected={isSignUp} className={isSignUp ? 'is-on' : ''} onClick={() => { setIsSignUp(true); setPendingGoogleToken(null); setAlertMessage(null); }}>Create account</button>
             </div>
           )}
 
           <div className="au-body">
-            <h1 className="au-title">{isForgotPassword ? 'Reset your password' : phoneSession ? 'Verify your mobile number' : isSignUp ? (role === 'instructor' ? 'Apply to teach' : 'Create your account') : 'Sign in to Focotech'}</h1>
+            <h1 className="au-title">{resetToken ? 'Choose a new password' : isForgotPassword ? 'Reset your password' : phoneSession ? 'Verify your mobile number' : isSignUp ? (role === 'instructor' ? 'Apply to teach' : 'Create your account') : 'Sign in to Focotech'}</h1>
 
             {alertMessage && (
               <div role={alertMessage.type === 'error' ? 'alert' : 'status'} className={`au-alert au-alert-${alertTone}`}>
@@ -327,7 +416,22 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
               </div>
             )}
 
-            {phoneSession && (
+            {resetToken && (
+              <form className="au-form" onSubmit={handleConfirmTokenReset}>
+                <div className="au-field">
+                  <label htmlFor="au-new-pass">New password</label>
+                  <input id="au-new-pass" className="au-input" type="password" required minLength={8} value={resetNewPassword} onChange={(e) => setResetNewPassword(e.target.value)} autoComplete="new-password" />
+                </div>
+                <div className="au-field">
+                  <label htmlFor="au-confirm-pass">Confirm new password</label>
+                  <input id="au-confirm-pass" className="au-input" type="password" required minLength={8} value={resetConfirmPassword} onChange={(e) => setResetConfirmPassword(e.target.value)} autoComplete="new-password" />
+                </div>
+                <button type="submit" disabled={isLoading} className="au-go">{isLoading ? 'Updating…' : 'Update password'}</button>
+                <button type="button" className="au-link" onClick={() => { setResetToken(''); window.history.replaceState(null, '', '#signin'); }}>Back to sign in</button>
+              </form>
+            )}
+
+            {!resetToken && phoneSession && (
               <form className="au-form" onSubmit={(e) => { e.preventDefault(); signupPhoneRequest(phoneSession, true); }}>
                 <p className="au-note">We sent a code to the number ending in {phoneNumber.trim().slice(-4)}.</p>
                 <div className="au-field">
@@ -343,7 +447,7 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
               </form>
             )}
 
-            {!phoneSession && !isForgotPassword && !isVerifyingSignup && (
+            {!resetToken && !phoneSession && !isForgotPassword && !isVerifyingSignup && (
               <>
                 <form onSubmit={handleSubmit} className="au-form">
                   {isSignUp && (
@@ -416,7 +520,23 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
                 </form>
 
                 <div className="au-or"><span>or</span></div>
-                <div className="au-google" ref={googleButton} />
+                {isSignUp && role === 'instructor' && (
+                  <p className="au-hint" style={{ textAlign: 'center', marginBottom: 8 }}>
+                    Fill in expertise &amp; qualification above, or continue with Google to apply as an instructor (subject to admin approval).
+                  </p>
+                )}
+                {pendingGoogleToken && isSignUp && role === 'instructor' ? (
+                  <button
+                    type="button"
+                    disabled={isLoading || !expertise.trim() || !qualification.trim()}
+                    className="au-go"
+                    onClick={() => completeGoogleAuth(pendingGoogleToken)}
+                  >
+                    {isLoading ? 'Submitting application…' : 'Complete teacher application with Google'}
+                  </button>
+                ) : (
+                  <div className="au-google" ref={googleButton} />
+                )}
 
                 <p className="au-switch">
                   {isSignUp ? 'Already have an account? ' : 'New to Focotech? '}

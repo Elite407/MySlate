@@ -41,10 +41,17 @@ public class AuthRateFilter extends OncePerRequestFilter {
 
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        boolean otpRoute = path.startsWith("/api/auth/student-phone/") || path.equals("/api/auth/password-reset/send-mobile-otp")
-                || path.equals("/api/auth/password-reset/reset-mobile") || path.startsWith("/api/auth/otp/") || path.endsWith("-otp") && path.startsWith("/api/auth/register/")
-                || path.equals("/api/auth/password-reset/send-otp") || path.equals("/api/auth/password-reset/reset");
-        return !"POST".equals(request.getMethod()) || !otpRoute;
+        boolean authOrOtpRoute = path.equals("/api/auth/login")
+                || path.equals("/api/auth/register")
+                || path.equals("/api/auth/google")
+                || path.startsWith("/api/auth/student-phone/")
+                || path.equals("/api/auth/password-reset/send-mobile-otp")
+                || path.equals("/api/auth/password-reset/reset-mobile")
+                || path.startsWith("/api/auth/otp/")
+                || (path.endsWith("-otp") && path.startsWith("/api/auth/register/"))
+                || path.equals("/api/auth/password-reset/send-otp")
+                || path.equals("/api/auth/password-reset/reset");
+        return !"POST".equals(request.getMethod()) || !authOrOtpRoute;
     }
 
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -57,8 +64,11 @@ public class AuthRateFilter extends OncePerRequestFilter {
         }
         Long count = incrementAttemptCount(client);
         if (count == null || count > MAX_ATTEMPTS_PER_MINUTE) {
+            response.setStatus(429);
             response.setHeader("Retry-After", "60");
-            response.sendError(429, "Too many attempts. Try again in a minute.");
+            response.setContentType("application/json");
+            response.setCharacterEncoding("UTF-8");
+            response.getWriter().write("{\"status\":429,\"message\":\"Too many attempts. Try again in a minute.\"}");
             return;
         }
         chain.doFilter(request, response);

@@ -98,13 +98,14 @@ public class AuthService {
      */
     @Transactional
     public AuthResponse register(RegisterRequest request) {
-        // 1. Check for duplicate email
-        if (userRepository.existsByEmail(request.getEmail())) {
+        // 1. Normalize and check for duplicate email case-insensitively (BUG-14)
+        String cleanEmail = request.getEmail().toLowerCase().trim();
+        if (userRepository.existsByEmail(cleanEmail)) {
             throw new DuplicateEmailException("An account with this email already exists");
         }
 
         String role = request.getRole().toLowerCase().trim();
-        if ("admin".equals(role)) {
+        if ("admin".equals(role) || "sub_admin".equals(role)) {
             throw new IllegalArgumentException("Cannot self-register as an administrator");
         }
 
@@ -117,8 +118,8 @@ public class AuthService {
 
         // 4. Create and save the user
         User user = new User(
-                request.getName(),
-                request.getEmail().toLowerCase().trim(),
+                request.getName().trim(),
+                cleanEmail,
                 hashedPassword,
                 role,
                 initialStatus);
@@ -145,14 +146,23 @@ public class AuthService {
             String verificationToken = jwtUtil.generateToken(user.getId(), "VERIFY_EMAIL");
             verificationLink = cleanBaseUrl(publicApiUrl, "http://localhost:8080") + "/api/auth/verify-email?token=" + verificationToken;
 
-            // Dispatch verification link through platform's logging/email channel
+            // Dispatch verification link through email channel & operational log
+            if (emailService != null) {
+                try {
+                    emailService.sendEmailVerificationLinkEmail(user.getEmail(), user.getName(), verificationLink);
+                } catch (Exception mailEx) {
+                    logger.warn("[EMAIL DISPATCH] Verification email dispatch failed for {}: {}", user.getEmail(), mailEx.getMessage());
+                }
+            }
             logger.info("================================================================================");
             logger.info("[EMAIL DISPATCH] Verification link sent to {}: {}", user.getEmail(), verificationLink);
             logger.info("================================================================================");
         }
 
-        // 6. Generate a JWT token
-        String token = jwtUtil.generateToken(user.getId(), user.getRole());
+        // 6. Generate an ACCESS JWT only for active accounts (never for pending accounts, BUG-15)
+        String token = "active".equalsIgnoreCase(initialStatus)
+                ? jwtUtil.generateToken(user.getId(), user.getRole())
+                : null;
 
         // 7. Build and return the response
         UserResponse userResponse = new UserResponse(
@@ -217,17 +227,28 @@ public class AuthService {
      * Verifies an email token.
      * FR-I01: Email verification link validation.
      */
+    @Transactional
     public ApiResponse verifyEmail(String token) {
         if (token == null || !jwtUtil.validateToken(token) || !"VERIFY_EMAIL".equals(jwtUtil.getPurposeFromToken(token))) {
             throw new InvalidCredentialsException("Invalid or expired verification token");
         }
 
         Integer userId = jwtUtil.getUserIdFromToken(token);
-        userRepository.findById(userId)
+        User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
-        return new ApiResponse(true,
-                "Email verified successfully. Your instructor account is awaiting administrator approval.");
+        if (!user.isEmailVerified()) {
+            user.setEmailVerified(true);
+            userRepository.save(user);
+            if (userCache != null) {
+                userCache.invalidate(user.getId());
+            }
+        }
+
+        String msg = "instructor".equalsIgnoreCase(user.getRole())
+                ? "Email verified successfully. Your instructor account is awaiting administrator approval."
+                : "Email verified successfully.";
+        return new ApiResponse(true, msg);
     }
 
     /**
@@ -271,6 +292,42 @@ public class AuthService {
             }
             if (!"active".equalsIgnoreCase(user.getAccountStatus())) throw new AccountStatusException("Account is inactive");
         } else {
+            String requestedRole = (request.getRole() == null || request.getRole().isBlank())
+                    ? "student"
+                    : request.getRole().toLowerCase(java.util.Locale.ROOT).trim();
+            if ("admin".equals(requestedRole) || "sub_admin".equals(requestedRole)) {
+                throw new IllegalArgumentException("Cannot self-register as an administrator");
+            }
+            if (!"student".equals(requestedRole) && !"instructor".equals(requestedRole)) {
+                throw new IllegalArgumentException("Invalid role specified for Google sign-in");
+            }
+
+            if ("instructor".equals(requestedRole)) {
+                user = new User(
+                        name,
+                        cleanEmail,
+                        passwordEncoder.encode(UUID.randomUUID().toString()),
+                        "instructor",
+                        "pending");
+                user.setEmailVerified(true);
+                user = userRepository.save(user);
+
+                String qual = request.getQualification() != null ? request.getQualification().trim() : null;
+                String exp = request.getExpertise() != null ? request.getExpertise().trim() : null;
+                instructorProfileRepository.save(new InstructorProfile(user, qual, exp, null));
+
+                UserResponse pendingResp = new UserResponse(
+                        user.getId(),
+                        user.getName(),
+                        user.getEmail(),
+                        user.getRole(),
+                        user.getAccountStatus());
+                return new AuthResponse(
+                        "Google account connected. Your instructor application is awaiting administrator approval.",
+                        null,
+                        pendingResp);
+            }
+
             // Auto-provision a new student account verified by Google
             user = new User(
                     name,
@@ -278,7 +335,16 @@ public class AuthService {
                     passwordEncoder.encode(UUID.randomUUID().toString()),
                     "student",
                     "active");
+            user.setEmailVerified(true);
             user = userRepository.save(user);
+        }
+
+        if (!user.isEmailVerified()) {
+            user.setEmailVerified(true);
+            user = userRepository.save(user);
+            if (userCache != null) {
+                userCache.invalidate(user.getId());
+            }
         }
 
         String token = jwtUtil.generateToken(user.getId(), user.getRole());
@@ -286,7 +352,8 @@ public class AuthService {
                 user.getId(),
                 user.getName(),
                 user.getEmail(),
-                user.getRole());
+                user.getRole(),
+                user.getAccountStatus());
 
         return new AuthResponse("Authenticated successfully via Google", token, userResponse);
     }

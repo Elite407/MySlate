@@ -1092,6 +1092,50 @@ public class EmailService {
         }
     }
 
+    /**
+     * Sends an account email verification link cleanly without failing registration when SMTP is off.
+     */
+    public void sendEmailVerificationLinkEmail(String toEmail, String name, String verificationLink) {
+        String displayName = (name != null && !name.isBlank()) ? escapeHtml(name.trim()) : escapeHtml(toEmail);
+        String safeLink = escapeHtml(verificationLink);
+        String htmlContent = """
+                <!DOCTYPE html>
+                <html lang="en">
+                <body style="margin:0;padding:32px 16px;background:#f7f4f1;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+                  <table role="presentation" width="100%%" style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:12px;border:1px solid #e8e2dc;padding:32px;">
+                    <tr><td>
+                      <h2 style="color:#1e1b19;margin-top:0;">Verify Your Email Address</h2>
+                      <p style="color:#5a524c;font-size:14px;">Hello %s,</p>
+                      <p style="color:#5a524c;font-size:14px;">Click below to verify your email address for your MySlate account.</p>
+                      <div style="text-align:center;margin:28px 0;">
+                        <a href="%s" style="background-color:#ff5a36;color:#ffffff;padding:12px 24px;text-decoration:none;border-radius:6px;font-weight:600;display:inline-block;">Verify Email</a>
+                      </div>
+                    </td></tr>
+                  </table>
+                </body>
+                </html>
+                """.formatted(displayName, safeLink);
+        if (brevoEmailClient != null && brevoEmailClient.isConfigured()) {
+            brevoEmailClient.sendHtml(toEmail, name, "Verify Your MySlate Email Address", htmlContent);
+            return;
+        }
+        if (!isSmtpConfigured()) {
+            log.info("[EmailService] Mail not configured; verification link logged for {}", toEmail);
+            return;
+        }
+        try {
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            helper.setFrom(senderAddress(), "MySlate");
+            helper.setTo(toEmail);
+            helper.setSubject("Verify Your MySlate Email Address");
+            helper.setText(htmlContent, true);
+            mailSender.send(message);
+        } catch (Exception e) {
+            log.warn("[EmailService] Failed to dispatch verification email to {}: {}", toEmail, e.getMessage());
+        }
+    }
+
     private String buildResetLinkHtml(String email, String name, String resetLink, int expiryMinutes) {
         String displayName = (name != null && !name.isBlank()) ? name.trim() : email;
         return """

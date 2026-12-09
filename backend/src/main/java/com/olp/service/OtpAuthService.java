@@ -7,6 +7,7 @@ import com.olp.exception.*;
 import com.olp.repository.TwoFactorTokenRepository;
 import com.olp.repository.UserRepository;
 import com.olp.security.JwtUtil;
+import com.olp.security.UserSecurityIdentityCache;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,6 +46,8 @@ public class OtpAuthService {
     private final SmsService smsService;
     @Autowired
     private SupabasePhoneAuth supabasePhoneAuth;
+    @Autowired(required = false)
+    private UserSecurityIdentityCache userCache;
     private final TokenBlacklistService tokenBlacklistService;
     private final SecureRandom secureRandom = new SecureRandom();
 
@@ -230,7 +233,9 @@ public class OtpAuthService {
 
         // Activate user account
         user.setAccountStatus("active");
+        user.setEmailVerified(true);
         userRepository.save(user);
+        if (userCache != null) userCache.invalidate(user.getId());
 
         log.info("[OTP Auth] Student account successfully verified via email OTP for: {}", cleanEmail);
 
@@ -240,7 +245,8 @@ public class OtpAuthService {
                 user.getId(),
                 user.getName(),
                 user.getEmail(),
-                user.getRole()
+                user.getRole(),
+                user.getAccountStatus()
         );
 
         return new AuthResponse("Account successfully verified! Welcome to Focotech.", tokenString, userResponse);
@@ -312,6 +318,7 @@ public class OtpAuthService {
         consumeSupabaseCode(user, "VERIFY_PHONE", code);
         user.setPhoneVerified(true);
         userRepository.save(user);
+        if (userCache != null) userCache.invalidate(user.getId());
     }
 
     private User signupPhoneStudent(Integer id) {
@@ -359,6 +366,7 @@ public class OtpAuthService {
         consumeSupabaseCode(user, "MOBILE_RESET", request.getOtpCode());
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);
+        if (userCache != null) userCache.invalidate(user.getId());
         if (tokenBlacklistService != null) tokenBlacklistService.revokeAllUserTokens(user.getId());
     }
 
@@ -390,6 +398,7 @@ public class OtpAuthService {
         consumeCode(user, purpose, otpCode);
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         userRepository.save(user);
+        if (userCache != null) userCache.invalidate(user.getId());
 
         if (tokenBlacklistService != null) {
             tokenBlacklistService.revokeAllUserTokens(user.getId());
@@ -496,7 +505,8 @@ public class OtpAuthService {
                 user.getId(),
                 user.getName(),
                 user.getEmail(),
-                user.getRole()
+                user.getRole(),
+                user.getAccountStatus()
         );
 
         return new AuthResponse("Login successful via OTP verification", tokenString, userResponse);
@@ -525,6 +535,7 @@ public class OtpAuthService {
 
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);
+        if (userCache != null) userCache.invalidate(user.getId());
 
         if (tokenBlacklistService != null) {
             tokenBlacklistService.revokeAllUserTokens(user.getId());

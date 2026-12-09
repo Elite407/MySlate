@@ -89,7 +89,7 @@ class AuthServiceTest {
         instReq.setPhoneNumber("+919876500001");
         authService.setPublicApiUrl("https://api.olp.test///");
 
-        when(userRepository.existsByEmail(" Grace@OLP.com ")).thenReturn(false);
+        when(userRepository.existsByEmail("grace@olp.com")).thenReturn(false);
         when(userRepository.existsByPhoneNumber("+919876500001")).thenReturn(false);
         when(userRepository.save(any(User.class))).thenAnswer(inv -> {
             User u = inv.getArgument(0);
@@ -97,10 +97,9 @@ class AuthServiceTest {
             return u;
         });
         when(jwtUtil.generateToken(42, "VERIFY_EMAIL")).thenReturn("ver-tok");
-        when(jwtUtil.generateToken(42, "instructor")).thenReturn("auth-tok");
 
         AuthResponse res = authService.register(instReq);
-        assertEquals("auth-tok", res.getToken());
+        assertNull(res.getToken());
         assertEquals("https://api.olp.test/api/auth/verify-email?token=ver-tok", res.getVerificationLink());
         assertEquals("pending", res.getUser().getAccountStatus());
         assertTrue(res.getMessage().contains("awaiting administrator approval"));
@@ -126,8 +125,10 @@ class AuthServiceTest {
         User inst = new User("Inst", "i@olp.com", "pw", "instructor", "pending");
         inst.setId(10);
         when(userRepository.findById(10)).thenReturn(Optional.of(inst));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         ApiResponse ok = authService.verifyEmail("ok");
         assertTrue(ok.isSuccess());
+        assertTrue(inst.isEmailVerified());
 
         UserResponse me = authService.getCurrentUser(inst);
         assertEquals(10, me.getId());
@@ -161,6 +162,17 @@ class AuthServiceTest {
         AuthResponse provisioned = authService.loginOrRegisterWithGoogle(req);
         assertEquals("g-jwt", provisioned.getToken());
         assertEquals("student", provisioned.getUser().getRole());
+        assertEquals("active", provisioned.getUser().getAccountStatus());
+
+        // Auto-provision instructor application via Google -> pending status with NO active JWT
+        GoogleAuthRequest teacherReq = new GoogleAuthRequest(null, null, "t-tok", "instructor", "Algorithms", "PhD CS");
+        when(googleIdentity.verify(teacherReq)).thenReturn(new GoogleLoginIdentity.Identity("t@olp.com", "Dr. Teacher"));
+        when(userRepository.findByEmail("t@olp.com")).thenReturn(Optional.empty());
+        AuthResponse teacherProvisioned = authService.loginOrRegisterWithGoogle(teacherReq);
+        assertNull(teacherProvisioned.getToken());
+        assertEquals("instructor", teacherProvisioned.getUser().getRole());
+        assertEquals("pending", teacherProvisioned.getUser().getAccountStatus());
+        verify(instructorProfileRepository).save(any(InstructorProfile.class));
 
         // Missing googleIdentity fails safely
         ReflectionTestUtils.setField(authService, "googleIdentity", null);
