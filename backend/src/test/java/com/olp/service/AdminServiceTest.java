@@ -762,11 +762,15 @@ ReflectionTestUtils.setField(adminService, "reviewRepository", reviewRepository)
     @Test
     void testDeleteCourse_Success() {
         when(courseRepository.findById(10)).thenReturn(Optional.of(sampleCourse));
-        doNothing().when(courseRepository).delete(sampleCourse);
+        when(courseRepository.save(sampleCourse)).thenReturn(sampleCourse);
 
         adminService.deleteCourse(10);
 
-        verify(courseRepository, times(1)).delete(sampleCourse);
+        assertTrue(sampleCourse.isDeleted());
+        assertNotNull(sampleCourse.getDeletedAt());
+        assertEquals(CourseStatus.ARCHIVED, sampleCourse.getStatus());
+        verify(courseRepository, times(1)).save(sampleCourse);
+        verify(courseRepository, never()).delete(any());
     }
 
     @Test

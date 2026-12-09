@@ -3,32 +3,7 @@
 -- Run this FIRST. Creates all tables from scratch.
 -- ============================================================
 
--- Clean slate (safe to re-run during development)
-DROP TABLE IF EXISTS course_announcements CASCADE;
-DROP TABLE IF EXISTS notifications CASCADE;
-DROP TABLE IF EXISTS quiz_attempt_answers CASCADE;
-DROP TABLE IF EXISTS quiz_attempts CASCADE;
-DROP TABLE IF EXISTS quiz_questions CASCADE;
-DROP TABLE IF EXISTS questions CASCADE;
-DROP TABLE IF EXISTS quizzes CASCADE;
-DROP TABLE IF EXISTS course_association_requests CASCADE;
-DROP TABLE IF EXISTS lessons CASCADE;
-DROP TABLE IF EXISTS course_sections CASCADE;
-DROP TABLE IF EXISTS course_modules CASCADE;
-DROP TABLE IF EXISTS course_prerequisites CASCADE;
-DROP TABLE IF EXISTS course_instructors CASCADE;
-DROP TABLE IF EXISTS lecture_progress CASCADE;
-DROP TABLE IF EXISTS bookmarks CASCADE;
-DROP TABLE IF EXISTS reviews CASCADE;
-DROP TABLE IF EXISTS enrollments CASCADE;
-DROP TABLE IF EXISTS lectures CASCADE;
-DROP TABLE IF EXISTS instructor_upload_history CASCADE;
-DROP TABLE IF EXISTS instructor_credentials CASCADE;
-DROP TABLE IF EXISTS instructor_profiles CASCADE;
-DROP TABLE IF EXISTS student_profiles CASCADE;
-DROP TABLE IF EXISTS courses CASCADE;
-DROP TABLE IF EXISTS users CASCADE;
-
+-- Clean-slate DROP statements live in db/drop-all.sql; V1 stays non-destructive.
 -- =========================
 -- TABLE: users
 -- =========================
@@ -36,7 +11,7 @@ DROP TABLE IF EXISTS users CASCADE;
 -- The 'role' column distinguishes them.
 -- Admin role is NOT needed this sprint.
 
-CREATE TABLE users (
+CREATE TABLE IF NOT EXISTS users (
     id              SERIAL PRIMARY KEY,
     name            VARCHAR(100) NOT NULL,
     email           VARCHAR(255) UNIQUE NOT NULL,
@@ -68,7 +43,7 @@ CREATE TABLE users (
 --         'archived' means hidden from catalog while preserving data.
 --         'rejected' means returned by admin with feedback.
 
-CREATE TABLE courses (
+CREATE TABLE IF NOT EXISTS courses (
     id              SERIAL PRIMARY KEY,
     instructor_id   INTEGER      NOT NULL,
     title           VARCHAR(200) NOT NULL,
@@ -104,7 +79,7 @@ CREATE TABLE courses (
 -- TABLE: course_instructors
 -- =========================
 -- Many-to-many relationship supporting co-instructors and ownership (FR-I05, FR-I59)
-CREATE TABLE course_instructors (
+CREATE TABLE IF NOT EXISTS course_instructors (
     id            SERIAL PRIMARY KEY,
     course_id     INTEGER NOT NULL,
     instructor_id INTEGER NOT NULL,
@@ -133,7 +108,7 @@ CREATE TABLE course_instructors (
 -- TABLE: course_association_requests
 -- =========================
 -- Instructor requests to join existing courses as co-instructors (FR-I58, FR-I59)
-CREATE TABLE course_association_requests (
+CREATE TABLE IF NOT EXISTS course_association_requests (
     id             SERIAL PRIMARY KEY,
     course_id      INTEGER     NOT NULL,
     instructor_id  INTEGER     NOT NULL,
@@ -174,7 +149,7 @@ CREATE TABLE course_association_requests (
 -- =========================
 -- Structured prerequisite requirements for courses and skills (FR-I05)
 -- Reusable for student enrollment eligibility verification.
-CREATE TABLE course_prerequisites (
+CREATE TABLE IF NOT EXISTS course_prerequisites (
     id                  SERIAL PRIMARY KEY,
     course_id           INTEGER NOT NULL,
     prerequisite_type   VARCHAR(20) NOT NULL DEFAULT 'SKILL',
@@ -202,7 +177,7 @@ CREATE TABLE course_prerequisites (
 -- TABLE: course_modules
 -- =========================
 -- Course hierarchy Level 1: Modules grouping content within a course (FR-I06)
-CREATE TABLE course_modules (
+CREATE TABLE IF NOT EXISTS course_modules (
     id          SERIAL PRIMARY KEY,
     course_id   INTEGER      NOT NULL,
     title       VARCHAR(200) NOT NULL,
@@ -222,7 +197,7 @@ CREATE TABLE course_modules (
 -- TABLE: course_sections
 -- =========================
 -- Course hierarchy Level 2: Sections dividing a module into logical topics (FR-I06)
-CREATE TABLE course_sections (
+CREATE TABLE IF NOT EXISTS course_sections (
     id          SERIAL PRIMARY KEY,
     module_id   INTEGER      NOT NULL,
     title       VARCHAR(200) NOT NULL,
@@ -243,7 +218,7 @@ CREATE TABLE course_sections (
 -- =========================
 -- Course hierarchy Level 3: Individual learning units with specific types (FR-I06)
 -- Extensible for quizzes, assignments, materials, and SCORM/xAPI packaging (DR-14)
-CREATE TABLE lessons (
+CREATE TABLE IF NOT EXISTS lessons (
     id               SERIAL PRIMARY KEY,
     section_id       INTEGER      NOT NULL,
     title            VARCHAR(200) NOT NULL,
@@ -276,7 +251,7 @@ CREATE TABLE lessons (
 -- A lecture is a YouTube link (no file upload this sprint).
 -- order_index controls the display order within a course.
 
-CREATE TABLE lectures (
+CREATE TABLE IF NOT EXISTS lectures (
     id              SERIAL PRIMARY KEY,
     course_id       INTEGER      NOT NULL,
     title           VARCHAR(200) NOT NULL,
@@ -306,7 +281,7 @@ CREATE TABLE lectures (
 -- A student can enroll in many courses; a course can have many students.
 -- No payment this sprint — enrollment is free and instant.
 
-CREATE TABLE enrollments (
+CREATE TABLE IF NOT EXISTS enrollments (
     id              SERIAL PRIMARY KEY,
     student_id      INTEGER      NOT NULL,
     course_id       INTEGER      NOT NULL,
@@ -330,7 +305,7 @@ CREATE TABLE enrollments (
 -- =========================
 -- TABLE: reviews
 -- =========================
-CREATE TABLE reviews (
+CREATE TABLE IF NOT EXISTS reviews (
     id          SERIAL PRIMARY KEY,
     student_id  INTEGER  NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     course_id   INTEGER  NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
@@ -343,7 +318,7 @@ CREATE TABLE reviews (
 -- =========================
 -- TABLE: bookmarks
 -- =========================
-CREATE TABLE bookmarks (
+CREATE TABLE IF NOT EXISTS bookmarks (
     id          SERIAL PRIMARY KEY,
     student_id  INTEGER   NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     course_id   INTEGER   NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
@@ -354,7 +329,7 @@ CREATE TABLE bookmarks (
 -- =========================
 -- TABLE: student_profiles
 -- =========================
-CREATE TABLE student_profiles (
+CREATE TABLE IF NOT EXISTS student_profiles (
     id              SERIAL PRIMARY KEY,
     student_id      INT NOT NULL UNIQUE,
     education_level VARCHAR(100),
@@ -368,7 +343,7 @@ CREATE TABLE student_profiles (
 -- =========================
 -- TABLE: instructor_profiles
 -- =========================
-CREATE TABLE instructor_profiles (
+CREATE TABLE IF NOT EXISTS instructor_profiles (
     id                  SERIAL PRIMARY KEY,
     instructor_id       INTEGER NOT NULL UNIQUE,
     qualifications      TEXT,
@@ -385,7 +360,7 @@ CREATE TABLE instructor_profiles (
 -- =========================
 -- Stores private credential verification documents (degrees, certificates, identity)
 -- uploaded by instructors. Access is restricted to the owning instructor and admins.
-CREATE TABLE instructor_credentials (
+CREATE TABLE IF NOT EXISTS instructor_credentials (
     id                 SERIAL PRIMARY KEY,
     instructor_id      INTEGER NOT NULL,
     original_file_name VARCHAR(255) NOT NULL,
@@ -411,7 +386,7 @@ CREATE TABLE instructor_credentials (
 -- =========================
 -- Audit trail tracking upload, replacement, and deletion lifecycle events
 -- for instructor profile pictures and credential documents.
-CREATE TABLE instructor_upload_history (
+CREATE TABLE IF NOT EXISTS instructor_upload_history (
     id                 SERIAL PRIMARY KEY,
     instructor_id      INTEGER NOT NULL,
     category           VARCHAR(50) NOT NULL,
@@ -438,7 +413,7 @@ CREATE TABLE instructor_upload_history (
 -- =========================
 -- TABLE: lecture_progress
 -- =========================
-CREATE TABLE lecture_progress (
+CREATE TABLE IF NOT EXISTS lecture_progress (
     id                         SERIAL PRIMARY KEY,
     student_id                 INTEGER   NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     lecture_id                 INTEGER   NOT NULL REFERENCES lectures(id) ON DELETE CASCADE,
@@ -451,7 +426,7 @@ CREATE TABLE lecture_progress (
 -- =========================
 -- TABLE: lecture_materials (FR-S14, FR-I14)
 -- =========================
-CREATE TABLE IF NOT EXISTS lecture_materials (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS lecture_materials (
     id                SERIAL PRIMARY KEY,
     lecture_id        INTEGER REFERENCES lectures(id) ON DELETE CASCADE,
     lesson_id         INTEGER REFERENCES lessons(id) ON DELETE CASCADE,
@@ -477,7 +452,7 @@ CREATE TABLE IF NOT EXISTS lecture_materials (
 -- =========================
 -- TABLE: lecture_bookmarks (FR-S17)
 -- =========================
-CREATE TABLE IF NOT EXISTS lecture_bookmarks (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS lecture_bookmarks (
     id                SERIAL PRIMARY KEY,
     student_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     lecture_id        INTEGER NOT NULL REFERENCES lectures(id) ON DELETE CASCADE,
@@ -485,21 +460,21 @@ CREATE TABLE IF NOT EXISTS lecture_bookmarks (
     CONSTRAINT uq_student_lecture_bookmark UNIQUE (student_id, lecture_id)
 );
 -- Simulated payments. Apply on a disposable DB first, then reviewed Neon dev migration.
-CREATE TABLE IF NOT EXISTS payments (amount numeric(10,2) not null, course_id integer not null REFERENCES courses(id), discount_amount numeric(10,2), id integer generated by default as identity, instructor_earning numeric(10,2), platform_fee numeric(10,2), refund_amount numeric(10,2), risk_score integer, student_id integer not null REFERENCES users(id), wallet_amount_used numeric(10,2), created_at timestamp(6) not null, updated_at timestamp(6) not null, currency varchar(10) not null, refund_status varchar(20), status varchar(20) not null, coupon_code varchar(50), payment_method varchar(50), invoice_number varchar(100), order_id varchar(100) not null unique, payment_id varchar(100), failure_reason TEXT, refund_reason TEXT, signature varchar(255), primary key (id));
-CREATE TABLE IF NOT EXISTS wallets (balance numeric(10,2) not null, id integer generated by default as identity, student_id integer not null REFERENCES users(id) unique, updated_at timestamp(6) not null, primary key (id));
-CREATE TABLE IF NOT EXISTS wallet_transactions (amount numeric(10,2) not null, id integer generated by default as identity, wallet_id integer not null REFERENCES wallets(id), created_at timestamp(6) not null, type varchar(20) not null, description varchar(255) not null, primary key (id));
-CREATE TABLE IF NOT EXISTS coupons (fixed_discount_amount numeric(10,2), discount_percentage numeric(5,2) not null, id integer generated by default as identity, is_active boolean, max_discount_amount numeric(10,2), min_order_amount numeric(10,2), times_used integer, usage_limit integer, created_at timestamp(6) not null, valid_until timestamp(6) not null, code varchar(50) not null unique, primary key (id));
-CREATE TABLE IF NOT EXISTS coupon_usages (coupon_id integer not null REFERENCES coupons(id), discount_applied numeric(10,2) not null, id integer generated by default as identity, student_id integer not null REFERENCES users(id), used_at timestamp(6) not null, order_id varchar(100) not null, primary key (id));
-CREATE TABLE IF NOT EXISTS refunds (amount numeric(10,2) not null, id integer generated by default as identity, payment_id integer not null REFERENCES payments(id), created_at timestamp(6) not null, status varchar(20) not null, razorpay_refund_id varchar(100) not null unique, reason TEXT, primary key (id));
-CREATE TABLE IF NOT EXISTS instructor_earnings (course_id integer not null REFERENCES courses(id), gross_amount numeric(10,2) not null, id integer generated by default as identity, instructor_id integer not null REFERENCES users(id), net_instructor_earning numeric(10,2) not null, payment_id integer not null REFERENCES payments(id), platform_commission numeric(10,2) not null, created_at timestamp(6) not null, payout_status varchar(20) not null, primary key (id));
-CREATE TABLE IF NOT EXISTS webhook_events (id integer generated by default as identity, processed_at timestamp(6) not null, event_type varchar(50) not null, event_id varchar(100) not null unique, payload TEXT, primary key (id));
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS payments (amount numeric(10,2) not null, course_id integer not null REFERENCES courses(id), discount_amount numeric(10,2), id integer generated by default as identity, instructor_earning numeric(10,2), platform_fee numeric(10,2), refund_amount numeric(10,2), risk_score integer, student_id integer not null REFERENCES users(id), wallet_amount_used numeric(10,2), created_at timestamp(6) not null, updated_at timestamp(6) not null, currency varchar(10) not null, refund_status varchar(20), status varchar(20) not null, coupon_code varchar(50), payment_method varchar(50), invoice_number varchar(100), order_id varchar(100) not null unique, payment_id varchar(100), failure_reason TEXT, refund_reason TEXT, signature varchar(255), primary key (id));
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS wallets (balance numeric(10,2) not null, id integer generated by default as identity, student_id integer not null REFERENCES users(id) unique, updated_at timestamp(6) not null, primary key (id));
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS wallet_transactions (amount numeric(10,2) not null, id integer generated by default as identity, wallet_id integer not null REFERENCES wallets(id), created_at timestamp(6) not null, type varchar(20) not null, description varchar(255) not null, primary key (id));
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS coupons (fixed_discount_amount numeric(10,2), discount_percentage numeric(5,2) not null, id integer generated by default as identity, is_active boolean, max_discount_amount numeric(10,2), min_order_amount numeric(10,2), times_used integer, usage_limit integer, created_at timestamp(6) not null, valid_until timestamp(6) not null, code varchar(50) not null unique, primary key (id));
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS coupon_usages (coupon_id integer not null REFERENCES coupons(id), discount_applied numeric(10,2) not null, id integer generated by default as identity, student_id integer not null REFERENCES users(id), used_at timestamp(6) not null, order_id varchar(100) not null, primary key (id));
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS refunds (amount numeric(10,2) not null, id integer generated by default as identity, payment_id integer not null REFERENCES payments(id), created_at timestamp(6) not null, status varchar(20) not null, razorpay_refund_id varchar(100) not null unique, reason TEXT, primary key (id));
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS instructor_earnings (course_id integer not null REFERENCES courses(id), gross_amount numeric(10,2) not null, id integer generated by default as identity, instructor_id integer not null REFERENCES users(id), net_instructor_earning numeric(10,2) not null, payment_id integer not null REFERENCES payments(id), platform_commission numeric(10,2) not null, created_at timestamp(6) not null, payout_status varchar(20) not null, primary key (id));
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS webhook_events (id integer generated by default as identity, processed_at timestamp(6) not null, event_type varchar(50) not null, event_id varchar(100) not null unique, payload TEXT, primary key (id));
 ALTER TABLE coupons ADD COLUMN IF NOT EXISTS fixed_discount_amount NUMERIC(10,2);
 
 -- Payment audit hardening; incremental migration is also supplied.
 -- Apply only after 20261110-payment-claims.sql. No automatic Hibernate DDL.
 -- Indefinite retention: no scheduled deletion. Operators must maintain verified backups.
 BEGIN;
-CREATE TABLE IF NOT EXISTS financial_ledger (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS financial_ledger (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     table_name text NOT NULL,
     operation text NOT NULL,
@@ -542,7 +517,7 @@ DO $$ DECLARE item text; BEGIN
 END $$;
 
 -- Step 14 / FR-I64: Content Ownership Declarations
-CREATE TABLE IF NOT EXISTS content_declarations (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS content_declarations (
     id SERIAL PRIMARY KEY,
     course_id INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
     lesson_id INT REFERENCES lessons(id) ON DELETE CASCADE,
@@ -567,7 +542,7 @@ COMMIT;
 -- FR-I19: QUIZZES, QUESTIONS & QUIZ_QUESTIONS
 -- =========================
 -- Quizzes linked to a Course or Module, with optional Lesson position.
-CREATE TABLE quizzes (
+CREATE TABLE IF NOT EXISTS quizzes (
     id                 SERIAL PRIMARY KEY,
     course_id          INTEGER       NOT NULL,
     module_id          INTEGER,
@@ -626,7 +601,7 @@ CREATE TABLE quizzes (
 );
 
 -- Reusable Questions table (extensible for FR-I21 question types, FR-I22 marking schemes, FR-I24 question bank)
-CREATE TABLE questions (
+CREATE TABLE IF NOT EXISTS questions (
     id                      SERIAL PRIMARY KEY,
     course_id               INTEGER,
     created_by              INTEGER,
@@ -671,7 +646,7 @@ CREATE TABLE questions (
 );
 
 -- Ordered mapping between Quizzes and Questions (FR-I19)
-CREATE TABLE quiz_questions (
+CREATE TABLE IF NOT EXISTS quiz_questions (
     id             SERIAL PRIMARY KEY,
     quiz_id        INTEGER       NOT NULL,
     question_id    INTEGER       NOT NULL,
@@ -696,7 +671,7 @@ CREATE TABLE quiz_questions (
 );
 
 -- Persistent server-side quiz attempt tracking for FR-I20 / DR-ED06 / S19, S22, S24
-CREATE TABLE quiz_attempts (
+CREATE TABLE IF NOT EXISTS quiz_attempts (
     id             SERIAL PRIMARY KEY,
     quiz_id        INTEGER      NOT NULL,
     student_id     INTEGER      NOT NULL,
@@ -730,7 +705,7 @@ CREATE TABLE quiz_attempts (
 );
 
 -- FR-I22: Persistent evaluated answers and marking records for quiz attempts
-CREATE TABLE quiz_attempt_answers (
+CREATE TABLE IF NOT EXISTS quiz_attempt_answers (
     id                SERIAL PRIMARY KEY,
     attempt_id        INTEGER       NOT NULL,
     question_id       INTEGER       NOT NULL,
@@ -760,7 +735,7 @@ CREATE TABLE quiz_attempt_answers (
         CHECK (evaluation_status IN ('CORRECT', 'INCORRECT', 'PARTIALLY_CORRECT', 'MANUAL_GRADING_REQUIRED', 'PENDING', 'UNANSWERED', 'INVALID_SUBMISSION'))
 );
 -- Step 13 / FR-I13: Chunked and Resumable Video Uploads
-CREATE TABLE IF NOT EXISTS video_uploads (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS video_uploads (
     id VARCHAR(64) PRIMARY KEY,
     lesson_id INT NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
     uploader_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -789,7 +764,7 @@ ALTER TABLE courses ADD COLUMN IF NOT EXISTS discount_end_date TIMESTAMP;
 ALTER TABLE courses ADD COLUMN IF NOT EXISTS enrollment_limit INTEGER;
 
 -- Step 34 / FR-I08: Course Submission History
-CREATE TABLE IF NOT EXISTS course_submissions (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS course_submissions (
     id SERIAL PRIMARY KEY,
     course_id INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
     instructor_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -812,7 +787,7 @@ ALTER TABLE quiz_attempts ADD COLUMN IF NOT EXISTS percentage DECIMAL(5,2) DEFAU
 ALTER TABLE quiz_attempts ADD COLUMN IF NOT EXISTS is_passed BOOLEAN DEFAULT FALSE;
 
 -- Student Selected Answers / Autosave Table (FR-S21, FR-S24)
-CREATE TABLE IF NOT EXISTS quiz_attempt_answers (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS quiz_attempt_answers (
     id SERIAL PRIMARY KEY,
     attempt_id INT NOT NULL REFERENCES quiz_attempts(id) ON DELETE CASCADE,
     question_id INT NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
@@ -826,7 +801,7 @@ CREATE TABLE IF NOT EXISTS quiz_attempt_answers (
 -- =========================
 -- Step 5 / FR-I70: Notification Centre
 -- =========================
-CREATE TABLE IF NOT EXISTS notifications (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS notifications (
     id          SERIAL PRIMARY KEY,
     user_id     INTEGER      NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     type        VARCHAR(50)  NOT NULL DEFAULT 'SYSTEM',
@@ -841,7 +816,7 @@ CREATE TABLE IF NOT EXISTS notifications (
 -- =========================
 -- Step 12 / FR-I39: Course Announcements
 -- =========================
-CREATE TABLE IF NOT EXISTS course_announcements (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS course_announcements (
     id            SERIAL PRIMARY KEY,
     course_id     INTEGER      NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
     instructor_id INTEGER      NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -861,7 +836,7 @@ ALTER TABLE course_submissions ADD COLUMN IF NOT EXISTS review_comments TEXT;
 ALTER TABLE course_submissions ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMP;
 
 -- Step 36 / FR-I09: Edit and Unpublish Course Audits
-CREATE TABLE IF NOT EXISTS course_audits (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS course_audits (
     id SERIAL PRIMARY KEY,
     course_id INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
     actor_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -876,7 +851,7 @@ CREATE TABLE IF NOT EXISTS course_audits (
 ALTER TABLE courses ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE courses ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP;
 
-CREATE TABLE IF NOT EXISTS certificates (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS certificates (
     id SERIAL PRIMARY KEY,
     course_id INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
     student_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -885,7 +860,7 @@ CREATE TABLE IF NOT EXISTS certificates (
 );
 
 -- Step 44 / FR-I56: Certificate Completion Criteria and Rules (DR-03)
-CREATE TABLE IF NOT EXISTS course_completion_criteria (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS course_completion_criteria (
     id SERIAL PRIMARY KEY,
     course_id INT NOT NULL UNIQUE REFERENCES courses(id) ON DELETE CASCADE,
     min_lesson_completion_percentage NUMERIC(5, 2) NOT NULL DEFAULT 100.00,
@@ -899,7 +874,7 @@ CREATE TABLE IF NOT EXISTS course_completion_criteria (
     updated_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS lesson_progress (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS lesson_progress (
     id SERIAL PRIMARY KEY,
     student_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     lesson_id INT NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
@@ -935,7 +910,7 @@ ALTER TABLE quiz_attempts ADD COLUMN IF NOT EXISTS is_published BOOLEAN NOT NULL
 ALTER TABLE quiz_attempt_answers ADD COLUMN IF NOT EXISTS feedback_at TIMESTAMP;
 
 -- Step 48 / FR-I32: Override Grades with Justification & Result Versioning (DR-01, DR-ED04)
-CREATE TABLE IF NOT EXISTS grading_result_versions (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS grading_result_versions (
     id SERIAL PRIMARY KEY,
     attempt_id INTEGER NOT NULL REFERENCES quiz_attempts(id) ON DELETE CASCADE,
     answer_id INTEGER REFERENCES quiz_attempt_answers(id) ON DELETE CASCADE,
@@ -972,7 +947,7 @@ ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS answer_release_timing VARCHAR(30) N
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS is_exam BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- Step 28 / FR-I68: Assignments & Submissions
-CREATE TABLE IF NOT EXISTS assignments (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS assignments (
     id SERIAL PRIMARY KEY,
     course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
     module_id INTEGER REFERENCES course_modules(id) ON DELETE SET NULL,
@@ -991,7 +966,7 @@ CREATE TABLE IF NOT EXISTS assignments (
     updated_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS assignment_submissions (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS assignment_submissions (
     id SERIAL PRIMARY KEY,
     assignment_id INTEGER NOT NULL REFERENCES assignments(id) ON DELETE CASCADE,
     student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1014,7 +989,7 @@ CREATE TABLE IF NOT EXISTS assignment_submissions (
 );
 
 -- Step 38 / FR-I25: Create and Schedule Examinations
-CREATE TABLE IF NOT EXISTS exams (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS exams (
     id SERIAL PRIMARY KEY,
     course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
     created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1036,7 +1011,7 @@ CREATE TABLE IF NOT EXISTS exams (
     updated_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS exam_questions (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS exam_questions (
     id SERIAL PRIMARY KEY,
     exam_id INTEGER NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
     question_id INTEGER NOT NULL REFERENCES questions(id) ON DELETE RESTRICT,
@@ -1046,7 +1021,7 @@ CREATE TABLE IF NOT EXISTS exam_questions (
     CONSTRAINT uq_exam_question_order UNIQUE (exam_id, order_index)
 );
 
-CREATE TABLE IF NOT EXISTS exam_attempts (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS exam_attempts (
     id SERIAL PRIMARY KEY,
     exam_id INTEGER NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
     student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1072,7 +1047,7 @@ ALTER TABLE exam_attempts ADD COLUMN IF NOT EXISTS random_seed BIGINT;
 ALTER TABLE exam_attempts ADD COLUMN IF NOT EXISTS question_order TEXT;
 ALTER TABLE exam_attempts ADD COLUMN IF NOT EXISTS option_shuffle_map TEXT;
 
-CREATE TABLE IF NOT EXISTS exam_blueprints (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS exam_blueprints (
     id SERIAL PRIMARY KEY,
     exam_id INTEGER NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
     topic VARCHAR(100),
@@ -1084,7 +1059,7 @@ CREATE TABLE IF NOT EXISTS exam_blueprints (
 );
 
 -- Step 40 / FR-I26: Examination Monitoring Rules
-CREATE TABLE IF NOT EXISTS exam_monitoring_configs (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS exam_monitoring_configs (
     id SERIAL PRIMARY KEY,
     exam_id INTEGER NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
     tab_switch_detection BOOLEAN NOT NULL DEFAULT TRUE,
@@ -1112,7 +1087,7 @@ ALTER TABLE exam_attempts ADD COLUMN IF NOT EXISTS monitoring_flags TEXT;
 ALTER TABLE exams ADD COLUMN IF NOT EXISTS question_correction_policy VARCHAR(30) NOT NULL DEFAULT 'AWARD_FULL_MARKS';
 
 -- Step 49 / FR-I74: Result Change History
-CREATE TABLE IF NOT EXISTS result_versions (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS result_versions (
     id SERIAL PRIMARY KEY,
     course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
     assessment_type VARCHAR(30) NOT NULL,
@@ -1130,7 +1105,7 @@ CREATE TABLE IF NOT EXISTS result_versions (
 );
 
 -- Step 50 / FR-I33: Pending Grading Alerts
-CREATE TABLE IF NOT EXISTS pending_grading_alerts (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS pending_grading_alerts (
     id SERIAL PRIMARY KEY,
     instructor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
@@ -1150,7 +1125,7 @@ CREATE TABLE IF NOT EXISTS pending_grading_alerts (
 -- ============================================================
 
 -- FR-S52: Personalized Study Schedule (Section 8)
-CREATE TABLE IF NOT EXISTS study_schedules (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS study_schedules (
     id SERIAL PRIMARY KEY,
     student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     course_id INTEGER REFERENCES courses(id) ON DELETE CASCADE,
@@ -1173,7 +1148,7 @@ ALTER TABLE exam_attempts ADD COLUMN IF NOT EXISTS screen_share_consent_given BO
 ALTER TABLE exam_attempts ADD COLUMN IF NOT EXISTS screen_share_consent_at TIMESTAMP;
 ALTER TABLE exam_attempts ADD COLUMN IF NOT EXISTS screen_share_active BOOLEAN NOT NULL DEFAULT FALSE;
 
-CREATE TABLE IF NOT EXISTS exam_monitoring_logs (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS exam_monitoring_logs (
     id SERIAL PRIMARY KEY,
     attempt_id INTEGER NOT NULL REFERENCES exam_attempts(id) ON DELETE CASCADE,
     student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1188,7 +1163,7 @@ CREATE TABLE IF NOT EXISTS exam_monitoring_logs (
 );
 
 -- FR-S62 to FR-S65: Communication and Interaction (Section 10)
-CREATE TABLE IF NOT EXISTS course_announcements (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS course_announcements (
     id SERIAL PRIMARY KEY,
     course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
     instructor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1199,7 +1174,7 @@ CREATE TABLE IF NOT EXISTS course_announcements (
     updated_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS course_discussions (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS course_discussions (
     id SERIAL PRIMARY KEY,
     course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
     student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1213,7 +1188,7 @@ CREATE TABLE IF NOT EXISTS course_discussions (
     updated_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS discussion_replies (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS discussion_replies (
     id SERIAL PRIMARY KEY,
     discussion_id INTEGER NOT NULL REFERENCES course_discussions(id) ON DELETE CASCADE,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1224,7 +1199,7 @@ CREATE TABLE IF NOT EXISTS discussion_replies (
     updated_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS student_notifications (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS student_notifications (
     id SERIAL PRIMARY KEY,
     student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     course_id INTEGER REFERENCES courses(id) ON DELETE CASCADE,
@@ -1238,7 +1213,7 @@ CREATE TABLE IF NOT EXISTS student_notifications (
 );
 
 -- FR-S66 to FR-S70: Gamification and Engagement (Section 11)
-CREATE TABLE IF NOT EXISTS student_gamification (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS student_gamification (
     id SERIAL PRIMARY KEY,
     student_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
     total_points INTEGER NOT NULL DEFAULT 0,
@@ -1250,7 +1225,7 @@ CREATE TABLE IF NOT EXISTS student_gamification (
     updated_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS gamification_point_logs (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS gamification_point_logs (
     id SERIAL PRIMARY KEY,
     student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     activity_type VARCHAR(50) NOT NULL,
@@ -1260,7 +1235,7 @@ CREATE TABLE IF NOT EXISTS gamification_point_logs (
     created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS badges (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS badges (
     id SERIAL PRIMARY KEY,
     code VARCHAR(50) NOT NULL UNIQUE,
     name VARCHAR(100) NOT NULL,
@@ -1271,7 +1246,7 @@ CREATE TABLE IF NOT EXISTS badges (
     created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS student_badges (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS student_badges (
     id SERIAL PRIMARY KEY,
     student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     badge_id INTEGER NOT NULL REFERENCES badges(id) ON DELETE CASCADE,
@@ -1279,7 +1254,7 @@ CREATE TABLE IF NOT EXISTS student_badges (
     CONSTRAINT uq_student_badge UNIQUE (student_id, badge_id)
 );
 
-CREATE TABLE IF NOT EXISTS learning_challenges (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS learning_challenges (
     id SERIAL PRIMARY KEY,
     course_id INTEGER REFERENCES courses(id) ON DELETE CASCADE,
     title VARCHAR(255) NOT NULL,
@@ -1293,7 +1268,7 @@ CREATE TABLE IF NOT EXISTS learning_challenges (
     created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS student_challenge_progress (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS student_challenge_progress (
     id SERIAL PRIMARY KEY,
     student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     challenge_id INTEGER NOT NULL REFERENCES learning_challenges(id) ON DELETE CASCADE,
@@ -1304,7 +1279,7 @@ CREATE TABLE IF NOT EXISTS student_challenge_progress (
 );
 
 -- FR-S71 to FR-S76: AI-Based Learning Assistance (Section 12)
-CREATE TABLE IF NOT EXISTS ai_learning_queries (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS ai_learning_queries (
     id SERIAL PRIMARY KEY,
     student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
@@ -1350,7 +1325,7 @@ ALTER TABLE exam_attempts ADD COLUMN IF NOT EXISTS escalated_at TIMESTAMP;
 ALTER TABLE exam_attempts ADD COLUMN IF NOT EXISTS escalation_reason TEXT;
 ALTER TABLE exam_attempts ADD COLUMN IF NOT EXISTS escalation_recommendation VARCHAR(100);
 
-CREATE TABLE IF NOT EXISTS exam_attempt_review_history (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS exam_attempt_review_history (
     id SERIAL PRIMARY KEY,
     attempt_id INTEGER NOT NULL REFERENCES exam_attempts(id) ON DELETE CASCADE,
     previous_status VARCHAR(30),
@@ -1363,7 +1338,7 @@ CREATE TABLE IF NOT EXISTS exam_attempt_review_history (
 );
 
 -- Step 52 / FR-I35 & Step 53 / FR-I36: Reported Questions
-CREATE TABLE IF NOT EXISTS reported_questions (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS reported_questions (
     id SERIAL PRIMARY KEY,
     assessment_type VARCHAR(20) NOT NULL,
     assessment_id INTEGER NOT NULL,
@@ -1392,7 +1367,7 @@ CREATE TABLE IF NOT EXISTS reported_questions (
     CONSTRAINT uq_reported_question_assessment UNIQUE (assessment_type, assessment_id, question_id)
 );
 
-CREATE TABLE IF NOT EXISTS student_question_reports (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS student_question_reports (
     id SERIAL PRIMARY KEY,
     reported_question_id INTEGER NOT NULL REFERENCES reported_questions(id) ON DELETE CASCADE,
     student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1404,7 +1379,7 @@ CREATE TABLE IF NOT EXISTS student_question_reports (
 );
 
 -- Step 55 / FR-I29: Examination Monitoring Logs
-CREATE TABLE IF NOT EXISTS exam_monitoring_events (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS exam_monitoring_events (
     id SERIAL PRIMARY KEY,
     attempt_id INTEGER NOT NULL REFERENCES exam_attempts(id) ON DELETE CASCADE,
     event_type VARCHAR(50) NOT NULL,
@@ -1416,7 +1391,7 @@ CREATE TABLE IF NOT EXISTS exam_monitoring_events (
 );
 
 -- Step 56: Examination Attempt Answers
-CREATE TABLE IF NOT EXISTS exam_attempt_answers (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS exam_attempt_answers (
     id SERIAL PRIMARY KEY,
     attempt_id INTEGER NOT NULL REFERENCES exam_attempts(id) ON DELETE CASCADE,
     question_id INTEGER NOT NULL REFERENCES questions(id),
@@ -1428,7 +1403,7 @@ CREATE TABLE IF NOT EXISTS exam_attempt_answers (
 );
 
 -- Step 57 / FR-A31 (ADM-015): Admin Action Audit Logs
-CREATE TABLE IF NOT EXISTS admin_audit_logs (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS admin_audit_logs (
     id BIGSERIAL PRIMARY KEY,
     actor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     action VARCHAR(100) NOT NULL,
@@ -1443,7 +1418,7 @@ CREATE TABLE IF NOT EXISTS admin_audit_logs (
 );
 
 -- Step 58: AI Lecture Notes Documents & Synthesis Engine
-CREATE TABLE IF NOT EXISTS lecture_notes_documents (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS lecture_notes_documents (
     id SERIAL PRIMARY KEY,
     lesson_id INTEGER NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
     uploader_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1458,7 +1433,7 @@ CREATE TABLE IF NOT EXISTS lecture_notes_documents (
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE IF NOT EXISTS ai_lecture_syntheses (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS ai_lecture_syntheses (
     id SERIAL PRIMARY KEY,
     lesson_id INTEGER NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
     notes_document_id INTEGER REFERENCES lecture_notes_documents(id) ON DELETE SET NULL,
@@ -1486,7 +1461,7 @@ CREATE TABLE IF NOT EXISTS ai_lecture_syntheses (
 -- =========================
 -- TABLE: two_factor_tokens (FR-A06, FR-I04)
 -- =========================
-CREATE TABLE IF NOT EXISTS two_factor_tokens (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS two_factor_tokens (
     id                       BIGSERIAL PRIMARY KEY,
     user_id                  INTEGER NOT NULL,
     otp_code                 VARCHAR(6) NOT NULL,
@@ -1501,7 +1476,7 @@ CREATE TABLE IF NOT EXISTS two_factor_tokens (
 -- =========================
 -- TABLE: student_study_sessions (FR-S52)
 -- =========================
-CREATE TABLE IF NOT EXISTS student_study_sessions (
+CREATE TABLE IF NOT EXISTS IF NOT EXISTS student_study_sessions (
     id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
     student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,

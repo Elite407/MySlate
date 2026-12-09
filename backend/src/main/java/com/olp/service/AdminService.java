@@ -901,9 +901,12 @@ private TokenBlacklistService tokenBlacklistService;
     @Transactional
     public void deleteCourse(Integer courseId) {
         Course course = findCourseById(courseId);
-        String details = "Deleted course: " + course.getTitle() + " (ID: " + courseId + ")";
+        String details = "Soft-deleted course: " + course.getTitle() + " (ID: " + courseId + ")";
         String prevStatus = course.getStatus() != null ? course.getStatus().name() : "";
-        courseRepository.delete(course);
+        course.setDeleted(true);
+        course.setDeletedAt(LocalDateTime.now());
+        course.setStatus(CourseStatus.ARCHIVED);
+        courseRepository.save(course);
 
         if (adminAuditService != null) {
             adminAuditService.recordLog("COURSE_DELETED", "COURSE", String.valueOf(courseId),

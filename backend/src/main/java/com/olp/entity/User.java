@@ -23,8 +23,14 @@ public class User {
     @Column(name = "phone_verified", nullable = false)
     private boolean phoneVerified;
 
+    @Column(name = "email_verified", nullable = false)
+    private boolean emailVerified = false;
+
     public boolean isPhoneVerified() { return phoneVerified; }
     public void setPhoneVerified(boolean verified) { this.phoneVerified = verified; }
+
+    public boolean isEmailVerified() { return emailVerified; }
+    public void setEmailVerified(boolean emailVerified) { this.emailVerified = emailVerified; }
 
     @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;

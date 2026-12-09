@@ -36,6 +36,8 @@ desktop.ini
 .env
 .env.*
 *.env
+application.properties
+src/main/resources/application.properties
 application-local.properties
 application-local.yml
 application-dev.properties

@@ -46,21 +46,23 @@ ALTER SEQUENCE quiz_attempt_answers_id_seq RESTART WITH 1;
 --
 -- NOTE TO TEAM: Use "password123" to log in as any of these users during testing.
 
-INSERT INTO users (name, email, password_hash, role, account_status) VALUES
-    ('Platform Admin',     'admin@olp.com',          '$2a$10$h1etqUgZ1ZJs7/mhkvvd3eTR1DPRhpLUW4DmQxQiYpxVVCDMzL8tW', 'admin',      'active'),
-    ('Dr. Sarah Chen',     'sarah@instructor.com',   '$2a$10$h1etqUgZ1ZJs7/mhkvvd3eTR1DPRhpLUW4DmQxQiYpxVVCDMzL8tW', 'instructor', 'active'),
-    ('Prof. James Wilson', 'james@instructor.com',   '$2a$10$h1etqUgZ1ZJs7/mhkvvd3eTR1DPRhpLUW4DmQxQiYpxVVCDMzL8tW', 'instructor', 'active'),
-    ('Alice Johnson',      'alice@student.com',      '$2a$10$h1etqUgZ1ZJs7/mhkvvd3eTR1DPRhpLUW4DmQxQiYpxVVCDMzL8tW', 'student',    'active'),
-    ('Bob Martinez',       'bob@student.com',        '$2a$10$h1etqUgZ1ZJs7/mhkvvd3eTR1DPRhpLUW4DmQxQiYpxVVCDMzL8tW', 'student',    'active'),
-    ('Charlie Park',       'charlie@student.com',    '$2a$10$h1etqUgZ1ZJs7/mhkvvd3eTR1DPRhpLUW4DmQxQiYpxVVCDMzL8tW', 'student',    'active'),
-    ('Pending Instructor', 'pending@instructor.com', '$2a$10$h1etqUgZ1ZJs7/mhkvvd3eTR1DPRhpLUW4DmQxQiYpxVVCDMzL8tW', 'instructor', 'pending');
+INSERT INTO users (name, email, email_verified, password_hash, role, account_status) VALUES
+    ('Platform Admin',     'admin@olp.com',          TRUE,  '$2a$10$h1etqUgZ1ZJs7/mhkvvd3eTR1DPRhpLUW4DmQxQiYpxVVCDMzL8tW', 'admin',      'active'),
+    ('Dr. Sarah Chen',     'sarah@instructor.com',   TRUE,  '$2a$10$h1etqUgZ1ZJs7/mhkvvd3eTR1DPRhpLUW4DmQxQiYpxVVCDMzL8tW', 'instructor', 'active'),
+    ('Prof. James Wilson', 'james@instructor.com',   TRUE,  '$2a$10$h1etqUgZ1ZJs7/mhkvvd3eTR1DPRhpLUW4DmQxQiYpxVVCDMzL8tW', 'instructor', 'active'),
+    ('Alice Johnson',      'alice@student.com',      TRUE,  '$2a$10$h1etqUgZ1ZJs7/mhkvvd3eTR1DPRhpLUW4DmQxQiYpxVVCDMzL8tW', 'student',    'active'),
+    ('Bob Martinez',       'bob@student.com',        TRUE,  '$2a$10$h1etqUgZ1ZJs7/mhkvvd3eTR1DPRhpLUW4DmQxQiYpxVVCDMzL8tW', 'student',    'active'),
+    ('Charlie Park',       'charlie@student.com',    TRUE,  '$2a$10$h1etqUgZ1ZJs7/mhkvvd3eTR1DPRhpLUW4DmQxQiYpxVVCDMzL8tW', 'student',    'active'),
+    ('Pending Instructor', 'pending@instructor.com', FALSE, '$2a$10$h1etqUgZ1ZJs7/mhkvvd3eTR1DPRhpLUW4DmQxQiYpxVVCDMzL8tW', 'instructor', 'pending');
 
 -- User IDs after insert:
---   1 = Dr. Sarah Chen (instructor)
---   2 = Prof. James Wilson (instructor)
---   3 = Alice Johnson (student)
---   4 = Bob Martinez (student)
---   5 = Charlie Park (student)
+--   1 = Platform Admin (admin)
+--   2 = Dr. Sarah Chen (instructor)
+--   3 = Prof. James Wilson (instructor)
+--   4 = Alice Johnson (student)
+--   5 = Bob Martinez (student)
+--   6 = Charlie Park (student)
+--   7 = Pending Instructor (instructor, pending)
 
 
 -- =========================
@@ -68,46 +70,46 @@ INSERT INTO users (name, email, password_hash, role, account_status) VALUES
 -- =========================
 
 INSERT INTO courses (instructor_id, title, description, category, status) VALUES
-    (1, 'Web Development Fundamentals',
+    (2, 'Web Development Fundamentals',
         'Learn the core building blocks of the web: HTML for structure, CSS for styling, and JavaScript for interactivity. This course takes you from zero to building your first responsive website.',
         'Web Development',
         'published'),
 
-    (1, 'Introduction to Databases',
+    (2, 'Introduction to Databases',
         'Understand how data is stored, queried, and managed. Covers relational database concepts, SQL syntax, table design, and normalization. Uses PostgreSQL for hands-on exercises.',
         'Databases',
         'published'),
 
-    (2, 'Python for Beginners',
+    (3, 'Python for Beginners',
         'A gentle introduction to programming using Python. Covers variables, loops, functions, and basic data structures. No prior coding experience required.',
         'Programming',
         'published'),
 
-    (2, 'Advanced Machine Learning',
+    (3, 'Advanced Machine Learning',
         'Deep dive into neural networks, transformers, and reinforcement learning. Prerequisites: Python proficiency and basic statistics.',
         'Data Science',
         'draft'),
 
-    (2, 'Spring Boot 3 Masterclass',
+    (3, 'Spring Boot 3 Masterclass',
         'Comprehensive guide to building production-ready REST APIs with Spring Boot 3.',
         'Backend Development',
         'pending_review');
 
 -- Link initial course creators as 'owner' in course_instructors (FR-I05, FR-I59)
 INSERT INTO course_instructors (course_id, instructor_id, role) VALUES
-    (1, 1, 'owner'),
+    (1, 2, 'owner'),
     (1, 3, 'co-instructor'),
-    (2, 1, 'owner'),
-    (3, 2, 'owner'),
-    (4, 2, 'owner'),
-    (5, 2, 'owner');
+    (2, 2, 'owner'),
+    (3, 3, 'owner'),
+    (4, 3, 'owner'),
+    (5, 3, 'owner');
 
 -- Course IDs after insert:
---   1 = Web Development Fundamentals (published, by Sarah)
---   2 = Introduction to Databases (published, by Sarah)
---   3 = Python for Beginners (published, by James)
---   4 = Advanced Machine Learning (draft, by James) — should NOT appear in catalog
---   5 = Spring Boot 3 Masterclass (pending_review, by James) — awaiting admin approval
+--   1 = Web Development Fundamentals (published, by Sarah #2)
+--   2 = Introduction to Databases (published, by Sarah #2)
+--   3 = Python for Beginners (published, by James #3)
+--   4 = Advanced Machine Learning (draft, by James #3) — should NOT appear in catalog
+--   5 = Spring Boot 3 Masterclass (pending_review, by James #3) — awaiting admin approval
 
 
 -- =========================
@@ -163,15 +165,15 @@ INSERT INTO lectures (course_id, title, youtube_url, video_id, order_index) VALU
 -- =========================
 
 INSERT INTO enrollments (student_id, course_id) VALUES
-    (3, 1),   -- Alice enrolled in Web Development
-    (3, 3),   -- Alice enrolled in Python
-    (4, 1),   -- Bob enrolled in Web Development
-    (5, 2);   -- Charlie enrolled in Databases
+    (4, 1),   -- Alice enrolled in Web Development
+    (4, 3),   -- Alice enrolled in Python
+    (5, 1),   -- Bob enrolled in Web Development
+    (6, 2);   -- Charlie enrolled in Databases
 
 -- Enrollment test cases this creates:
---   Alice (3):   enrolled in course 1 and 3, NOT in 2
---   Bob (4):     enrolled in course 1 only, NOT in 2 or 3
---   Charlie (5): enrolled in course 2 only, NOT in 1 or 3
+--   Alice (4):   enrolled in course 1 and 3, NOT in 2
+--   Bob (5):     enrolled in course 1 only, NOT in 2 or 3
+--   Charlie (6): enrolled in course 2 only, NOT in 1 or 3
 --   Nobody is enrolled in course 4 (which is draft anyway)
 
 
