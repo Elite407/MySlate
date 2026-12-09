@@ -84,8 +84,8 @@ jobs:
       - name: Build and push Frontend container to GHCR
         uses: docker/build-push-action@v6
         with:
-          context: ./frontend/focotech-react
-          file: ./frontend/focotech-react/Dockerfile
+          context: ./frontend/slate-react
+          file: ./frontend/slate-react/Dockerfile
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

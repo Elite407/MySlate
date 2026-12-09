@@ -1,0 +1,2108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3640" height="1952" viewBox="0 0 3640 1952" font-family="Inter, Segoe UI, Arial, sans-serif">
+<rect width="100%" height="100%" fill="#f8fafc"/>
+<rect x="40" y="24" width="3560" height="64" rx="12" fill="#0f172a"/>
+<text x="64" y="53" fill="#ffffff" font-size="22" font-weight="700">Online Learning Platform (OLP) — Relational Database Schema</text>
+<text x="64" y="75" fill="#94a3b8" font-size="13">PostgreSQL (Neon) · 100 Tables · 184 Foreign Key Relationships · Flyway Governed (db/01-schema.sql + V1–V15 Migrations)</text>
+<text x="3576" y="62" text-anchor="end" fill="#cbd5e1" font-size="13" font-weight="600">PK = Primary Key · FK → Referenced Table</text>
+<rect x="40" y="104" width="860" height="940" rx="14" fill="#eff6ff" stroke="#bfdbfe" stroke-width="2"/>
+<rect x="40" y="104" width="860" height="38" rx="14" fill="#1d4ed8"/>
+<rect x="40" y="126" width="860" height="16" fill="#1d4ed8"/>
+<text x="56" y="129" fill="#ffffff" font-size="15" font-weight="700">Identity, Auth &amp; Admin Governance (10 tables)</text>
+<rect x="58" y="156" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="58" y="156" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="58" y="174" width="262" height="8" fill="#1e293b"/>
+<text x="68" y="173" fill="#f8fafc" font-size="11.5" font-weight="700">users</text>
+<text x="312" y="173" text-anchor="end" fill="#94a3b8" font-size="10">11c</text>
+<text x="66" y="197" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="86" y="197" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="312" y="197" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="66" y="213" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="86" y="213" fill="#0f172a" font-size="10.5" font-weight="400">name</text>
+<text x="312" y="213" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="66" y="229" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="86" y="229" fill="#0f172a" font-size="10.5" font-weight="400">email</text>
+<text x="312" y="229" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="66" y="245" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="86" y="245" fill="#0f172a" font-size="10.5" font-weight="400">phone_number</text>
+<text x="312" y="245" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="66" y="261" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="86" y="261" fill="#0f172a" font-size="10.5" font-weight="400">phone_verified</text>
+<text x="312" y="261" text-anchor="end" fill="#64748b" font-size="9.5">BOOLEAN</text>
+<text x="86" y="277" fill="#64748b" font-size="9.5" font-style="italic">+ 6 more columns</text>
+<rect x="336" y="156" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="336" y="156" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="336" y="174" width="262" height="8" fill="#1e293b"/>
+<text x="346" y="173" fill="#f8fafc" font-size="11.5" font-weight="700">two_factor_tokens</text>
+<text x="590" y="173" text-anchor="end" fill="#94a3b8" font-size="10">8c</text>
+<text x="344" y="197" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="364" y="197" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="590" y="197" text-anchor="end" fill="#64748b" font-size="9.5">BIGSERIAL</text>
+<text x="344" y="213" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="364" y="213" fill="#0f172a" font-size="10.5" font-weight="400">user_id</text>
+<text x="590" y="213" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="344" y="229" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="364" y="229" fill="#0f172a" font-size="10.5" font-weight="400">otp_code</text>
+<text x="590" y="229" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="344" y="245" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="364" y="245" fill="#0f172a" font-size="10.5" font-weight="400">created_at</text>
+<text x="590" y="245" text-anchor="end" fill="#64748b" font-size="9.5">TIMESTAMP</text>
+<text x="344" y="261" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="364" y="261" fill="#0f172a" font-size="10.5" font-weight="400">expires_at</text>
+<text x="590" y="261" text-anchor="end" fill="#64748b" font-size="9.5">TIMESTAMP</text>
+<text x="364" y="277" fill="#64748b" font-size="9.5" font-style="italic">+ 3 more columns</text>
+<rect x="614" y="156" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="614" y="156" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="614" y="174" width="262" height="8" fill="#1e293b"/>
+<text x="624" y="173" fill="#f8fafc" font-size="11.5" font-weight="700">admin_audit_logs</text>
+<text x="868" y="173" text-anchor="end" fill="#94a3b8" font-size="10">11c</text>
+<text x="622" y="197" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="642" y="197" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="868" y="197" text-anchor="end" fill="#64748b" font-size="9.5">BIGSERIAL</text>
+<text x="622" y="213" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="642" y="213" fill="#0f172a" font-size="10.5" font-weight="400">actor_id</text>
+<text x="868" y="213" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="622" y="229" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="642" y="229" fill="#0f172a" font-size="10.5" font-weight="400">action</text>
+<text x="868" y="229" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="622" y="245" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="642" y="245" fill="#0f172a" font-size="10.5" font-weight="400">target_type</text>
+<text x="868" y="245" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="622" y="261" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="642" y="261" fill="#0f172a" font-size="10.5" font-weight="400">target_id</text>
+<text x="868" y="261" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="642" y="277" fill="#64748b" font-size="9.5" font-style="italic">+ 6 more columns</text>
+<rect x="58" y="302" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="58" y="302" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="58" y="320" width="262" height="8" fill="#1e293b"/>
+<text x="68" y="319" fill="#f8fafc" font-size="11.5" font-weight="700">admin_role_assignments</text>
+<text x="312" y="319" text-anchor="end" fill="#94a3b8" font-size="10">8c</text>
+<text x="66" y="343" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="86" y="343" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="312" y="343" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="66" y="359" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="86" y="359" fill="#0f172a" font-size="10.5" font-weight="400">user_id</text>
+<text x="312" y="359" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="66" y="375" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="86" y="375" fill="#0f172a" font-size="10.5" font-weight="400">assigned_by</text>
+<text x="312" y="375" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="66" y="391" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="86" y="391" fill="#0f172a" font-size="10.5" font-weight="400">admin_role</text>
+<text x="312" y="391" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="66" y="407" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="86" y="407" fill="#0f172a" font-size="10.5" font-weight="400">permissions</text>
+<text x="312" y="407" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="86" y="423" fill="#64748b" font-size="9.5" font-style="italic">+ 3 more columns</text>
+<rect x="336" y="302" width="262" height="116" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="336" y="302" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="336" y="320" width="262" height="8" fill="#1e293b"/>
+<text x="346" y="319" fill="#f8fafc" font-size="11.5" font-weight="700">user_admin_permissions</text>
+<text x="590" y="319" text-anchor="end" fill="#94a3b8" font-size="10">5c</text>
+<text x="344" y="343" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="364" y="343" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="590" y="343" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="344" y="359" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="364" y="359" fill="#0f172a" font-size="10.5" font-weight="400">user_id</text>
+<text x="590" y="359" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="344" y="375" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="364" y="375" fill="#0f172a" font-size="10.5" font-weight="400">granted_by</text>
+<text x="590" y="375" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="344" y="391" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="364" y="391" fill="#0f172a" font-size="10.5" font-weight="400">permission</text>
+<text x="590" y="391" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="344" y="407" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="364" y="407" fill="#0f172a" font-size="10.5" font-weight="400">created_at</text>
+<text x="590" y="407" text-anchor="end" fill="#64748b" font-size="9.5">TIMESTAMP</text>
+<rect x="614" y="302" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="614" y="302" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="614" y="320" width="262" height="8" fill="#1e293b"/>
+<text x="624" y="319" fill="#f8fafc" font-size="11.5" font-weight="700">platform_settings</text>
+<text x="868" y="319" text-anchor="end" fill="#94a3b8" font-size="10">7c</text>
+<text x="622" y="343" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="642" y="343" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="868" y="343" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="622" y="359" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="642" y="359" fill="#0f172a" font-size="10.5" font-weight="400">updated_by</text>
+<text x="868" y="359" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="622" y="375" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="642" y="375" fill="#0f172a" font-size="10.5" font-weight="400">setting_key</text>
+<text x="868" y="375" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="622" y="391" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="642" y="391" fill="#0f172a" font-size="10.5" font-weight="400">setting_value</text>
+<text x="868" y="391" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="622" y="407" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="642" y="407" fill="#0f172a" font-size="10.5" font-weight="400">category</text>
+<text x="868" y="407" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="642" y="423" fill="#64748b" font-size="9.5" font-style="italic">+ 2 more columns</text>
+<rect x="58" y="448" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="58" y="448" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="58" y="466" width="262" height="8" fill="#1e293b"/>
+<text x="68" y="465" fill="#f8fafc" font-size="11.5" font-weight="700">integration_configs</text>
+<text x="312" y="465" text-anchor="end" fill="#94a3b8" font-size="10">11c</text>
+<text x="66" y="489" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="86" y="489" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="312" y="489" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="66" y="505" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="86" y="505" fill="#0f172a" font-size="10.5" font-weight="400">updated_by</text>
+<text x="312" y="505" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="66" y="521" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="86" y="521" fill="#0f172a" font-size="10.5" font-weight="400">integration_type</text>
+<text x="312" y="521" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="66" y="537" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="86" y="537" fill="#0f172a" font-size="10.5" font-weight="400">provider_name</text>
+<text x="312" y="537" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="66" y="553" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="86" y="553" fill="#0f172a" font-size="10.5" font-weight="400">enabled</text>
+<text x="312" y="553" text-anchor="end" fill="#64748b" font-size="9.5">BOOLEAN</text>
+<text x="86" y="569" fill="#64748b" font-size="9.5" font-style="italic">+ 6 more columns</text>
+<rect x="336" y="448" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="336" y="448" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="336" y="466" width="262" height="8" fill="#1e293b"/>
+<text x="346" y="465" fill="#f8fafc" font-size="11.5" font-weight="700">platform_announcements</text>
+<text x="590" y="465" text-anchor="end" fill="#94a3b8" font-size="10">11c</text>
+<text x="344" y="489" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="364" y="489" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="590" y="489" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="344" y="505" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="364" y="505" fill="#0f172a" font-size="10.5" font-weight="400">target_course_id</text>
+<text x="590" y="505" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="344" y="521" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="364" y="521" fill="#0f172a" font-size="10.5" font-weight="400">created_by</text>
+<text x="590" y="521" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="344" y="537" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="364" y="537" fill="#0f172a" font-size="10.5" font-weight="400">title</text>
+<text x="590" y="537" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="344" y="553" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="364" y="553" fill="#0f172a" font-size="10.5" font-weight="400">content</text>
+<text x="590" y="553" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="364" y="569" fill="#64748b" font-size="9.5" font-style="italic">+ 6 more columns</text>
+<rect x="614" y="448" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="614" y="448" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="614" y="466" width="262" height="8" fill="#1e293b"/>
+<text x="624" y="465" fill="#f8fafc" font-size="11.5" font-weight="700">notifications</text>
+<text x="868" y="465" text-anchor="end" fill="#94a3b8" font-size="10">9c</text>
+<text x="622" y="489" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="642" y="489" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="868" y="489" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="622" y="505" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="642" y="505" fill="#0f172a" font-size="10.5" font-weight="400">user_id</text>
+<text x="868" y="505" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="622" y="521" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="642" y="521" fill="#0f172a" font-size="10.5" font-weight="400">type</text>
+<text x="868" y="521" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="622" y="537" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="642" y="537" fill="#0f172a" font-size="10.5" font-weight="400">title</text>
+<text x="868" y="537" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="622" y="553" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="642" y="553" fill="#0f172a" font-size="10.5" font-weight="400">message</text>
+<text x="868" y="553" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="642" y="569" fill="#64748b" font-size="9.5" font-style="italic">+ 4 more columns</text>
+<rect x="58" y="594" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="58" y="594" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="58" y="612" width="262" height="8" fill="#1e293b"/>
+<text x="68" y="611" fill="#f8fafc" font-size="11.5" font-weight="700">notification_templates</text>
+<text x="312" y="611" text-anchor="end" fill="#94a3b8" font-size="10">11c</text>
+<text x="66" y="635" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="86" y="635" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="312" y="635" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="66" y="651" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="86" y="651" fill="#0f172a" font-size="10.5" font-weight="400">updated_by</text>
+<text x="312" y="651" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="66" y="667" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="86" y="667" fill="#0f172a" font-size="10.5" font-weight="400">template_key</text>
+<text x="312" y="667" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="66" y="683" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="86" y="683" fill="#0f172a" font-size="10.5" font-weight="400">name</text>
+<text x="312" y="683" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="66" y="699" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="86" y="699" fill="#0f172a" font-size="10.5" font-weight="400">channel</text>
+<text x="312" y="699" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="86" y="715" fill="#64748b" font-size="9.5" font-style="italic">+ 6 more columns</text>
+<rect x="940" y="104" width="860" height="940" rx="14" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="2"/>
+<rect x="940" y="104" width="860" height="38" rx="14" fill="#047857"/>
+<rect x="940" y="126" width="860" height="16" fill="#047857"/>
+<text x="956" y="129" fill="#ffffff" font-size="15" font-weight="700">Courses, Instructors &amp; Content Pipeline (18 tables)</text>
+<rect x="958" y="156" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="958" y="156" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="958" y="174" width="262" height="8" fill="#1e293b"/>
+<text x="968" y="173" fill="#f8fafc" font-size="11.5" font-weight="700">courses</text>
+<text x="1212" y="173" text-anchor="end" fill="#94a3b8" font-size="10">17c</text>
+<text x="966" y="197" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="986" y="197" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1212" y="197" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="966" y="213" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="986" y="213" fill="#0f172a" font-size="10.5" font-weight="400">instructor_id</text>
+<text x="1212" y="213" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="966" y="229" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="986" y="229" fill="#0f172a" font-size="10.5" font-weight="400">title</text>
+<text x="1212" y="229" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="966" y="245" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="986" y="245" fill="#0f172a" font-size="10.5" font-weight="400">description</text>
+<text x="1212" y="245" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="966" y="261" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="986" y="261" fill="#0f172a" font-size="10.5" font-weight="400">category</text>
+<text x="1212" y="261" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="986" y="277" fill="#64748b" font-size="9.5" font-style="italic">+ 12 more columns</text>
+<rect x="1236" y="156" width="262" height="116" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1236" y="156" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1236" y="174" width="262" height="8" fill="#1e293b"/>
+<text x="1246" y="173" fill="#f8fafc" font-size="11.5" font-weight="700">course_instructors</text>
+<text x="1490" y="173" text-anchor="end" fill="#94a3b8" font-size="10">5c</text>
+<text x="1244" y="197" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1264" y="197" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1490" y="197" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="1244" y="213" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1264" y="213" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="1490" y="213" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="1244" y="229" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1264" y="229" fill="#0f172a" font-size="10.5" font-weight="400">instructor_id</text>
+<text x="1490" y="229" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1244" y="245" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1264" y="245" fill="#0f172a" font-size="10.5" font-weight="400">role</text>
+<text x="1490" y="245" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1244" y="261" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1264" y="261" fill="#0f172a" font-size="10.5" font-weight="400">created_at</text>
+<text x="1490" y="261" text-anchor="end" fill="#64748b" font-size="9.5">TIMESTAMP</text>
+<rect x="1514" y="156" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1514" y="156" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1514" y="174" width="262" height="8" fill="#1e293b"/>
+<text x="1524" y="173" fill="#f8fafc" font-size="11.5" font-weight="700">course_modules</text>
+<text x="1768" y="173" text-anchor="end" fill="#94a3b8" font-size="10">7c</text>
+<text x="1522" y="197" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1542" y="197" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1768" y="197" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="1522" y="213" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1542" y="213" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="1768" y="213" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="1522" y="229" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1542" y="229" fill="#0f172a" font-size="10.5" font-weight="400">title</text>
+<text x="1768" y="229" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1522" y="245" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1542" y="245" fill="#0f172a" font-size="10.5" font-weight="400">description</text>
+<text x="1768" y="245" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="1522" y="261" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1542" y="261" fill="#0f172a" font-size="10.5" font-weight="400">order_index</text>
+<text x="1768" y="261" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="1542" y="277" fill="#64748b" font-size="9.5" font-style="italic">+ 2 more columns</text>
+<rect x="958" y="302" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="958" y="302" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="958" y="320" width="262" height="8" fill="#1e293b"/>
+<text x="968" y="319" fill="#f8fafc" font-size="11.5" font-weight="700">course_sections</text>
+<text x="1212" y="319" text-anchor="end" fill="#94a3b8" font-size="10">7c</text>
+<text x="966" y="343" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="986" y="343" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1212" y="343" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="966" y="359" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="986" y="359" fill="#0f172a" font-size="10.5" font-weight="400">module_id</text>
+<text x="1212" y="359" text-anchor="end" fill="#2563eb" font-size="9.5">→ course_modu..</text>
+<text x="966" y="375" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="986" y="375" fill="#0f172a" font-size="10.5" font-weight="400">title</text>
+<text x="1212" y="375" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="966" y="391" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="986" y="391" fill="#0f172a" font-size="10.5" font-weight="400">description</text>
+<text x="1212" y="391" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="966" y="407" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="986" y="407" fill="#0f172a" font-size="10.5" font-weight="400">order_index</text>
+<text x="1212" y="407" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="986" y="423" fill="#64748b" font-size="9.5" font-style="italic">+ 2 more columns</text>
+<rect x="1236" y="302" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1236" y="302" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1236" y="320" width="262" height="8" fill="#1e293b"/>
+<text x="1246" y="319" fill="#f8fafc" font-size="11.5" font-weight="700">lessons</text>
+<text x="1490" y="319" text-anchor="end" fill="#94a3b8" font-size="10">14c</text>
+<text x="1244" y="343" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1264" y="343" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1490" y="343" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="1244" y="359" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1264" y="359" fill="#0f172a" font-size="10.5" font-weight="400">section_id</text>
+<text x="1490" y="359" text-anchor="end" fill="#2563eb" font-size="9.5">→ course_sect..</text>
+<text x="1244" y="375" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1264" y="375" fill="#0f172a" font-size="10.5" font-weight="400">title</text>
+<text x="1490" y="375" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1244" y="391" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1264" y="391" fill="#0f172a" font-size="10.5" font-weight="400">lesson_type</text>
+<text x="1490" y="391" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1244" y="407" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1264" y="407" fill="#0f172a" font-size="10.5" font-weight="400">content</text>
+<text x="1490" y="407" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="1264" y="423" fill="#64748b" font-size="9.5" font-style="italic">+ 9 more columns</text>
+<rect x="1514" y="302" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1514" y="302" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1514" y="320" width="262" height="8" fill="#1e293b"/>
+<text x="1524" y="319" fill="#f8fafc" font-size="11.5" font-weight="700">lectures</text>
+<text x="1768" y="319" text-anchor="end" fill="#94a3b8" font-size="10">7c</text>
+<text x="1522" y="343" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1542" y="343" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1768" y="343" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="1522" y="359" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1542" y="359" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="1768" y="359" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="1522" y="375" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1542" y="375" fill="#0f172a" font-size="10.5" font-weight="400">title</text>
+<text x="1768" y="375" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1522" y="391" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1542" y="391" fill="#0f172a" font-size="10.5" font-weight="400">youtube_url</text>
+<text x="1768" y="391" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1522" y="407" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1542" y="407" fill="#0f172a" font-size="10.5" font-weight="400">video_id</text>
+<text x="1768" y="407" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1542" y="423" fill="#64748b" font-size="9.5" font-style="italic">+ 2 more columns</text>
+<rect x="958" y="448" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="958" y="448" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="958" y="466" width="262" height="8" fill="#1e293b"/>
+<text x="968" y="465" fill="#f8fafc" font-size="11.5" font-weight="700">lecture_materials</text>
+<text x="1212" y="465" text-anchor="end" fill="#94a3b8" font-size="10">20c</text>
+<text x="966" y="489" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="986" y="489" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1212" y="489" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="966" y="505" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="986" y="505" fill="#0f172a" font-size="10.5" font-weight="400">lecture_id</text>
+<text x="1212" y="505" text-anchor="end" fill="#2563eb" font-size="9.5">→ lectures</text>
+<text x="966" y="521" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="986" y="521" fill="#0f172a" font-size="10.5" font-weight="400">lesson_id</text>
+<text x="1212" y="521" text-anchor="end" fill="#2563eb" font-size="9.5">→ lessons</text>
+<text x="966" y="537" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="986" y="537" fill="#0f172a" font-size="10.5" font-weight="400">module_id</text>
+<text x="1212" y="537" text-anchor="end" fill="#2563eb" font-size="9.5">→ course_modu..</text>
+<text x="966" y="553" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="986" y="553" fill="#0f172a" font-size="10.5" font-weight="400">uploader_id</text>
+<text x="1212" y="553" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="986" y="569" fill="#64748b" font-size="9.5" font-style="italic">+ 15 more columns</text>
+<rect x="1236" y="448" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1236" y="448" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1236" y="466" width="262" height="8" fill="#1e293b"/>
+<text x="1246" y="465" fill="#f8fafc" font-size="11.5" font-weight="700">video_uploads</text>
+<text x="1490" y="465" text-anchor="end" fill="#94a3b8" font-size="10">17c</text>
+<text x="1244" y="489" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1264" y="489" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1490" y="489" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1244" y="505" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1264" y="505" fill="#0f172a" font-size="10.5" font-weight="400">lesson_id</text>
+<text x="1490" y="505" text-anchor="end" fill="#2563eb" font-size="9.5">→ lessons</text>
+<text x="1244" y="521" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1264" y="521" fill="#0f172a" font-size="10.5" font-weight="400">uploader_id</text>
+<text x="1490" y="521" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1244" y="537" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1264" y="537" fill="#0f172a" font-size="10.5" font-weight="400">filename</text>
+<text x="1490" y="537" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1244" y="553" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1264" y="553" fill="#0f172a" font-size="10.5" font-weight="400">file_type</text>
+<text x="1490" y="553" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1264" y="569" fill="#64748b" font-size="9.5" font-style="italic">+ 12 more columns</text>
+<rect x="1514" y="448" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1514" y="448" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1514" y="466" width="262" height="8" fill="#1e293b"/>
+<text x="1524" y="465" fill="#f8fafc" font-size="11.5" font-weight="700">content_declarations</text>
+<text x="1768" y="465" text-anchor="end" fill="#94a3b8" font-size="10">16c</text>
+<text x="1522" y="489" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1542" y="489" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1768" y="489" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="1522" y="505" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1542" y="505" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="1768" y="505" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="1522" y="521" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1542" y="521" fill="#0f172a" font-size="10.5" font-weight="400">lesson_id</text>
+<text x="1768" y="521" text-anchor="end" fill="#2563eb" font-size="9.5">→ lessons</text>
+<text x="1522" y="537" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1542" y="537" fill="#0f172a" font-size="10.5" font-weight="400">instructor_id</text>
+<text x="1768" y="537" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1522" y="553" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1542" y="553" fill="#0f172a" font-size="10.5" font-weight="400">declaration_text</text>
+<text x="1768" y="553" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="1542" y="569" fill="#64748b" font-size="9.5" font-style="italic">+ 11 more columns</text>
+<rect x="958" y="594" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="958" y="594" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="958" y="612" width="262" height="8" fill="#1e293b"/>
+<text x="968" y="611" fill="#f8fafc" font-size="11.5" font-weight="700">course_prerequisites</text>
+<text x="1212" y="611" text-anchor="end" fill="#94a3b8" font-size="10">7c</text>
+<text x="966" y="635" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="986" y="635" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1212" y="635" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="966" y="651" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="986" y="651" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="1212" y="651" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="966" y="667" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="986" y="667" fill="#0f172a" font-size="10.5" font-weight="400">required_course_id</text>
+<text x="1212" y="667" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="966" y="683" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="986" y="683" fill="#0f172a" font-size="10.5" font-weight="400">prerequisite_type</text>
+<text x="1212" y="683" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="966" y="699" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="986" y="699" fill="#0f172a" font-size="10.5" font-weight="400">title</text>
+<text x="1212" y="699" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="986" y="715" fill="#64748b" font-size="9.5" font-style="italic">+ 2 more columns</text>
+<rect x="1236" y="594" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1236" y="594" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1236" y="612" width="262" height="8" fill="#1e293b"/>
+<text x="1246" y="611" fill="#f8fafc" font-size="11.5" font-weight="700">course_association_requests</text>
+<text x="1490" y="611" text-anchor="end" fill="#94a3b8" font-size="10">11c</text>
+<text x="1244" y="635" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1264" y="635" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1490" y="635" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="1244" y="651" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1264" y="651" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="1490" y="651" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="1244" y="667" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1264" y="667" fill="#0f172a" font-size="10.5" font-weight="400">instructor_id</text>
+<text x="1490" y="667" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1244" y="683" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1264" y="683" fill="#0f172a" font-size="10.5" font-weight="400">reviewed_by</text>
+<text x="1490" y="683" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1244" y="699" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1264" y="699" fill="#0f172a" font-size="10.5" font-weight="400">requested_role</text>
+<text x="1490" y="699" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1264" y="715" fill="#64748b" font-size="9.5" font-style="italic">+ 6 more columns</text>
+<rect x="1514" y="594" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1514" y="594" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1514" y="612" width="262" height="8" fill="#1e293b"/>
+<text x="1524" y="611" fill="#f8fafc" font-size="11.5" font-weight="700">course_submissions</text>
+<text x="1768" y="611" text-anchor="end" fill="#94a3b8" font-size="10">9c</text>
+<text x="1522" y="635" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1542" y="635" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1768" y="635" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="1522" y="651" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1542" y="651" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="1768" y="651" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="1522" y="667" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1542" y="667" fill="#0f172a" font-size="10.5" font-weight="400">instructor_id</text>
+<text x="1768" y="667" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1522" y="683" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1542" y="683" fill="#0f172a" font-size="10.5" font-weight="400">status</text>
+<text x="1768" y="683" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1522" y="699" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1542" y="699" fill="#0f172a" font-size="10.5" font-weight="400">comments</text>
+<text x="1768" y="699" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="1542" y="715" fill="#64748b" font-size="9.5" font-style="italic">+ 4 more columns</text>
+<rect x="958" y="740" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="958" y="740" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="958" y="758" width="262" height="8" fill="#1e293b"/>
+<text x="968" y="757" fill="#f8fafc" font-size="11.5" font-weight="700">course_audits</text>
+<text x="1212" y="757" text-anchor="end" fill="#94a3b8" font-size="10">8c</text>
+<text x="966" y="781" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="986" y="781" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1212" y="781" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="966" y="797" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="986" y="797" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="1212" y="797" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="966" y="813" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="986" y="813" fill="#0f172a" font-size="10.5" font-weight="400">actor_id</text>
+<text x="1212" y="813" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="966" y="829" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="986" y="829" fill="#0f172a" font-size="10.5" font-weight="400">action_type</text>
+<text x="1212" y="829" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="966" y="845" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="986" y="845" fill="#0f172a" font-size="10.5" font-weight="400">changed_fields</text>
+<text x="1212" y="845" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="986" y="861" fill="#64748b" font-size="9.5" font-style="italic">+ 3 more columns</text>
+<rect x="1236" y="740" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1236" y="740" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1236" y="758" width="262" height="8" fill="#1e293b"/>
+<text x="1246" y="757" fill="#f8fafc" font-size="11.5" font-weight="700">course_completion_criteria</text>
+<text x="1490" y="757" text-anchor="end" fill="#94a3b8" font-size="10">11c</text>
+<text x="1244" y="781" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1264" y="781" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1490" y="781" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="1244" y="797" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1264" y="797" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="1490" y="797" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="1244" y="813" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1264" y="813" fill="#0f172a" font-size="10.5" font-weight="400">min_lesson_complet..</text>
+<text x="1490" y="813" text-anchor="end" fill="#64748b" font-size="9.5">NUMERIC</text>
+<text x="1244" y="829" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1264" y="829" fill="#0f172a" font-size="10.5" font-weight="400">min_quiz_passing_m..</text>
+<text x="1490" y="829" text-anchor="end" fill="#64748b" font-size="9.5">NUMERIC</text>
+<text x="1244" y="845" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1264" y="845" fill="#0f172a" font-size="10.5" font-weight="400">min_quiz_passing_p..</text>
+<text x="1490" y="845" text-anchor="end" fill="#64748b" font-size="9.5">NUMERIC</text>
+<text x="1264" y="861" fill="#64748b" font-size="9.5" font-style="italic">+ 6 more columns</text>
+<rect x="1514" y="740" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1514" y="740" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1514" y="758" width="262" height="8" fill="#1e293b"/>
+<text x="1524" y="757" fill="#f8fafc" font-size="11.5" font-weight="700">course_announcements</text>
+<text x="1768" y="757" text-anchor="end" fill="#94a3b8" font-size="10">8c</text>
+<text x="1522" y="781" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1542" y="781" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1768" y="781" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="1522" y="797" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1542" y="797" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="1768" y="797" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="1522" y="813" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1542" y="813" fill="#0f172a" font-size="10.5" font-weight="400">instructor_id</text>
+<text x="1768" y="813" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1522" y="829" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1542" y="829" fill="#0f172a" font-size="10.5" font-weight="400">title</text>
+<text x="1768" y="829" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1522" y="845" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1542" y="845" fill="#0f172a" font-size="10.5" font-weight="400">content</text>
+<text x="1768" y="845" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="1542" y="861" fill="#64748b" font-size="9.5" font-style="italic">+ 3 more columns</text>
+<rect x="958" y="886" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="958" y="886" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="958" y="904" width="262" height="8" fill="#1e293b"/>
+<text x="968" y="903" fill="#f8fafc" font-size="11.5" font-weight="700">instructor_profiles</text>
+<text x="1212" y="903" text-anchor="end" fill="#94a3b8" font-size="10">8c</text>
+<text x="966" y="927" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="986" y="927" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1212" y="927" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="966" y="943" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="986" y="943" fill="#0f172a" font-size="10.5" font-weight="400">instructor_id</text>
+<text x="1212" y="943" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="966" y="959" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="986" y="959" fill="#0f172a" font-size="10.5" font-weight="400">qualifications</text>
+<text x="1212" y="959" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="966" y="975" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="986" y="975" fill="#0f172a" font-size="10.5" font-weight="400">expertise_areas</text>
+<text x="1212" y="975" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="966" y="991" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="986" y="991" fill="#0f172a" font-size="10.5" font-weight="400">bio</text>
+<text x="1212" y="991" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="986" y="1007" fill="#64748b" font-size="9.5" font-style="italic">+ 3 more columns</text>
+<rect x="1236" y="886" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1236" y="886" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1236" y="904" width="262" height="8" fill="#1e293b"/>
+<text x="1246" y="903" fill="#f8fafc" font-size="11.5" font-weight="700">instructor_credentials</text>
+<text x="1490" y="903" text-anchor="end" fill="#94a3b8" font-size="10">10c</text>
+<text x="1244" y="927" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1264" y="927" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1490" y="927" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="1244" y="943" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1264" y="943" fill="#0f172a" font-size="10.5" font-weight="400">instructor_id</text>
+<text x="1490" y="943" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1244" y="959" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1264" y="959" fill="#0f172a" font-size="10.5" font-weight="400">original_file_name</text>
+<text x="1490" y="959" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1244" y="975" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1264" y="975" fill="#0f172a" font-size="10.5" font-weight="400">stored_file_name</text>
+<text x="1490" y="975" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1244" y="991" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1264" y="991" fill="#0f172a" font-size="10.5" font-weight="400">content_type</text>
+<text x="1490" y="991" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1264" y="1007" fill="#64748b" font-size="9.5" font-style="italic">+ 5 more columns</text>
+<rect x="1514" y="886" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1514" y="886" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1514" y="904" width="262" height="8" fill="#1e293b"/>
+<text x="1524" y="903" fill="#f8fafc" font-size="11.5" font-weight="700">instructor_upload_history</text>
+<text x="1768" y="903" text-anchor="end" fill="#94a3b8" font-size="10">10c</text>
+<text x="1522" y="927" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1542" y="927" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1768" y="927" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="1522" y="943" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1542" y="943" fill="#0f172a" font-size="10.5" font-weight="400">instructor_id</text>
+<text x="1768" y="943" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1522" y="959" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1542" y="959" fill="#0f172a" font-size="10.5" font-weight="400">category</text>
+<text x="1768" y="959" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1522" y="975" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1542" y="975" fill="#0f172a" font-size="10.5" font-weight="400">action</text>
+<text x="1768" y="975" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1522" y="991" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1542" y="991" fill="#0f172a" font-size="10.5" font-weight="400">original_file_name</text>
+<text x="1768" y="991" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1542" y="1007" fill="#64748b" font-size="9.5" font-style="italic">+ 5 more columns</text>
+<rect x="1840" y="104" width="860" height="940" rx="14" fill="#f0fdfa" stroke="#99f6e4" stroke-width="2"/>
+<rect x="1840" y="104" width="860" height="38" rx="14" fill="#0f766e"/>
+<rect x="1840" y="126" width="860" height="16" fill="#0f766e"/>
+<text x="1856" y="129" fill="#ffffff" font-size="15" font-weight="700">Student Learning, Progress &amp; Discussions (17 tables)</text>
+<rect x="1858" y="156" width="262" height="100" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1858" y="156" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1858" y="174" width="262" height="8" fill="#1e293b"/>
+<text x="1868" y="173" fill="#f8fafc" font-size="11.5" font-weight="700">enrollments</text>
+<text x="2112" y="173" text-anchor="end" fill="#94a3b8" font-size="10">4c</text>
+<text x="1866" y="197" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1886" y="197" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2112" y="197" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="1866" y="213" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1886" y="213" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="2112" y="213" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1866" y="229" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1886" y="229" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="2112" y="229" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="1866" y="245" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1886" y="245" fill="#0f172a" font-size="10.5" font-weight="400">enrolled_at</text>
+<text x="2112" y="245" text-anchor="end" fill="#64748b" font-size="9.5">TIMESTAMP</text>
+<rect x="2136" y="156" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="2136" y="156" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="2136" y="174" width="262" height="8" fill="#1e293b"/>
+<text x="2146" y="173" fill="#f8fafc" font-size="11.5" font-weight="700">student_profiles</text>
+<text x="2390" y="173" text-anchor="end" fill="#94a3b8" font-size="10">7c</text>
+<text x="2144" y="197" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="2164" y="197" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2390" y="197" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="2144" y="213" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2164" y="213" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="2390" y="213" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="2144" y="229" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2164" y="229" fill="#0f172a" font-size="10.5" font-weight="400">education_level</text>
+<text x="2390" y="229" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="2144" y="245" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2164" y="245" fill="#0f172a" font-size="10.5" font-weight="400">interests</text>
+<text x="2390" y="245" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="2144" y="261" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2164" y="261" fill="#0f172a" font-size="10.5" font-weight="400">learning_goals</text>
+<text x="2390" y="261" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="2164" y="277" fill="#64748b" font-size="9.5" font-style="italic">+ 2 more columns</text>
+<rect x="2414" y="156" width="262" height="116" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="2414" y="156" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="2414" y="174" width="262" height="8" fill="#1e293b"/>
+<text x="2424" y="173" fill="#f8fafc" font-size="11.5" font-weight="700">lecture_progress</text>
+<text x="2668" y="173" text-anchor="end" fill="#94a3b8" font-size="10">5c</text>
+<text x="2422" y="197" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="2442" y="197" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2668" y="197" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="2422" y="213" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2442" y="213" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="2668" y="213" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="2422" y="229" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2442" y="229" fill="#0f172a" font-size="10.5" font-weight="400">lecture_id</text>
+<text x="2668" y="229" text-anchor="end" fill="#2563eb" font-size="9.5">→ lectures</text>
+<text x="2422" y="245" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2442" y="245" fill="#0f172a" font-size="10.5" font-weight="400">completed_at</text>
+<text x="2668" y="245" text-anchor="end" fill="#64748b" font-size="9.5">TIMESTAMP</text>
+<text x="2422" y="261" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2442" y="261" fill="#0f172a" font-size="10.5" font-weight="400">playback_position_..</text>
+<text x="2668" y="261" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<rect x="1858" y="302" width="262" height="116" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1858" y="302" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1858" y="320" width="262" height="8" fill="#1e293b"/>
+<text x="1868" y="319" fill="#f8fafc" font-size="11.5" font-weight="700">lesson_progress</text>
+<text x="2112" y="319" text-anchor="end" fill="#94a3b8" font-size="10">5c</text>
+<text x="1866" y="343" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1886" y="343" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2112" y="343" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="1866" y="359" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1886" y="359" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="2112" y="359" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1866" y="375" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1886" y="375" fill="#0f172a" font-size="10.5" font-weight="400">lesson_id</text>
+<text x="2112" y="375" text-anchor="end" fill="#2563eb" font-size="9.5">→ lessons</text>
+<text x="1866" y="391" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1886" y="391" fill="#0f172a" font-size="10.5" font-weight="400">completed_at</text>
+<text x="2112" y="391" text-anchor="end" fill="#64748b" font-size="9.5">TIMESTAMP</text>
+<text x="1866" y="407" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1886" y="407" fill="#0f172a" font-size="10.5" font-weight="400">is_completed</text>
+<text x="2112" y="407" text-anchor="end" fill="#64748b" font-size="9.5">BOOLEAN</text>
+<rect x="2136" y="302" width="262" height="100" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="2136" y="302" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="2136" y="320" width="262" height="8" fill="#1e293b"/>
+<text x="2146" y="319" fill="#f8fafc" font-size="11.5" font-weight="700">bookmarks</text>
+<text x="2390" y="319" text-anchor="end" fill="#94a3b8" font-size="10">4c</text>
+<text x="2144" y="343" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="2164" y="343" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2390" y="343" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="2144" y="359" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2164" y="359" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="2390" y="359" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="2144" y="375" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2164" y="375" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="2390" y="375" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="2144" y="391" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2164" y="391" fill="#0f172a" font-size="10.5" font-weight="400">created_at</text>
+<text x="2390" y="391" text-anchor="end" fill="#64748b" font-size="9.5">TIMESTAMP</text>
+<rect x="2414" y="302" width="262" height="100" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="2414" y="302" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="2414" y="320" width="262" height="8" fill="#1e293b"/>
+<text x="2424" y="319" fill="#f8fafc" font-size="11.5" font-weight="700">lecture_bookmarks</text>
+<text x="2668" y="319" text-anchor="end" fill="#94a3b8" font-size="10">4c</text>
+<text x="2422" y="343" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="2442" y="343" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2668" y="343" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="2422" y="359" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2442" y="359" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="2668" y="359" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="2422" y="375" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2442" y="375" fill="#0f172a" font-size="10.5" font-weight="400">lecture_id</text>
+<text x="2668" y="375" text-anchor="end" fill="#2563eb" font-size="9.5">→ lectures</text>
+<text x="2422" y="391" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2442" y="391" fill="#0f172a" font-size="10.5" font-weight="400">created_at</text>
+<text x="2668" y="391" text-anchor="end" fill="#64748b" font-size="9.5">TIMESTAMP</text>
+<rect x="1858" y="432" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1858" y="432" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1858" y="450" width="262" height="8" fill="#1e293b"/>
+<text x="1868" y="449" fill="#f8fafc" font-size="11.5" font-weight="700">study_schedules</text>
+<text x="2112" y="449" text-anchor="end" fill="#94a3b8" font-size="10">15c</text>
+<text x="1866" y="473" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1886" y="473" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2112" y="473" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="1866" y="489" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1886" y="489" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="2112" y="489" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1866" y="505" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1886" y="505" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="2112" y="505" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="1866" y="521" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1886" y="521" fill="#0f172a" font-size="10.5" font-weight="400">title</text>
+<text x="2112" y="521" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1866" y="537" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1886" y="537" fill="#0f172a" font-size="10.5" font-weight="400">task_description</text>
+<text x="2112" y="537" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="1886" y="553" fill="#64748b" font-size="9.5" font-style="italic">+ 10 more columns</text>
+<rect x="2136" y="432" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="2136" y="432" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="2136" y="450" width="262" height="8" fill="#1e293b"/>
+<text x="2146" y="449" fill="#f8fafc" font-size="11.5" font-weight="700">student_study_sessions</text>
+<text x="2390" y="449" text-anchor="end" fill="#94a3b8" font-size="10">10c</text>
+<text x="2144" y="473" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="2164" y="473" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2390" y="473" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="2144" y="489" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2164" y="489" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="2390" y="489" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="2144" y="505" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2164" y="505" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="2390" y="505" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="2144" y="521" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2164" y="521" fill="#0f172a" font-size="10.5" font-weight="400">title</text>
+<text x="2390" y="521" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="2144" y="537" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2164" y="537" fill="#0f172a" font-size="10.5" font-weight="400">notes</text>
+<text x="2390" y="537" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="2164" y="553" fill="#64748b" font-size="9.5" font-style="italic">+ 5 more columns</text>
+<rect x="2414" y="432" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="2414" y="432" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="2414" y="450" width="262" height="8" fill="#1e293b"/>
+<text x="2424" y="449" fill="#f8fafc" font-size="11.5" font-weight="700">student_notifications</text>
+<text x="2668" y="449" text-anchor="end" fill="#94a3b8" font-size="10">10c</text>
+<text x="2422" y="473" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="2442" y="473" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2668" y="473" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="2422" y="489" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2442" y="489" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="2668" y="489" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="2422" y="505" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2442" y="505" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="2668" y="505" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="2422" y="521" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2442" y="521" fill="#0f172a" font-size="10.5" font-weight="400">type</text>
+<text x="2668" y="521" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="2422" y="537" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2442" y="537" fill="#0f172a" font-size="10.5" font-weight="400">title</text>
+<text x="2668" y="537" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="2442" y="553" fill="#64748b" font-size="9.5" font-style="italic">+ 5 more columns</text>
+<rect x="1858" y="578" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1858" y="578" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1858" y="596" width="262" height="8" fill="#1e293b"/>
+<text x="1868" y="595" fill="#f8fafc" font-size="11.5" font-weight="700">reviews</text>
+<text x="2112" y="595" text-anchor="end" fill="#94a3b8" font-size="10">6c</text>
+<text x="1866" y="619" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1886" y="619" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2112" y="619" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="1866" y="635" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1886" y="635" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="2112" y="635" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1866" y="651" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1886" y="651" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="2112" y="651" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="1866" y="667" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1886" y="667" fill="#0f172a" font-size="10.5" font-weight="400">rating</text>
+<text x="2112" y="667" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="1866" y="683" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1886" y="683" fill="#0f172a" font-size="10.5" font-weight="400">comment</text>
+<text x="2112" y="683" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="1886" y="699" fill="#64748b" font-size="9.5" font-style="italic">+ 1 more columns</text>
+<rect x="2136" y="578" width="262" height="116" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="2136" y="578" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="2136" y="596" width="262" height="8" fill="#1e293b"/>
+<text x="2146" y="595" fill="#f8fafc" font-size="11.5" font-weight="700">certificates</text>
+<text x="2390" y="595" text-anchor="end" fill="#94a3b8" font-size="10">5c</text>
+<text x="2144" y="619" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="2164" y="619" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2390" y="619" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="2144" y="635" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2164" y="635" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="2390" y="635" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="2144" y="651" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2164" y="651" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="2390" y="651" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="2144" y="667" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2164" y="667" fill="#0f172a" font-size="10.5" font-weight="400">certificate_code</text>
+<text x="2390" y="667" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="2144" y="683" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2164" y="683" fill="#0f172a" font-size="10.5" font-weight="400">issued_at</text>
+<text x="2390" y="683" text-anchor="end" fill="#64748b" font-size="9.5">TIMESTAMP</text>
+<rect x="2414" y="578" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="2414" y="578" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="2414" y="596" width="262" height="8" fill="#1e293b"/>
+<text x="2424" y="595" fill="#f8fafc" font-size="11.5" font-weight="700">course_discussions</text>
+<text x="2668" y="595" text-anchor="end" fill="#94a3b8" font-size="10">11c</text>
+<text x="2422" y="619" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="2442" y="619" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2668" y="619" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="2422" y="635" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2442" y="635" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="2668" y="635" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="2422" y="651" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2442" y="651" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="2668" y="651" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="2422" y="667" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2442" y="667" fill="#0f172a" font-size="10.5" font-weight="400">lecture_id</text>
+<text x="2668" y="667" text-anchor="end" fill="#2563eb" font-size="9.5">→ lectures</text>
+<text x="2422" y="683" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2442" y="683" fill="#0f172a" font-size="10.5" font-weight="400">title</text>
+<text x="2668" y="683" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="2442" y="699" fill="#64748b" font-size="9.5" font-style="italic">+ 6 more columns</text>
+<rect x="1858" y="724" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1858" y="724" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1858" y="742" width="262" height="8" fill="#1e293b"/>
+<text x="1868" y="741" fill="#f8fafc" font-size="11.5" font-weight="700">course_discussion_replies</text>
+<text x="2112" y="741" text-anchor="end" fill="#94a3b8" font-size="10">17c</text>
+<text x="1866" y="765" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1886" y="765" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2112" y="765" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="1866" y="781" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1886" y="781" fill="#0f172a" font-size="10.5" font-weight="400">discussion_id</text>
+<text x="2112" y="781" text-anchor="end" fill="#2563eb" font-size="9.5">→ course_disc..</text>
+<text x="1866" y="797" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1886" y="797" fill="#0f172a" font-size="10.5" font-weight="400">author_id</text>
+<text x="2112" y="797" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1866" y="813" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1886" y="813" fill="#0f172a" font-size="10.5" font-weight="400">moderated_by</text>
+<text x="2112" y="813" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1866" y="829" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1886" y="829" fill="#0f172a" font-size="10.5" font-weight="400">body</text>
+<text x="2112" y="829" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="1886" y="845" fill="#64748b" font-size="9.5" font-style="italic">+ 12 more columns</text>
+<rect x="2136" y="724" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="2136" y="724" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="2136" y="742" width="262" height="8" fill="#1e293b"/>
+<text x="2146" y="741" fill="#f8fafc" font-size="11.5" font-weight="700">discussion_replies</text>
+<text x="2390" y="741" text-anchor="end" fill="#94a3b8" font-size="10">8c</text>
+<text x="2144" y="765" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="2164" y="765" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2390" y="765" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="2144" y="781" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2164" y="781" fill="#0f172a" font-size="10.5" font-weight="400">discussion_id</text>
+<text x="2390" y="781" text-anchor="end" fill="#2563eb" font-size="9.5">→ course_disc..</text>
+<text x="2144" y="797" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2164" y="797" fill="#0f172a" font-size="10.5" font-weight="400">user_id</text>
+<text x="2390" y="797" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="2144" y="813" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2164" y="813" fill="#0f172a" font-size="10.5" font-weight="400">content</text>
+<text x="2390" y="813" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="2144" y="829" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2164" y="829" fill="#0f172a" font-size="10.5" font-weight="400">is_instructor_reply</text>
+<text x="2390" y="829" text-anchor="end" fill="#64748b" font-size="9.5">BOOLEAN</text>
+<text x="2164" y="845" fill="#64748b" font-size="9.5" font-style="italic">+ 3 more columns</text>
+<rect x="2414" y="724" width="262" height="148" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="2414" y="724" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="2414" y="742" width="262" height="8" fill="#1e293b"/>
+<text x="2424" y="741" fill="#f8fafc" font-size="11.5" font-weight="700">discussion_moderation_logs</text>
+<text x="2668" y="741" text-anchor="end" fill="#94a3b8" font-size="10">13c</text>
+<text x="2422" y="765" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="2442" y="765" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2668" y="765" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="2422" y="781" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2442" y="781" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="2668" y="781" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="2422" y="797" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2442" y="797" fill="#0f172a" font-size="10.5" font-weight="400">discussion_id</text>
+<text x="2668" y="797" text-anchor="end" fill="#2563eb" font-size="9.5">→ course_disc..</text>
+<text x="2422" y="813" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2442" y="813" fill="#0f172a" font-size="10.5" font-weight="400">reply_id</text>
+<text x="2668" y="813" text-anchor="end" fill="#2563eb" font-size="9.5">→ course_disc..</text>
+<text x="2422" y="829" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2442" y="829" fill="#0f172a" font-size="10.5" font-weight="400">target_author_id</text>
+<text x="2668" y="829" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="2422" y="845" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2442" y="845" fill="#0f172a" font-size="10.5" font-weight="400">moderator_id</text>
+<text x="2668" y="845" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="2442" y="861" fill="#64748b" font-size="9.5" font-style="italic">+ 7 more columns</text>
+<rect x="1858" y="886" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1858" y="886" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1858" y="904" width="262" height="8" fill="#1e293b"/>
+<text x="1868" y="903" fill="#f8fafc" font-size="11.5" font-weight="700">content_reports</text>
+<text x="2112" y="903" text-anchor="end" fill="#94a3b8" font-size="10">13c</text>
+<text x="1866" y="927" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1886" y="927" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2112" y="927" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="1866" y="943" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1886" y="943" fill="#0f172a" font-size="10.5" font-weight="400">author_id</text>
+<text x="2112" y="943" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1866" y="959" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1886" y="959" fill="#0f172a" font-size="10.5" font-weight="400">reporter_id</text>
+<text x="2112" y="959" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1866" y="975" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1886" y="975" fill="#0f172a" font-size="10.5" font-weight="400">moderator_id</text>
+<text x="2112" y="975" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1866" y="991" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1886" y="991" fill="#0f172a" font-size="10.5" font-weight="400">target_type</text>
+<text x="2112" y="991" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1886" y="1007" fill="#64748b" font-size="9.5" font-style="italic">+ 8 more columns</text>
+<rect x="2136" y="886" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="2136" y="886" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="2136" y="904" width="262" height="8" fill="#1e293b"/>
+<text x="2146" y="903" fill="#f8fafc" font-size="11.5" font-weight="700">performance_export_logs</text>
+<text x="2390" y="903" text-anchor="end" fill="#94a3b8" font-size="10">25c</text>
+<text x="2144" y="927" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="2164" y="927" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2390" y="927" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="2144" y="943" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2164" y="943" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="2390" y="943" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="2144" y="959" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2164" y="959" fill="#0f172a" font-size="10.5" font-weight="400">requested_by</text>
+<text x="2390" y="959" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="2144" y="975" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2164" y="975" fill="#0f172a" font-size="10.5" font-weight="400">job_id</text>
+<text x="2390" y="975" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="2144" y="991" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2164" y="991" fill="#0f172a" font-size="10.5" font-weight="400">format</text>
+<text x="2390" y="991" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="2164" y="1007" fill="#64748b" font-size="9.5" font-style="italic">+ 20 more columns</text>
+<rect x="2740" y="104" width="860" height="940" rx="14" fill="#fffbeb" stroke="#fde68a" stroke-width="2"/>
+<rect x="2740" y="104" width="860" height="38" rx="14" fill="#b45309"/>
+<rect x="2740" y="126" width="860" height="16" fill="#b45309"/>
+<text x="2756" y="129" fill="#ffffff" font-size="15" font-weight="700">Quizzes, Question Bank &amp; Assignments (11 tables)</text>
+<rect x="2758" y="156" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="2758" y="156" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="2758" y="174" width="262" height="8" fill="#1e293b"/>
+<text x="2768" y="173" fill="#f8fafc" font-size="11.5" font-weight="700">quizzes</text>
+<text x="3012" y="173" text-anchor="end" fill="#94a3b8" font-size="10">26c</text>
+<text x="2766" y="197" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="2786" y="197" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="3012" y="197" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="2766" y="213" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2786" y="213" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="3012" y="213" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="2766" y="229" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2786" y="229" fill="#0f172a" font-size="10.5" font-weight="400">module_id</text>
+<text x="3012" y="229" text-anchor="end" fill="#2563eb" font-size="9.5">→ course_modu..</text>
+<text x="2766" y="245" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2786" y="245" fill="#0f172a" font-size="10.5" font-weight="400">lesson_id</text>
+<text x="3012" y="245" text-anchor="end" fill="#2563eb" font-size="9.5">→ lessons</text>
+<text x="2766" y="261" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2786" y="261" fill="#0f172a" font-size="10.5" font-weight="400">created_by</text>
+<text x="3012" y="261" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="2786" y="277" fill="#64748b" font-size="9.5" font-style="italic">+ 21 more columns</text>
+<rect x="3036" y="156" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="3036" y="156" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="3036" y="174" width="262" height="8" fill="#1e293b"/>
+<text x="3046" y="173" fill="#f8fafc" font-size="11.5" font-weight="700">questions</text>
+<text x="3290" y="173" text-anchor="end" fill="#94a3b8" font-size="10">23c</text>
+<text x="3044" y="197" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="3064" y="197" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="3290" y="197" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="3044" y="213" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="3064" y="213" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="3290" y="213" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="3044" y="229" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="3064" y="229" fill="#0f172a" font-size="10.5" font-weight="400">created_by</text>
+<text x="3290" y="229" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="3044" y="245" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="3064" y="245" fill="#0f172a" font-size="10.5" font-weight="400">parent_question_id</text>
+<text x="3290" y="245" text-anchor="end" fill="#2563eb" font-size="9.5">→ questions</text>
+<text x="3044" y="261" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3064" y="261" fill="#0f172a" font-size="10.5" font-weight="400">question_text</text>
+<text x="3290" y="261" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="3064" y="277" fill="#64748b" font-size="9.5" font-style="italic">+ 18 more columns</text>
+<rect x="3314" y="156" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="3314" y="156" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="3314" y="174" width="262" height="8" fill="#1e293b"/>
+<text x="3324" y="173" fill="#f8fafc" font-size="11.5" font-weight="700">quiz_questions</text>
+<text x="3568" y="173" text-anchor="end" fill="#94a3b8" font-size="10">8c</text>
+<text x="3322" y="197" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="3342" y="197" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="3568" y="197" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="3322" y="213" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="3342" y="213" fill="#0f172a" font-size="10.5" font-weight="400">quiz_id</text>
+<text x="3568" y="213" text-anchor="end" fill="#2563eb" font-size="9.5">→ quizzes</text>
+<text x="3322" y="229" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="3342" y="229" fill="#0f172a" font-size="10.5" font-weight="400">question_id</text>
+<text x="3568" y="229" text-anchor="end" fill="#2563eb" font-size="9.5">→ questions</text>
+<text x="3322" y="245" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3342" y="245" fill="#0f172a" font-size="10.5" font-weight="400">order_index</text>
+<text x="3568" y="245" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="3322" y="261" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3342" y="261" fill="#0f172a" font-size="10.5" font-weight="400">marks</text>
+<text x="3568" y="261" text-anchor="end" fill="#64748b" font-size="9.5">NUMERIC</text>
+<text x="3342" y="277" fill="#64748b" font-size="9.5" font-style="italic">+ 3 more columns</text>
+<rect x="2758" y="302" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="2758" y="302" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="2758" y="320" width="262" height="8" fill="#1e293b"/>
+<text x="2768" y="319" fill="#f8fafc" font-size="11.5" font-weight="700">quiz_attempts</text>
+<text x="3012" y="319" text-anchor="end" fill="#94a3b8" font-size="10">11c</text>
+<text x="2766" y="343" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="2786" y="343" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="3012" y="343" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="2766" y="359" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2786" y="359" fill="#0f172a" font-size="10.5" font-weight="400">quiz_id</text>
+<text x="3012" y="359" text-anchor="end" fill="#2563eb" font-size="9.5">→ quizzes</text>
+<text x="2766" y="375" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2786" y="375" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="3012" y="375" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="2766" y="391" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2786" y="391" fill="#0f172a" font-size="10.5" font-weight="400">attempt_number</text>
+<text x="3012" y="391" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="2766" y="407" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2786" y="407" fill="#0f172a" font-size="10.5" font-weight="400">status</text>
+<text x="3012" y="407" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="2786" y="423" fill="#64748b" font-size="9.5" font-style="italic">+ 6 more columns</text>
+<rect x="3036" y="302" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="3036" y="302" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="3036" y="320" width="262" height="8" fill="#1e293b"/>
+<text x="3046" y="319" fill="#f8fafc" font-size="11.5" font-weight="700">quiz_attempt_answers</text>
+<text x="3290" y="319" text-anchor="end" fill="#94a3b8" font-size="10">11c</text>
+<text x="3044" y="343" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="3064" y="343" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="3290" y="343" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="3044" y="359" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="3064" y="359" fill="#0f172a" font-size="10.5" font-weight="400">attempt_id</text>
+<text x="3290" y="359" text-anchor="end" fill="#2563eb" font-size="9.5">→ quiz_attempts</text>
+<text x="3044" y="375" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="3064" y="375" fill="#0f172a" font-size="10.5" font-weight="400">question_id</text>
+<text x="3290" y="375" text-anchor="end" fill="#2563eb" font-size="9.5">→ questions</text>
+<text x="3044" y="391" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3064" y="391" fill="#0f172a" font-size="10.5" font-weight="400">submitted_answer</text>
+<text x="3290" y="391" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="3044" y="407" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3064" y="407" fill="#0f172a" font-size="10.5" font-weight="400">awarded_marks</text>
+<text x="3290" y="407" text-anchor="end" fill="#64748b" font-size="9.5">NUMERIC</text>
+<text x="3064" y="423" fill="#64748b" font-size="9.5" font-style="italic">+ 6 more columns</text>
+<rect x="3314" y="302" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="3314" y="302" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="3314" y="320" width="262" height="8" fill="#1e293b"/>
+<text x="3324" y="319" fill="#f8fafc" font-size="11.5" font-weight="700">assignments</text>
+<text x="3568" y="319" text-anchor="end" fill="#94a3b8" font-size="10">16c</text>
+<text x="3322" y="343" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="3342" y="343" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="3568" y="343" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="3322" y="359" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="3342" y="359" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="3568" y="359" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="3322" y="375" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="3342" y="375" fill="#0f172a" font-size="10.5" font-weight="400">module_id</text>
+<text x="3568" y="375" text-anchor="end" fill="#2563eb" font-size="9.5">→ course_modu..</text>
+<text x="3322" y="391" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="3342" y="391" fill="#0f172a" font-size="10.5" font-weight="400">lesson_id</text>
+<text x="3568" y="391" text-anchor="end" fill="#2563eb" font-size="9.5">→ lessons</text>
+<text x="3322" y="407" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="3342" y="407" fill="#0f172a" font-size="10.5" font-weight="400">created_by</text>
+<text x="3568" y="407" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="3342" y="423" fill="#64748b" font-size="9.5" font-style="italic">+ 11 more columns</text>
+<rect x="2758" y="448" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="2758" y="448" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="2758" y="466" width="262" height="8" fill="#1e293b"/>
+<text x="2768" y="465" fill="#f8fafc" font-size="11.5" font-weight="700">assignment_submissions</text>
+<text x="3012" y="465" text-anchor="end" fill="#94a3b8" font-size="10">18c</text>
+<text x="2766" y="489" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="2786" y="489" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="3012" y="489" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="2766" y="505" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2786" y="505" fill="#0f172a" font-size="10.5" font-weight="400">assignment_id</text>
+<text x="3012" y="505" text-anchor="end" fill="#2563eb" font-size="9.5">→ assignments</text>
+<text x="2766" y="521" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2786" y="521" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="3012" y="521" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="2766" y="537" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2786" y="537" fill="#0f172a" font-size="10.5" font-weight="400">grader_id</text>
+<text x="3012" y="537" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="2766" y="553" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2786" y="553" fill="#0f172a" font-size="10.5" font-weight="400">submission_type</text>
+<text x="3012" y="553" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="2786" y="569" fill="#64748b" font-size="9.5" font-style="italic">+ 13 more columns</text>
+<rect x="3036" y="448" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="3036" y="448" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="3036" y="466" width="262" height="8" fill="#1e293b"/>
+<text x="3046" y="465" fill="#f8fafc" font-size="11.5" font-weight="700">question_stats</text>
+<text x="3290" y="465" text-anchor="end" fill="#94a3b8" font-size="10">6c</text>
+<text x="3044" y="489" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="3064" y="489" fill="#0f172a" font-size="10.5" font-weight="600">question_id</text>
+<text x="3290" y="489" text-anchor="end" fill="#2563eb" font-size="9.5">→ questions</text>
+<text x="3044" y="505" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3064" y="505" fill="#0f172a" font-size="10.5" font-weight="400">elo_difficulty</text>
+<text x="3290" y="505" text-anchor="end" fill="#64748b" font-size="9.5">NUMERIC</text>
+<text x="3044" y="521" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3064" y="521" fill="#0f172a" font-size="10.5" font-weight="400">times_served</text>
+<text x="3290" y="521" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="3044" y="537" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3064" y="537" fill="#0f172a" font-size="10.5" font-weight="400">times_correct</text>
+<text x="3290" y="537" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="3044" y="553" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3064" y="553" fill="#0f172a" font-size="10.5" font-weight="400">avg_seconds</text>
+<text x="3290" y="553" text-anchor="end" fill="#64748b" font-size="9.5">NUMERIC</text>
+<text x="3064" y="569" fill="#64748b" font-size="9.5" font-style="italic">+ 1 more columns</text>
+<rect x="3314" y="448" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="3314" y="448" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="3314" y="466" width="262" height="8" fill="#1e293b"/>
+<text x="3324" y="465" fill="#f8fafc" font-size="11.5" font-weight="700">subtopics</text>
+<text x="3568" y="465" text-anchor="end" fill="#94a3b8" font-size="10">6c</text>
+<text x="3322" y="489" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="3342" y="489" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="3568" y="489" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="3322" y="505" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="3342" y="505" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="3568" y="505" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="3322" y="521" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="3342" y="521" fill="#0f172a" font-size="10.5" font-weight="400">parent_id</text>
+<text x="3568" y="521" text-anchor="end" fill="#2563eb" font-size="9.5">→ subtopics</text>
+<text x="3322" y="537" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3342" y="537" fill="#0f172a" font-size="10.5" font-weight="400">name</text>
+<text x="3568" y="537" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="3322" y="553" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3342" y="553" fill="#0f172a" font-size="10.5" font-weight="400">slug</text>
+<text x="3568" y="553" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="3342" y="569" fill="#64748b" font-size="9.5" font-style="italic">+ 1 more columns</text>
+<rect x="2758" y="594" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="2758" y="594" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="2758" y="612" width="262" height="8" fill="#1e293b"/>
+<text x="2768" y="611" fill="#f8fafc" font-size="11.5" font-weight="700">question_subtopics</text>
+<text x="3012" y="611" text-anchor="end" fill="#94a3b8" font-size="10">6c</text>
+<text x="2766" y="635" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="2786" y="635" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="3012" y="635" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="2766" y="651" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2786" y="651" fill="#0f172a" font-size="10.5" font-weight="400">question_id</text>
+<text x="3012" y="651" text-anchor="end" fill="#2563eb" font-size="9.5">→ questions</text>
+<text x="2766" y="667" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2786" y="667" fill="#0f172a" font-size="10.5" font-weight="400">subtopic_id</text>
+<text x="3012" y="667" text-anchor="end" fill="#2563eb" font-size="9.5">→ subtopics</text>
+<text x="2766" y="683" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2786" y="683" fill="#0f172a" font-size="10.5" font-weight="400">weight</text>
+<text x="3012" y="683" text-anchor="end" fill="#64748b" font-size="9.5">NUMERIC</text>
+<text x="2766" y="699" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2786" y="699" fill="#0f172a" font-size="10.5" font-weight="400">source</text>
+<text x="3012" y="699" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="2786" y="715" fill="#64748b" font-size="9.5" font-style="italic">+ 1 more columns</text>
+<rect x="3036" y="594" width="262" height="100" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="3036" y="594" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="3036" y="612" width="262" height="8" fill="#1e293b"/>
+<text x="3046" y="611" fill="#f8fafc" font-size="11.5" font-weight="700">subtopic_cooccurrence</text>
+<text x="3290" y="611" text-anchor="end" fill="#94a3b8" font-size="10">4c</text>
+<text x="3044" y="635" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="3064" y="635" fill="#0f172a" font-size="10.5" font-weight="600">subtopic_a_id</text>
+<text x="3290" y="635" text-anchor="end" fill="#2563eb" font-size="9.5">→ subtopics</text>
+<text x="3044" y="651" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="3064" y="651" fill="#0f172a" font-size="10.5" font-weight="600">subtopic_b_id</text>
+<text x="3290" y="651" text-anchor="end" fill="#2563eb" font-size="9.5">→ subtopics</text>
+<text x="3044" y="667" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3064" y="667" fill="#0f172a" font-size="10.5" font-weight="400">score</text>
+<text x="3290" y="667" text-anchor="end" fill="#64748b" font-size="9.5">NUMERIC</text>
+<text x="3044" y="683" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3064" y="683" fill="#0f172a" font-size="10.5" font-weight="400">computed_at</text>
+<text x="3290" y="683" text-anchor="end" fill="#64748b" font-size="9.5">TIMESTAMP</text>
+<rect x="40" y="1088" width="860" height="794" rx="14" fill="#fef2f2" stroke="#fecaca" stroke-width="2"/>
+<rect x="40" y="1088" width="860" height="38" rx="14" fill="#b91c1c"/>
+<rect x="40" y="1110" width="860" height="16" fill="#b91c1c"/>
+<text x="56" y="1113" fill="#ffffff" font-size="15" font-weight="700">Examinations, Proctoring &amp; Grading (14 tables)</text>
+<rect x="58" y="1140" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="58" y="1140" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="58" y="1158" width="262" height="8" fill="#1e293b"/>
+<text x="68" y="1157" fill="#f8fafc" font-size="11.5" font-weight="700">exams</text>
+<text x="312" y="1157" text-anchor="end" fill="#94a3b8" font-size="10">19c</text>
+<text x="66" y="1181" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="86" y="1181" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="312" y="1181" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="66" y="1197" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="86" y="1197" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="312" y="1197" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="66" y="1213" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="86" y="1213" fill="#0f172a" font-size="10.5" font-weight="400">created_by</text>
+<text x="312" y="1213" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="66" y="1229" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="86" y="1229" fill="#0f172a" font-size="10.5" font-weight="400">title</text>
+<text x="312" y="1229" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="66" y="1245" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="86" y="1245" fill="#0f172a" font-size="10.5" font-weight="400">description</text>
+<text x="312" y="1245" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="86" y="1261" fill="#64748b" font-size="9.5" font-style="italic">+ 14 more columns</text>
+<rect x="336" y="1140" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="336" y="1140" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="336" y="1158" width="262" height="8" fill="#1e293b"/>
+<text x="346" y="1157" fill="#f8fafc" font-size="11.5" font-weight="700">exam_blueprints</text>
+<text x="590" y="1157" text-anchor="end" fill="#94a3b8" font-size="10">8c</text>
+<text x="344" y="1181" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="364" y="1181" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="590" y="1181" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="344" y="1197" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="364" y="1197" fill="#0f172a" font-size="10.5" font-weight="400">exam_id</text>
+<text x="590" y="1197" text-anchor="end" fill="#2563eb" font-size="9.5">→ exams</text>
+<text x="344" y="1213" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="364" y="1213" fill="#0f172a" font-size="10.5" font-weight="400">topic</text>
+<text x="590" y="1213" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="344" y="1229" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="364" y="1229" fill="#0f172a" font-size="10.5" font-weight="400">difficulty</text>
+<text x="590" y="1229" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="344" y="1245" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="364" y="1245" fill="#0f172a" font-size="10.5" font-weight="400">question_count</text>
+<text x="590" y="1245" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="364" y="1261" fill="#64748b" font-size="9.5" font-style="italic">+ 3 more columns</text>
+<rect x="614" y="1140" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="614" y="1140" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="614" y="1158" width="262" height="8" fill="#1e293b"/>
+<text x="624" y="1157" fill="#f8fafc" font-size="11.5" font-weight="700">exam_questions</text>
+<text x="868" y="1157" text-anchor="end" fill="#94a3b8" font-size="10">6c</text>
+<text x="622" y="1181" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="642" y="1181" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="868" y="1181" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="622" y="1197" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="642" y="1197" fill="#0f172a" font-size="10.5" font-weight="400">exam_id</text>
+<text x="868" y="1197" text-anchor="end" fill="#2563eb" font-size="9.5">→ exams</text>
+<text x="622" y="1213" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="642" y="1213" fill="#0f172a" font-size="10.5" font-weight="400">question_id</text>
+<text x="868" y="1213" text-anchor="end" fill="#2563eb" font-size="9.5">→ questions</text>
+<text x="622" y="1229" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="642" y="1229" fill="#0f172a" font-size="10.5" font-weight="400">version</text>
+<text x="868" y="1229" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="622" y="1245" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="642" y="1245" fill="#0f172a" font-size="10.5" font-weight="400">marks</text>
+<text x="868" y="1245" text-anchor="end" fill="#64748b" font-size="9.5">NUMERIC</text>
+<text x="642" y="1261" fill="#64748b" font-size="9.5" font-style="italic">+ 1 more columns</text>
+<rect x="58" y="1286" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="58" y="1286" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="58" y="1304" width="262" height="8" fill="#1e293b"/>
+<text x="68" y="1303" fill="#f8fafc" font-size="11.5" font-weight="700">exam_attempts</text>
+<text x="312" y="1303" text-anchor="end" fill="#94a3b8" font-size="10">12c</text>
+<text x="66" y="1327" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="86" y="1327" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="312" y="1327" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="66" y="1343" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="86" y="1343" fill="#0f172a" font-size="10.5" font-weight="400">exam_id</text>
+<text x="312" y="1343" text-anchor="end" fill="#2563eb" font-size="9.5">→ exams</text>
+<text x="66" y="1359" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="86" y="1359" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="312" y="1359" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="66" y="1375" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="86" y="1375" fill="#0f172a" font-size="10.5" font-weight="400">attempt_number</text>
+<text x="312" y="1375" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="66" y="1391" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="86" y="1391" fill="#0f172a" font-size="10.5" font-weight="400">started_at</text>
+<text x="312" y="1391" text-anchor="end" fill="#64748b" font-size="9.5">TIMESTAMP</text>
+<text x="86" y="1407" fill="#64748b" font-size="9.5" font-style="italic">+ 7 more columns</text>
+<rect x="336" y="1286" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="336" y="1286" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="336" y="1304" width="262" height="8" fill="#1e293b"/>
+<text x="346" y="1303" fill="#f8fafc" font-size="11.5" font-weight="700">exam_attempt_answers</text>
+<text x="590" y="1303" text-anchor="end" fill="#94a3b8" font-size="10">7c</text>
+<text x="344" y="1327" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="364" y="1327" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="590" y="1327" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="344" y="1343" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="364" y="1343" fill="#0f172a" font-size="10.5" font-weight="400">attempt_id</text>
+<text x="590" y="1343" text-anchor="end" fill="#2563eb" font-size="9.5">→ exam_attempts</text>
+<text x="344" y="1359" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="364" y="1359" fill="#0f172a" font-size="10.5" font-weight="400">question_id</text>
+<text x="590" y="1359" text-anchor="end" fill="#2563eb" font-size="9.5">→ questions</text>
+<text x="344" y="1375" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="364" y="1375" fill="#0f172a" font-size="10.5" font-weight="400">answer_text</text>
+<text x="590" y="1375" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="344" y="1391" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="364" y="1391" fill="#0f172a" font-size="10.5" font-weight="400">marks_awarded</text>
+<text x="590" y="1391" text-anchor="end" fill="#64748b" font-size="9.5">NUMERIC</text>
+<text x="364" y="1407" fill="#64748b" font-size="9.5" font-style="italic">+ 2 more columns</text>
+<rect x="614" y="1286" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="614" y="1286" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="614" y="1304" width="262" height="8" fill="#1e293b"/>
+<text x="624" y="1303" fill="#f8fafc" font-size="11.5" font-weight="700">exam_attempt_review_history</text>
+<text x="868" y="1303" text-anchor="end" fill="#94a3b8" font-size="10">9c</text>
+<text x="622" y="1327" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="642" y="1327" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="868" y="1327" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="622" y="1343" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="642" y="1343" fill="#0f172a" font-size="10.5" font-weight="400">attempt_id</text>
+<text x="868" y="1343" text-anchor="end" fill="#2563eb" font-size="9.5">→ exam_attempts</text>
+<text x="622" y="1359" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="642" y="1359" fill="#0f172a" font-size="10.5" font-weight="400">reviewed_by</text>
+<text x="868" y="1359" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="622" y="1375" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="642" y="1375" fill="#0f172a" font-size="10.5" font-weight="400">previous_status</text>
+<text x="868" y="1375" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="622" y="1391" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="642" y="1391" fill="#0f172a" font-size="10.5" font-weight="400">new_status</text>
+<text x="868" y="1391" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="642" y="1407" fill="#64748b" font-size="9.5" font-style="italic">+ 4 more columns</text>
+<rect x="58" y="1432" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="58" y="1432" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="58" y="1450" width="262" height="8" fill="#1e293b"/>
+<text x="68" y="1449" fill="#f8fafc" font-size="11.5" font-weight="700">exam_monitoring_configs</text>
+<text x="312" y="1449" text-anchor="end" fill="#94a3b8" font-size="10">14c</text>
+<text x="66" y="1473" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="86" y="1473" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="312" y="1473" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="66" y="1489" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="86" y="1489" fill="#0f172a" font-size="10.5" font-weight="400">exam_id</text>
+<text x="312" y="1489" text-anchor="end" fill="#2563eb" font-size="9.5">→ exams</text>
+<text x="66" y="1505" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="86" y="1505" fill="#0f172a" font-size="10.5" font-weight="400">tab_switch_detection</text>
+<text x="312" y="1505" text-anchor="end" fill="#64748b" font-size="9.5">BOOLEAN</text>
+<text x="66" y="1521" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="86" y="1521" fill="#0f172a" font-size="10.5" font-weight="400">tab_switch_limit</text>
+<text x="312" y="1521" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="66" y="1537" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="86" y="1537" fill="#0f172a" font-size="10.5" font-weight="400">require_fullscreen</text>
+<text x="312" y="1537" text-anchor="end" fill="#64748b" font-size="9.5">BOOLEAN</text>
+<text x="86" y="1553" fill="#64748b" font-size="9.5" font-style="italic">+ 9 more columns</text>
+<rect x="336" y="1432" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="336" y="1432" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="336" y="1450" width="262" height="8" fill="#1e293b"/>
+<text x="346" y="1449" fill="#f8fafc" font-size="11.5" font-weight="700">exam_monitoring_events</text>
+<text x="590" y="1449" text-anchor="end" fill="#94a3b8" font-size="10">8c</text>
+<text x="344" y="1473" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="364" y="1473" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="590" y="1473" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="344" y="1489" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="364" y="1489" fill="#0f172a" font-size="10.5" font-weight="400">attempt_id</text>
+<text x="590" y="1489" text-anchor="end" fill="#2563eb" font-size="9.5">→ exam_attempts</text>
+<text x="344" y="1505" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="364" y="1505" fill="#0f172a" font-size="10.5" font-weight="400">event_type</text>
+<text x="590" y="1505" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="344" y="1521" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="364" y="1521" fill="#0f172a" font-size="10.5" font-weight="400">severity</text>
+<text x="590" y="1521" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="344" y="1537" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="364" y="1537" fill="#0f172a" font-size="10.5" font-weight="400">event_timestamp</text>
+<text x="590" y="1537" text-anchor="end" fill="#64748b" font-size="9.5">TIMESTAMP</text>
+<text x="364" y="1553" fill="#64748b" font-size="9.5" font-style="italic">+ 3 more columns</text>
+<rect x="614" y="1432" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="614" y="1432" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="614" y="1450" width="262" height="8" fill="#1e293b"/>
+<text x="624" y="1449" fill="#f8fafc" font-size="11.5" font-weight="700">exam_monitoring_logs</text>
+<text x="868" y="1449" text-anchor="end" fill="#94a3b8" font-size="10">11c</text>
+<text x="622" y="1473" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="642" y="1473" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="868" y="1473" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="622" y="1489" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="642" y="1489" fill="#0f172a" font-size="10.5" font-weight="400">attempt_id</text>
+<text x="868" y="1489" text-anchor="end" fill="#2563eb" font-size="9.5">→ exam_attempts</text>
+<text x="622" y="1505" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="642" y="1505" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="868" y="1505" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="622" y="1521" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="642" y="1521" fill="#0f172a" font-size="10.5" font-weight="400">exam_id</text>
+<text x="868" y="1521" text-anchor="end" fill="#2563eb" font-size="9.5">→ exams</text>
+<text x="622" y="1537" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="642" y="1537" fill="#0f172a" font-size="10.5" font-weight="400">event_type</text>
+<text x="868" y="1537" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="642" y="1553" fill="#64748b" font-size="9.5" font-style="italic">+ 6 more columns</text>
+<rect x="58" y="1578" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="58" y="1578" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="58" y="1596" width="262" height="8" fill="#1e293b"/>
+<text x="68" y="1595" fill="#f8fafc" font-size="11.5" font-weight="700">grading_result_versions</text>
+<text x="312" y="1595" text-anchor="end" fill="#94a3b8" font-size="10">12c</text>
+<text x="66" y="1619" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="86" y="1619" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="312" y="1619" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="66" y="1635" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="86" y="1635" fill="#0f172a" font-size="10.5" font-weight="400">attempt_id</text>
+<text x="312" y="1635" text-anchor="end" fill="#2563eb" font-size="9.5">→ quiz_attempts</text>
+<text x="66" y="1651" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="86" y="1651" fill="#0f172a" font-size="10.5" font-weight="400">answer_id</text>
+<text x="312" y="1651" text-anchor="end" fill="#2563eb" font-size="9.5">→ quiz_attemp..</text>
+<text x="66" y="1667" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="86" y="1667" fill="#0f172a" font-size="10.5" font-weight="400">instructor_id</text>
+<text x="312" y="1667" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="66" y="1683" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="86" y="1683" fill="#0f172a" font-size="10.5" font-weight="400">version_number</text>
+<text x="312" y="1683" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="86" y="1699" fill="#64748b" font-size="9.5" font-style="italic">+ 7 more columns</text>
+<rect x="336" y="1578" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="336" y="1578" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="336" y="1596" width="262" height="8" fill="#1e293b"/>
+<text x="346" y="1595" fill="#f8fafc" font-size="11.5" font-weight="700">result_versions</text>
+<text x="590" y="1595" text-anchor="end" fill="#94a3b8" font-size="10">14c</text>
+<text x="344" y="1619" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="364" y="1619" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="590" y="1619" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="344" y="1635" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="364" y="1635" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="590" y="1635" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="344" y="1651" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="364" y="1651" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="590" y="1651" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="344" y="1667" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="364" y="1667" fill="#0f172a" font-size="10.5" font-weight="400">actor_id</text>
+<text x="590" y="1667" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="344" y="1683" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="364" y="1683" fill="#0f172a" font-size="10.5" font-weight="400">assessment_type</text>
+<text x="590" y="1683" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="364" y="1699" fill="#64748b" font-size="9.5" font-style="italic">+ 9 more columns</text>
+<rect x="614" y="1578" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="614" y="1578" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="614" y="1596" width="262" height="8" fill="#1e293b"/>
+<text x="624" y="1595" fill="#f8fafc" font-size="11.5" font-weight="700">pending_grading_alerts</text>
+<text x="868" y="1595" text-anchor="end" fill="#94a3b8" font-size="10">10c</text>
+<text x="622" y="1619" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="642" y="1619" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="868" y="1619" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="622" y="1635" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="642" y="1635" fill="#0f172a" font-size="10.5" font-weight="400">instructor_id</text>
+<text x="868" y="1635" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="622" y="1651" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="642" y="1651" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="868" y="1651" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="622" y="1667" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="642" y="1667" fill="#0f172a" font-size="10.5" font-weight="400">alert_type</text>
+<text x="868" y="1667" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="622" y="1683" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="642" y="1683" fill="#0f172a" font-size="10.5" font-weight="400">pending_count</text>
+<text x="868" y="1683" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="642" y="1699" fill="#64748b" font-size="9.5" font-style="italic">+ 5 more columns</text>
+<rect x="58" y="1724" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="58" y="1724" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="58" y="1742" width="262" height="8" fill="#1e293b"/>
+<text x="68" y="1741" fill="#f8fafc" font-size="11.5" font-weight="700">reported_questions</text>
+<text x="312" y="1741" text-anchor="end" fill="#94a3b8" font-size="10">25c</text>
+<text x="66" y="1765" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="86" y="1765" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="312" y="1765" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="66" y="1781" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="86" y="1781" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="312" y="1781" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="66" y="1797" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="86" y="1797" fill="#0f172a" font-size="10.5" font-weight="400">resolved_by</text>
+<text x="312" y="1797" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="66" y="1813" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="86" y="1813" fill="#0f172a" font-size="10.5" font-weight="400">correction_applied..</text>
+<text x="312" y="1813" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="66" y="1829" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="86" y="1829" fill="#0f172a" font-size="10.5" font-weight="400">assessment_type</text>
+<text x="312" y="1829" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="86" y="1845" fill="#64748b" font-size="9.5" font-style="italic">+ 20 more columns</text>
+<rect x="336" y="1724" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="336" y="1724" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="336" y="1742" width="262" height="8" fill="#1e293b"/>
+<text x="346" y="1741" fill="#f8fafc" font-size="11.5" font-weight="700">student_question_reports</text>
+<text x="590" y="1741" text-anchor="end" fill="#94a3b8" font-size="10">7c</text>
+<text x="344" y="1765" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="364" y="1765" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="590" y="1765" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="344" y="1781" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="364" y="1781" fill="#0f172a" font-size="10.5" font-weight="400">reported_question_id</text>
+<text x="590" y="1781" text-anchor="end" fill="#2563eb" font-size="9.5">→ reported_qu..</text>
+<text x="344" y="1797" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="364" y="1797" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="590" y="1797" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="344" y="1813" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="364" y="1813" fill="#0f172a" font-size="10.5" font-weight="400">attempt_id</text>
+<text x="590" y="1813" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="344" y="1829" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="364" y="1829" fill="#0f172a" font-size="10.5" font-weight="400">reason</text>
+<text x="590" y="1829" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="364" y="1845" fill="#64748b" font-size="9.5" font-style="italic">+ 2 more columns</text>
+<rect x="940" y="1088" width="860" height="794" rx="14" fill="#f5f3ff" stroke="#ddd6fe" stroke-width="2"/>
+<rect x="940" y="1088" width="860" height="38" rx="14" fill="#6d28d9"/>
+<rect x="940" y="1110" width="860" height="16" fill="#6d28d9"/>
+<text x="956" y="1113" fill="#ffffff" font-size="15" font-weight="700">AI Synthesis, Adaptive RAG &amp; Quotas (9 tables)</text>
+<rect x="958" y="1140" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="958" y="1140" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="958" y="1158" width="262" height="8" fill="#1e293b"/>
+<text x="968" y="1157" fill="#f8fafc" font-size="11.5" font-weight="700">lecture_notes_documents</text>
+<text x="1212" y="1157" text-anchor="end" fill="#94a3b8" font-size="10">12c</text>
+<text x="966" y="1181" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="986" y="1181" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1212" y="1181" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="966" y="1197" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="986" y="1197" fill="#0f172a" font-size="10.5" font-weight="400">lesson_id</text>
+<text x="1212" y="1197" text-anchor="end" fill="#2563eb" font-size="9.5">→ lessons</text>
+<text x="966" y="1213" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="986" y="1213" fill="#0f172a" font-size="10.5" font-weight="400">uploader_id</text>
+<text x="1212" y="1213" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="966" y="1229" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="986" y="1229" fill="#0f172a" font-size="10.5" font-weight="400">file_name</text>
+<text x="1212" y="1229" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="966" y="1245" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="986" y="1245" fill="#0f172a" font-size="10.5" font-weight="400">file_type</text>
+<text x="1212" y="1245" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="986" y="1261" fill="#64748b" font-size="9.5" font-style="italic">+ 7 more columns</text>
+<rect x="1236" y="1140" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1236" y="1140" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1236" y="1158" width="262" height="8" fill="#1e293b"/>
+<text x="1246" y="1157" fill="#f8fafc" font-size="11.5" font-weight="700">ai_lecture_syntheses</text>
+<text x="1490" y="1157" text-anchor="end" fill="#94a3b8" font-size="10">22c</text>
+<text x="1244" y="1181" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1264" y="1181" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1490" y="1181" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="1244" y="1197" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1264" y="1197" fill="#0f172a" font-size="10.5" font-weight="400">lesson_id</text>
+<text x="1490" y="1197" text-anchor="end" fill="#2563eb" font-size="9.5">→ lessons</text>
+<text x="1244" y="1213" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1264" y="1213" fill="#0f172a" font-size="10.5" font-weight="400">notes_document_id</text>
+<text x="1490" y="1213" text-anchor="end" fill="#2563eb" font-size="9.5">→ lecture_not..</text>
+<text x="1244" y="1229" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1264" y="1229" fill="#0f172a" font-size="10.5" font-weight="400">instructor_id</text>
+<text x="1490" y="1229" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1244" y="1245" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1264" y="1245" fill="#0f172a" font-size="10.5" font-weight="400">model_provider</text>
+<text x="1490" y="1245" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1264" y="1261" fill="#64748b" font-size="9.5" font-style="italic">+ 17 more columns</text>
+<rect x="1514" y="1140" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1514" y="1140" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1514" y="1158" width="262" height="8" fill="#1e293b"/>
+<text x="1524" y="1157" fill="#f8fafc" font-size="11.5" font-weight="700">ai_learning_queries</text>
+<text x="1768" y="1157" text-anchor="end" fill="#94a3b8" font-size="10">9c</text>
+<text x="1522" y="1181" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1542" y="1181" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1768" y="1181" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="1522" y="1197" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1542" y="1197" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="1768" y="1197" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1522" y="1213" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1542" y="1213" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="1768" y="1213" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="1522" y="1229" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1542" y="1229" fill="#0f172a" font-size="10.5" font-weight="400">query_type</text>
+<text x="1768" y="1229" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1522" y="1245" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1542" y="1245" fill="#0f172a" font-size="10.5" font-weight="400">context_type</text>
+<text x="1768" y="1245" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1542" y="1261" fill="#64748b" font-size="9.5" font-style="italic">+ 4 more columns</text>
+<rect x="958" y="1286" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="958" y="1286" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="958" y="1304" width="262" height="8" fill="#1e293b"/>
+<text x="968" y="1303" fill="#f8fafc" font-size="11.5" font-weight="700">ai_token_usage</text>
+<text x="1212" y="1303" text-anchor="end" fill="#94a3b8" font-size="10">8c</text>
+<text x="966" y="1327" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="986" y="1327" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1212" y="1327" text-anchor="end" fill="#64748b" font-size="9.5">BIGSERIAL</text>
+<text x="966" y="1343" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="986" y="1343" fill="#0f172a" font-size="10.5" font-weight="400">user_id</text>
+<text x="1212" y="1343" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="966" y="1359" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="986" y="1359" fill="#0f172a" font-size="10.5" font-weight="400">feature</text>
+<text x="1212" y="1359" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="966" y="1375" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="986" y="1375" fill="#0f172a" font-size="10.5" font-weight="400">provider</text>
+<text x="1212" y="1375" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="966" y="1391" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="986" y="1391" fill="#0f172a" font-size="10.5" font-weight="400">prompt_tokens</text>
+<text x="1212" y="1391" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="986" y="1407" fill="#64748b" font-size="9.5" font-style="italic">+ 3 more columns</text>
+<rect x="1236" y="1286" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1236" y="1286" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1236" y="1304" width="262" height="8" fill="#1e293b"/>
+<text x="1246" y="1303" fill="#f8fafc" font-size="11.5" font-weight="700">ai_user_api_keys</text>
+<text x="1490" y="1303" text-anchor="end" fill="#94a3b8" font-size="10">6c</text>
+<text x="1244" y="1327" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1264" y="1327" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1490" y="1327" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="1244" y="1343" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1264" y="1343" fill="#0f172a" font-size="10.5" font-weight="400">user_id</text>
+<text x="1490" y="1343" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1244" y="1359" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1264" y="1359" fill="#0f172a" font-size="10.5" font-weight="400">provider</text>
+<text x="1490" y="1359" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1244" y="1375" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1264" y="1375" fill="#0f172a" font-size="10.5" font-weight="400">encrypted_api_key</text>
+<text x="1490" y="1375" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="1244" y="1391" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1264" y="1391" fill="#0f172a" font-size="10.5" font-weight="400">key_last_four</text>
+<text x="1490" y="1391" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1264" y="1407" fill="#64748b" font-size="9.5" font-style="italic">+ 1 more columns</text>
+<rect x="1514" y="1286" width="262" height="100" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1514" y="1286" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1514" y="1304" width="262" height="8" fill="#1e293b"/>
+<text x="1524" y="1303" fill="#f8fafc" font-size="11.5" font-weight="700">ai_user_quota_overrides</text>
+<text x="1768" y="1303" text-anchor="end" fill="#94a3b8" font-size="10">4c</text>
+<text x="1522" y="1327" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1542" y="1327" fill="#0f172a" font-size="10.5" font-weight="600">user_id</text>
+<text x="1768" y="1327" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1522" y="1343" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1542" y="1343" fill="#0f172a" font-size="10.5" font-weight="400">updated_by</text>
+<text x="1768" y="1343" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1522" y="1359" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1542" y="1359" fill="#0f172a" font-size="10.5" font-weight="400">daily_token_limit</text>
+<text x="1768" y="1359" text-anchor="end" fill="#64748b" font-size="9.5">BIGINT</text>
+<text x="1522" y="1375" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1542" y="1375" fill="#0f172a" font-size="10.5" font-weight="400">updated_at</text>
+<text x="1768" y="1375" text-anchor="end" fill="#64748b" font-size="9.5">TIMESTAMP</text>
+<rect x="958" y="1432" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="958" y="1432" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="958" y="1450" width="262" height="8" fill="#1e293b"/>
+<text x="968" y="1449" fill="#f8fafc" font-size="11.5" font-weight="700">adaptive_quiz_sessions</text>
+<text x="1212" y="1449" text-anchor="end" fill="#94a3b8" font-size="10">10c</text>
+<text x="966" y="1473" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="986" y="1473" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1212" y="1473" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="966" y="1489" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="986" y="1489" fill="#0f172a" font-size="10.5" font-weight="400">attempt_id</text>
+<text x="1212" y="1489" text-anchor="end" fill="#2563eb" font-size="9.5">→ quiz_attempts</text>
+<text x="966" y="1505" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="986" y="1505" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="1212" y="1505" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="966" y="1521" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="986" y="1521" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="1212" y="1521" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="966" y="1537" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="986" y="1537" fill="#0f172a" font-size="10.5" font-weight="400">target_length</text>
+<text x="1212" y="1537" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="986" y="1553" fill="#64748b" font-size="9.5" font-style="italic">+ 5 more columns</text>
+<rect x="1236" y="1432" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1236" y="1432" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1236" y="1450" width="262" height="8" fill="#1e293b"/>
+<text x="1246" y="1449" fill="#f8fafc" font-size="11.5" font-weight="700">adaptive_served_questions</text>
+<text x="1490" y="1449" text-anchor="end" fill="#94a3b8" font-size="10">9c</text>
+<text x="1244" y="1473" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1264" y="1473" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1490" y="1473" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="1244" y="1489" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1264" y="1489" fill="#0f172a" font-size="10.5" font-weight="400">session_id</text>
+<text x="1490" y="1489" text-anchor="end" fill="#2563eb" font-size="9.5">→ adaptive_qu..</text>
+<text x="1244" y="1505" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1264" y="1505" fill="#0f172a" font-size="10.5" font-weight="400">question_id</text>
+<text x="1490" y="1505" text-anchor="end" fill="#2563eb" font-size="9.5">→ questions</text>
+<text x="1244" y="1521" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1264" y="1521" fill="#0f172a" font-size="10.5" font-weight="400">order_index</text>
+<text x="1490" y="1521" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="1244" y="1537" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1264" y="1537" fill="#0f172a" font-size="10.5" font-weight="400">predicted_p_correct</text>
+<text x="1490" y="1537" text-anchor="end" fill="#64748b" font-size="9.5">NUMERIC</text>
+<text x="1264" y="1553" fill="#64748b" font-size="9.5" font-style="italic">+ 4 more columns</text>
+<rect x="1514" y="1432" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1514" y="1432" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1514" y="1450" width="262" height="8" fill="#1e293b"/>
+<text x="1524" y="1449" fill="#f8fafc" font-size="11.5" font-weight="700">student_subtopic_mastery</text>
+<text x="1768" y="1449" text-anchor="end" fill="#94a3b8" font-size="10">10c</text>
+<text x="1522" y="1473" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1542" y="1473" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="1768" y="1473" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="1522" y="1489" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1542" y="1489" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="1768" y="1489" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1522" y="1505" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1542" y="1505" fill="#0f172a" font-size="10.5" font-weight="400">subtopic_id</text>
+<text x="1768" y="1505" text-anchor="end" fill="#2563eb" font-size="9.5">→ subtopics</text>
+<text x="1522" y="1521" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1542" y="1521" fill="#0f172a" font-size="10.5" font-weight="400">theta</text>
+<text x="1768" y="1521" text-anchor="end" fill="#64748b" font-size="9.5">NUMERIC</text>
+<text x="1522" y="1537" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1542" y="1537" fill="#0f172a" font-size="10.5" font-weight="400">attempts</text>
+<text x="1768" y="1537" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="1542" y="1553" fill="#64748b" font-size="9.5" font-style="italic">+ 5 more columns</text>
+<rect x="1840" y="1088" width="860" height="794" rx="14" fill="#f0f9ff" stroke="#bae6fd" stroke-width="2"/>
+<rect x="1840" y="1088" width="860" height="38" rx="14" fill="#0369a1"/>
+<rect x="1840" y="1110" width="860" height="16" fill="#0369a1"/>
+<text x="1856" y="1113" fill="#ffffff" font-size="15" font-weight="700">Gamification &amp; Engagement (9 tables)</text>
+<rect x="1858" y="1140" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1858" y="1140" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1858" y="1158" width="262" height="8" fill="#1e293b"/>
+<text x="1868" y="1157" fill="#f8fafc" font-size="11.5" font-weight="700">badges</text>
+<text x="2112" y="1157" text-anchor="end" fill="#94a3b8" font-size="10">8c</text>
+<text x="1866" y="1181" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1886" y="1181" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2112" y="1181" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="1866" y="1197" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1886" y="1197" fill="#0f172a" font-size="10.5" font-weight="400">code</text>
+<text x="2112" y="1197" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1866" y="1213" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1886" y="1213" fill="#0f172a" font-size="10.5" font-weight="400">name</text>
+<text x="2112" y="1213" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1866" y="1229" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1886" y="1229" fill="#0f172a" font-size="10.5" font-weight="400">description</text>
+<text x="2112" y="1229" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="1866" y="1245" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1886" y="1245" fill="#0f172a" font-size="10.5" font-weight="400">icon_url</text>
+<text x="2112" y="1245" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="1886" y="1261" fill="#64748b" font-size="9.5" font-style="italic">+ 3 more columns</text>
+<rect x="2136" y="1140" width="262" height="100" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="2136" y="1140" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="2136" y="1158" width="262" height="8" fill="#1e293b"/>
+<text x="2146" y="1157" fill="#f8fafc" font-size="11.5" font-weight="700">student_badges</text>
+<text x="2390" y="1157" text-anchor="end" fill="#94a3b8" font-size="10">4c</text>
+<text x="2144" y="1181" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="2164" y="1181" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2390" y="1181" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="2144" y="1197" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2164" y="1197" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="2390" y="1197" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="2144" y="1213" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2164" y="1213" fill="#0f172a" font-size="10.5" font-weight="400">badge_id</text>
+<text x="2390" y="1213" text-anchor="end" fill="#2563eb" font-size="9.5">→ badges</text>
+<text x="2144" y="1229" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2164" y="1229" fill="#0f172a" font-size="10.5" font-weight="400">awarded_at</text>
+<text x="2390" y="1229" text-anchor="end" fill="#64748b" font-size="9.5">TIMESTAMP</text>
+<rect x="2414" y="1140" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="2414" y="1140" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="2414" y="1158" width="262" height="8" fill="#1e293b"/>
+<text x="2424" y="1157" fill="#f8fafc" font-size="11.5" font-weight="700">learning_challenges</text>
+<text x="2668" y="1157" text-anchor="end" fill="#94a3b8" font-size="10">11c</text>
+<text x="2422" y="1181" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="2442" y="1181" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2668" y="1181" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="2422" y="1197" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2442" y="1197" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="2668" y="1197" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="2422" y="1213" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2442" y="1213" fill="#0f172a" font-size="10.5" font-weight="400">title</text>
+<text x="2668" y="1213" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="2422" y="1229" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2442" y="1229" fill="#0f172a" font-size="10.5" font-weight="400">description</text>
+<text x="2668" y="1229" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="2422" y="1245" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2442" y="1245" fill="#0f172a" font-size="10.5" font-weight="400">points_reward</text>
+<text x="2668" y="1245" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="2442" y="1261" fill="#64748b" font-size="9.5" font-style="italic">+ 6 more columns</text>
+<rect x="1858" y="1286" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1858" y="1286" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1858" y="1304" width="262" height="8" fill="#1e293b"/>
+<text x="1868" y="1303" fill="#f8fafc" font-size="11.5" font-weight="700">student_challenge_progress</text>
+<text x="2112" y="1303" text-anchor="end" fill="#94a3b8" font-size="10">6c</text>
+<text x="1866" y="1327" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1886" y="1327" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2112" y="1327" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="1866" y="1343" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1886" y="1343" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="2112" y="1343" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1866" y="1359" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1886" y="1359" fill="#0f172a" font-size="10.5" font-weight="400">challenge_id</text>
+<text x="2112" y="1359" text-anchor="end" fill="#2563eb" font-size="9.5">→ learning_ch..</text>
+<text x="1866" y="1375" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1886" y="1375" fill="#0f172a" font-size="10.5" font-weight="400">current_progress</text>
+<text x="2112" y="1375" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="1866" y="1391" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1886" y="1391" fill="#0f172a" font-size="10.5" font-weight="400">is_completed</text>
+<text x="2112" y="1391" text-anchor="end" fill="#64748b" font-size="9.5">BOOLEAN</text>
+<text x="1886" y="1407" fill="#64748b" font-size="9.5" font-style="italic">+ 1 more columns</text>
+<rect x="2136" y="1286" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="2136" y="1286" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="2136" y="1304" width="262" height="8" fill="#1e293b"/>
+<text x="2146" y="1303" fill="#f8fafc" font-size="11.5" font-weight="700">student_gamification</text>
+<text x="2390" y="1303" text-anchor="end" fill="#94a3b8" font-size="10">9c</text>
+<text x="2144" y="1327" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="2164" y="1327" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2390" y="1327" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="2144" y="1343" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2164" y="1343" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="2390" y="1343" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="2144" y="1359" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2164" y="1359" fill="#0f172a" font-size="10.5" font-weight="400">total_points</text>
+<text x="2390" y="1359" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="2144" y="1375" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2164" y="1375" fill="#0f172a" font-size="10.5" font-weight="400">current_streak_days</text>
+<text x="2390" y="1375" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="2144" y="1391" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2164" y="1391" fill="#0f172a" font-size="10.5" font-weight="400">longest_streak_days</text>
+<text x="2390" y="1391" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="2164" y="1407" fill="#64748b" font-size="9.5" font-style="italic">+ 4 more columns</text>
+<rect x="2414" y="1286" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="2414" y="1286" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="2414" y="1304" width="262" height="8" fill="#1e293b"/>
+<text x="2424" y="1303" fill="#f8fafc" font-size="11.5" font-weight="700">gamification_point_logs</text>
+<text x="2668" y="1303" text-anchor="end" fill="#94a3b8" font-size="10">7c</text>
+<text x="2422" y="1327" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="2442" y="1327" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2668" y="1327" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="2422" y="1343" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2442" y="1343" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="2668" y="1343" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="2422" y="1359" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2442" y="1359" fill="#0f172a" font-size="10.5" font-weight="400">activity_type</text>
+<text x="2668" y="1359" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="2422" y="1375" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2442" y="1375" fill="#0f172a" font-size="10.5" font-weight="400">points_awarded</text>
+<text x="2668" y="1375" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="2422" y="1391" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2442" y="1391" fill="#0f172a" font-size="10.5" font-weight="400">reference_id</text>
+<text x="2668" y="1391" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="2442" y="1407" fill="#64748b" font-size="9.5" font-style="italic">+ 2 more columns</text>
+<rect x="1858" y="1432" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="1858" y="1432" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="1858" y="1450" width="262" height="8" fill="#1e293b"/>
+<text x="1868" y="1449" fill="#f8fafc" font-size="11.5" font-weight="700">gamification_admin_limits</text>
+<text x="2112" y="1449" text-anchor="end" fill="#94a3b8" font-size="10">16c</text>
+<text x="1866" y="1473" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="1886" y="1473" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2112" y="1473" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="1866" y="1489" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="1886" y="1489" fill="#0f172a" font-size="10.5" font-weight="400">updated_by</text>
+<text x="2112" y="1489" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="1866" y="1505" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1886" y="1505" fill="#0f172a" font-size="10.5" font-weight="400">max_points_per_lec..</text>
+<text x="2112" y="1505" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="1866" y="1521" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1886" y="1521" fill="#0f172a" font-size="10.5" font-weight="400">max_points_per_quiz</text>
+<text x="2112" y="1521" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="1866" y="1537" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="1886" y="1537" fill="#0f172a" font-size="10.5" font-weight="400">max_points_per_exam</text>
+<text x="2112" y="1537" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="1886" y="1553" fill="#64748b" font-size="9.5" font-style="italic">+ 11 more columns</text>
+<rect x="2136" y="1432" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="2136" y="1432" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="2136" y="1450" width="262" height="8" fill="#1e293b"/>
+<text x="2146" y="1449" fill="#f8fafc" font-size="11.5" font-weight="700">course_gamification_rules</text>
+<text x="2390" y="1449" text-anchor="end" fill="#94a3b8" font-size="10">25c</text>
+<text x="2144" y="1473" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="2164" y="1473" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2390" y="1473" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="2144" y="1489" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2164" y="1489" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="2390" y="1489" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="2144" y="1505" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2164" y="1505" fill="#0f172a" font-size="10.5" font-weight="400">updated_by</text>
+<text x="2390" y="1505" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="2144" y="1521" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2164" y="1521" fill="#0f172a" font-size="10.5" font-weight="400">gamification_enabled</text>
+<text x="2390" y="1521" text-anchor="end" fill="#64748b" font-size="9.5">BOOLEAN</text>
+<text x="2144" y="1537" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2164" y="1537" fill="#0f172a" font-size="10.5" font-weight="400">points_lecture_com..</text>
+<text x="2390" y="1537" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="2164" y="1553" fill="#64748b" font-size="9.5" font-style="italic">+ 20 more columns</text>
+<rect x="2414" y="1432" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="2414" y="1432" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="2414" y="1450" width="262" height="8" fill="#1e293b"/>
+<text x="2424" y="1449" fill="#f8fafc" font-size="11.5" font-weight="700">student_leaderboard_prefe..</text>
+<text x="2668" y="1449" text-anchor="end" fill="#94a3b8" font-size="10">6c</text>
+<text x="2422" y="1473" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="2442" y="1473" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="2668" y="1473" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="2422" y="1489" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2442" y="1489" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="2668" y="1489" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="2422" y="1505" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2442" y="1505" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="2668" y="1505" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="2422" y="1521" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2442" y="1521" fill="#0f172a" font-size="10.5" font-weight="400">use_alias</text>
+<text x="2668" y="1521" text-anchor="end" fill="#64748b" font-size="9.5">BOOLEAN</text>
+<text x="2422" y="1537" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2442" y="1537" fill="#0f172a" font-size="10.5" font-weight="400">alias_name</text>
+<text x="2668" y="1537" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="2442" y="1553" fill="#64748b" font-size="9.5" font-style="italic">+ 1 more columns</text>
+<rect x="2740" y="1088" width="860" height="794" rx="14" fill="#fff1f2" stroke="#fecdd3" stroke-width="2"/>
+<rect x="2740" y="1088" width="860" height="38" rx="14" fill="#be123c"/>
+<rect x="2740" y="1110" width="860" height="16" fill="#be123c"/>
+<text x="2756" y="1113" fill="#ffffff" font-size="15" font-weight="700">Payments, Wallets, Refunds &amp; Payouts (12 tables)</text>
+<rect x="2758" y="1140" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="2758" y="1140" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="2758" y="1158" width="262" height="8" fill="#1e293b"/>
+<text x="2768" y="1157" fill="#f8fafc" font-size="11.5" font-weight="700">payments</text>
+<text x="3012" y="1157" text-anchor="end" fill="#94a3b8" font-size="10">23c</text>
+<text x="2766" y="1181" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2786" y="1181" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="3012" y="1181" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="2766" y="1197" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="2786" y="1197" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="3012" y="1197" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="2766" y="1213" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2786" y="1213" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="3012" y="1213" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="2766" y="1229" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2786" y="1229" fill="#0f172a" font-size="10.5" font-weight="400">amount</text>
+<text x="3012" y="1229" text-anchor="end" fill="#64748b" font-size="9.5">NUMERIC</text>
+<text x="2766" y="1245" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2786" y="1245" fill="#0f172a" font-size="10.5" font-weight="400">discount_amount</text>
+<text x="3012" y="1245" text-anchor="end" fill="#64748b" font-size="9.5">NUMERIC</text>
+<text x="2786" y="1261" fill="#64748b" font-size="9.5" font-style="italic">+ 18 more columns</text>
+<rect x="3036" y="1140" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="3036" y="1140" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="3036" y="1158" width="262" height="8" fill="#1e293b"/>
+<text x="3046" y="1157" fill="#f8fafc" font-size="11.5" font-weight="700">refunds</text>
+<text x="3290" y="1157" text-anchor="end" fill="#94a3b8" font-size="10">7c</text>
+<text x="3044" y="1181" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="3064" y="1181" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="3290" y="1181" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="3044" y="1197" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="3064" y="1197" fill="#0f172a" font-size="10.5" font-weight="400">payment_id</text>
+<text x="3290" y="1197" text-anchor="end" fill="#2563eb" font-size="9.5">→ payments</text>
+<text x="3044" y="1213" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3064" y="1213" fill="#0f172a" font-size="10.5" font-weight="400">amount</text>
+<text x="3290" y="1213" text-anchor="end" fill="#64748b" font-size="9.5">NUMERIC</text>
+<text x="3044" y="1229" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3064" y="1229" fill="#0f172a" font-size="10.5" font-weight="400">created_at</text>
+<text x="3290" y="1229" text-anchor="end" fill="#64748b" font-size="9.5">TIMESTAMP</text>
+<text x="3044" y="1245" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3064" y="1245" fill="#0f172a" font-size="10.5" font-weight="400">status</text>
+<text x="3290" y="1245" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="3064" y="1261" fill="#64748b" font-size="9.5" font-style="italic">+ 2 more columns</text>
+<rect x="3314" y="1140" width="262" height="100" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="3314" y="1140" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="3314" y="1158" width="262" height="8" fill="#1e293b"/>
+<text x="3324" y="1157" fill="#f8fafc" font-size="11.5" font-weight="700">wallets</text>
+<text x="3568" y="1157" text-anchor="end" fill="#94a3b8" font-size="10">4c</text>
+<text x="3322" y="1181" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="3342" y="1181" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="3568" y="1181" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="3322" y="1197" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="3342" y="1197" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="3568" y="1197" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="3322" y="1213" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3342" y="1213" fill="#0f172a" font-size="10.5" font-weight="400">balance</text>
+<text x="3568" y="1213" text-anchor="end" fill="#64748b" font-size="9.5">NUMERIC</text>
+<text x="3322" y="1229" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3342" y="1229" fill="#0f172a" font-size="10.5" font-weight="400">updated_at</text>
+<text x="3568" y="1229" text-anchor="end" fill="#64748b" font-size="9.5">TIMESTAMP</text>
+<rect x="2758" y="1286" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="2758" y="1286" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="2758" y="1304" width="262" height="8" fill="#1e293b"/>
+<text x="2768" y="1303" fill="#f8fafc" font-size="11.5" font-weight="700">wallet_transactions</text>
+<text x="3012" y="1303" text-anchor="end" fill="#94a3b8" font-size="10">6c</text>
+<text x="2766" y="1327" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="2786" y="1327" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="3012" y="1327" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="2766" y="1343" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2786" y="1343" fill="#0f172a" font-size="10.5" font-weight="400">wallet_id</text>
+<text x="3012" y="1343" text-anchor="end" fill="#2563eb" font-size="9.5">→ wallets</text>
+<text x="2766" y="1359" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2786" y="1359" fill="#0f172a" font-size="10.5" font-weight="400">amount</text>
+<text x="3012" y="1359" text-anchor="end" fill="#64748b" font-size="9.5">NUMERIC</text>
+<text x="2766" y="1375" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2786" y="1375" fill="#0f172a" font-size="10.5" font-weight="400">created_at</text>
+<text x="3012" y="1375" text-anchor="end" fill="#64748b" font-size="9.5">TIMESTAMP</text>
+<text x="2766" y="1391" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2786" y="1391" fill="#0f172a" font-size="10.5" font-weight="400">type</text>
+<text x="3012" y="1391" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="2786" y="1407" fill="#64748b" font-size="9.5" font-style="italic">+ 1 more columns</text>
+<rect x="3036" y="1286" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="3036" y="1286" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="3036" y="1304" width="262" height="8" fill="#1e293b"/>
+<text x="3046" y="1303" fill="#f8fafc" font-size="11.5" font-weight="700">coupons</text>
+<text x="3290" y="1303" text-anchor="end" fill="#94a3b8" font-size="10">11c</text>
+<text x="3044" y="1327" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="3064" y="1327" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="3290" y="1327" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="3044" y="1343" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3064" y="1343" fill="#0f172a" font-size="10.5" font-weight="400">fixed_discount_amo..</text>
+<text x="3290" y="1343" text-anchor="end" fill="#64748b" font-size="9.5">NUMERIC</text>
+<text x="3044" y="1359" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3064" y="1359" fill="#0f172a" font-size="10.5" font-weight="400">discount_percentage</text>
+<text x="3290" y="1359" text-anchor="end" fill="#64748b" font-size="9.5">NUMERIC</text>
+<text x="3044" y="1375" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3064" y="1375" fill="#0f172a" font-size="10.5" font-weight="400">is_active</text>
+<text x="3290" y="1375" text-anchor="end" fill="#64748b" font-size="9.5">BOOLEAN</text>
+<text x="3044" y="1391" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3064" y="1391" fill="#0f172a" font-size="10.5" font-weight="400">max_discount_amount</text>
+<text x="3290" y="1391" text-anchor="end" fill="#64748b" font-size="9.5">NUMERIC</text>
+<text x="3064" y="1407" fill="#64748b" font-size="9.5" font-style="italic">+ 6 more columns</text>
+<rect x="3314" y="1286" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="3314" y="1286" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="3314" y="1304" width="262" height="8" fill="#1e293b"/>
+<text x="3324" y="1303" fill="#f8fafc" font-size="11.5" font-weight="700">coupon_usages</text>
+<text x="3568" y="1303" text-anchor="end" fill="#94a3b8" font-size="10">6c</text>
+<text x="3322" y="1327" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="3342" y="1327" fill="#0f172a" font-size="10.5" font-weight="400">coupon_id</text>
+<text x="3568" y="1327" text-anchor="end" fill="#2563eb" font-size="9.5">→ coupons</text>
+<text x="3322" y="1343" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="3342" y="1343" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="3568" y="1343" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="3322" y="1359" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="3342" y="1359" fill="#0f172a" font-size="10.5" font-weight="400">student_id</text>
+<text x="3568" y="1359" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="3322" y="1375" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3342" y="1375" fill="#0f172a" font-size="10.5" font-weight="400">discount_applied</text>
+<text x="3568" y="1375" text-anchor="end" fill="#64748b" font-size="9.5">NUMERIC</text>
+<text x="3322" y="1391" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3342" y="1391" fill="#0f172a" font-size="10.5" font-weight="400">used_at</text>
+<text x="3568" y="1391" text-anchor="end" fill="#64748b" font-size="9.5">TIMESTAMP</text>
+<text x="3342" y="1407" fill="#64748b" font-size="9.5" font-style="italic">+ 1 more columns</text>
+<rect x="2758" y="1432" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="2758" y="1432" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="2758" y="1450" width="262" height="8" fill="#1e293b"/>
+<text x="2768" y="1449" fill="#f8fafc" font-size="11.5" font-weight="700">financial_ledger</text>
+<text x="3012" y="1449" text-anchor="end" fill="#94a3b8" font-size="10">7c</text>
+<text x="2766" y="1473" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="2786" y="1473" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="3012" y="1473" text-anchor="end" fill="#64748b" font-size="9.5">BIGINT</text>
+<text x="2766" y="1489" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2786" y="1489" fill="#0f172a" font-size="10.5" font-weight="400">table_name</text>
+<text x="3012" y="1489" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="2766" y="1505" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2786" y="1505" fill="#0f172a" font-size="10.5" font-weight="400">operation</text>
+<text x="3012" y="1505" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="2766" y="1521" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2786" y="1521" fill="#0f172a" font-size="10.5" font-weight="400">database_actor</text>
+<text x="3012" y="1521" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<text x="2766" y="1537" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2786" y="1537" fill="#0f172a" font-size="10.5" font-weight="400">recorded_at</text>
+<text x="3012" y="1537" text-anchor="end" fill="#64748b" font-size="9.5">TIMESTAMPT</text>
+<text x="2786" y="1553" fill="#64748b" font-size="9.5" font-style="italic">+ 2 more columns</text>
+<rect x="3036" y="1432" width="262" height="116" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="3036" y="1432" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="3036" y="1450" width="262" height="8" fill="#1e293b"/>
+<text x="3046" y="1449" fill="#f8fafc" font-size="11.5" font-weight="700">webhook_events</text>
+<text x="3290" y="1449" text-anchor="end" fill="#94a3b8" font-size="10">5c</text>
+<text x="3044" y="1473" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="3064" y="1473" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="3290" y="1473" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="3044" y="1489" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3064" y="1489" fill="#0f172a" font-size="10.5" font-weight="400">processed_at</text>
+<text x="3290" y="1489" text-anchor="end" fill="#64748b" font-size="9.5">TIMESTAMP</text>
+<text x="3044" y="1505" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3064" y="1505" fill="#0f172a" font-size="10.5" font-weight="400">event_type</text>
+<text x="3290" y="1505" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="3044" y="1521" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3064" y="1521" fill="#0f172a" font-size="10.5" font-weight="400">event_id</text>
+<text x="3290" y="1521" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="3044" y="1537" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3064" y="1537" fill="#0f172a" font-size="10.5" font-weight="400">payload</text>
+<text x="3290" y="1537" text-anchor="end" fill="#64748b" font-size="9.5">TEXT</text>
+<rect x="3314" y="1432" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="3314" y="1432" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="3314" y="1450" width="262" height="8" fill="#1e293b"/>
+<text x="3324" y="1449" fill="#f8fafc" font-size="11.5" font-weight="700">instructor_earnings</text>
+<text x="3568" y="1449" text-anchor="end" fill="#94a3b8" font-size="10">9c</text>
+<text x="3322" y="1473" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="3342" y="1473" fill="#0f172a" font-size="10.5" font-weight="400">course_id</text>
+<text x="3568" y="1473" text-anchor="end" fill="#2563eb" font-size="9.5">→ courses</text>
+<text x="3322" y="1489" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="3342" y="1489" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="3568" y="1489" text-anchor="end" fill="#64748b" font-size="9.5">INTEGER</text>
+<text x="3322" y="1505" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="3342" y="1505" fill="#0f172a" font-size="10.5" font-weight="400">instructor_id</text>
+<text x="3568" y="1505" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="3322" y="1521" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="3342" y="1521" fill="#0f172a" font-size="10.5" font-weight="400">payment_id</text>
+<text x="3568" y="1521" text-anchor="end" fill="#2563eb" font-size="9.5">→ payments</text>
+<text x="3322" y="1537" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3342" y="1537" fill="#0f172a" font-size="10.5" font-weight="400">gross_amount</text>
+<text x="3568" y="1537" text-anchor="end" fill="#64748b" font-size="9.5">NUMERIC</text>
+<text x="3342" y="1553" fill="#64748b" font-size="9.5" font-style="italic">+ 4 more columns</text>
+<rect x="2758" y="1578" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="2758" y="1578" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="2758" y="1596" width="262" height="8" fill="#1e293b"/>
+<text x="2768" y="1595" fill="#f8fafc" font-size="11.5" font-weight="700">instructor_payouts</text>
+<text x="3012" y="1595" text-anchor="end" fill="#94a3b8" font-size="10">23c</text>
+<text x="2766" y="1619" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="2786" y="1619" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="3012" y="1619" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="2766" y="1635" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="2786" y="1635" fill="#0f172a" font-size="10.5" font-weight="400">instructor_id</text>
+<text x="3012" y="1635" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="2766" y="1651" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2786" y="1651" fill="#0f172a" font-size="10.5" font-weight="400">gateway_reference</text>
+<text x="3012" y="1651" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="2766" y="1667" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2786" y="1667" fill="#0f172a" font-size="10.5" font-weight="400">amount</text>
+<text x="3012" y="1667" text-anchor="end" fill="#64748b" font-size="9.5">NUMERIC</text>
+<text x="2766" y="1683" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="2786" y="1683" fill="#0f172a" font-size="10.5" font-weight="400">gross_royalty</text>
+<text x="3012" y="1683" text-anchor="end" fill="#64748b" font-size="9.5">NUMERIC</text>
+<text x="2786" y="1699" fill="#64748b" font-size="9.5" font-style="italic">+ 18 more columns</text>
+<rect x="3036" y="1578" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="3036" y="1578" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="3036" y="1596" width="262" height="8" fill="#1e293b"/>
+<text x="3046" y="1595" fill="#f8fafc" font-size="11.5" font-weight="700">instructor_payout_accounts</text>
+<text x="3290" y="1595" text-anchor="end" fill="#94a3b8" font-size="10">25c</text>
+<text x="3044" y="1619" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="3064" y="1619" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="3290" y="1619" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="3044" y="1635" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="3064" y="1635" fill="#0f172a" font-size="10.5" font-weight="400">instructor_id</text>
+<text x="3290" y="1635" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="3044" y="1651" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="3064" y="1651" fill="#0f172a" font-size="10.5" font-weight="400">verified_by</text>
+<text x="3290" y="1651" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="3044" y="1667" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3064" y="1667" fill="#0f172a" font-size="10.5" font-weight="400">account_type</text>
+<text x="3290" y="1667" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="3044" y="1683" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3064" y="1683" fill="#0f172a" font-size="10.5" font-weight="400">account_holder_name</text>
+<text x="3290" y="1683" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="3064" y="1699" fill="#64748b" font-size="9.5" font-style="italic">+ 20 more columns</text>
+<rect x="3314" y="1578" width="262" height="132" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+<rect x="3314" y="1578" width="262" height="26" rx="8" fill="#1e293b"/>
+<rect x="3314" y="1596" width="262" height="8" fill="#1e293b"/>
+<text x="3324" y="1595" fill="#f8fafc" font-size="11.5" font-weight="700">instructor_payout_stateme..</text>
+<text x="3568" y="1595" text-anchor="end" fill="#94a3b8" font-size="10">36c</text>
+<text x="3322" y="1619" fill="#d97706" font-size="9.5" font-weight="700">PK</text>
+<text x="3342" y="1619" fill="#0f172a" font-size="10.5" font-weight="600">id</text>
+<text x="3568" y="1619" text-anchor="end" fill="#64748b" font-size="9.5">SERIAL</text>
+<text x="3322" y="1635" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="3342" y="1635" fill="#0f172a" font-size="10.5" font-weight="400">instructor_id</text>
+<text x="3568" y="1635" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="3322" y="1651" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="3342" y="1651" fill="#0f172a" font-size="10.5" font-weight="400">supersedes_stateme..</text>
+<text x="3568" y="1651" text-anchor="end" fill="#2563eb" font-size="9.5">→ instructor_..</text>
+<text x="3322" y="1667" fill="#2563eb" font-size="9.5" font-weight="700">FK</text>
+<text x="3342" y="1667" fill="#0f172a" font-size="10.5" font-weight="400">issued_by</text>
+<text x="3568" y="1667" text-anchor="end" fill="#2563eb" font-size="9.5">→ users</text>
+<text x="3322" y="1683" fill="#64748b" font-size="9.5" font-weight="700">  </text>
+<text x="3342" y="1683" fill="#0f172a" font-size="10.5" font-weight="400">statement_number</text>
+<text x="3568" y="1683" text-anchor="end" fill="#64748b" font-size="9.5">VARCHAR</text>
+<text x="3342" y="1699" fill="#64748b" font-size="9.5" font-style="italic">+ 31 more columns</text>
+</svg>

@@ -73,6 +73,7 @@ Notes - personal/
 .classpath
 .project
 CLAUDE.md
+*.jsonl
 target/
 
 # Python artifacts

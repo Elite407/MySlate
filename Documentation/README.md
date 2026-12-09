@@ -32,6 +32,8 @@ Documentation/
 │   ├── role-based-functionality-matrix.md      # Matrix linking each role to controllers, services, and UI
 │   ├── codebase-functionality-review.md        # Complete implementation audit and clickable file links
 │   ├── database-architecture.md                # Schema documentation, tables, constraints, relations
+│   ├── RELATIONAL_SCHEMA.svg                   # Full relational schema diagram (vector)
+│   ├── RELATIONAL_SCHEMA.jpg                   # Full relational schema diagram (raster)
 │   ├── why-spring-boot-for-ai-rag.md           # Rationale: Enterprise Java 21 vs. script-based backends
 │   └── deployment-platform-comparison.md       # Cloud deployment trade-offs (Neon, GHCR, Render, AWS)
 │
@@ -39,8 +41,16 @@ Documentation/
 │   ├── phase1-user-management-and-approvals.md # Admin governance implementation plan
 │   └── phase2-course-governance.md             # Course review and quality gate implementation plan
 │
-├── guides-and-reports/                         # Audit reports, test coverage & playbooks
-│   ├── test-coverage-report.md                 # JaCoCo test execution & code coverage metrics
+├── testing-and-performance/                    # Test coverage & performance engineering
+│   ├── 01-unit-and-integration-coverage.md     # JaCoCo test execution & 94% code coverage metrics (541 tests)
+│   ├── 02-api-latency-benchmarking.md          # P50, P90, P95, P99 latency distribution & SLO targets
+│   ├── 03-hikaricp-pool-tuning-and-benchmarking.md # HikariCP pool sizing, Neon SSL tuning & saturation stress
+│   ├── 04-database-and-query-performance.md    # N+1 query prevention, indexes, and EXPLAIN profiling
+│   ├── NFR_Test_Report.md                      # Non-functional requirement test execution report & proof
+│   ├── GUI_Testing_Report.md                   # End-to-end desktop & mobile GUI verification report
+│   └── nfr-screenshots/                        # Captured terminal outputs for Java/Python NFR test suites
+│
+├── guides-and-reports/                         # Audit reports, theory & playbooks
 │   ├── project-theory-guide.md                 # Theoretical concepts quick-reference
 │   ├── repo-comparison-analysis.md             # Comparative analysis against production LMSs
 │   ├── resume-metrics-playbook.md              # Engineering metrics, numbers, and impact highlights
@@ -72,3 +82,4 @@ Documentation/
 | **Engagement & Alerts**| [`04-engagement-and-analytics.md`](file:///d:/Project/MySlate/Documentation/features/04-engagement-and-analytics.md) | Notification drawer, discussion threads, student rosters |
 | **Admin Governance**   | [`05-admin-governance.md`](file:///d:/Project/MySlate/Documentation/features/05-admin-governance.md) | `AdminController`, `AdminDashboard.jsx`, user suspensions |
 | **AI RAG Assistant**   | [`06-ai-rag-tutor.md`](file:///d:/Project/MySlate/Documentation/features/06-ai-rag-tutor.md) | `pgvector` schema design, transcript chunking, video jump links |
+

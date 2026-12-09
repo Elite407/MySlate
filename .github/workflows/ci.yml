@@ -2,9 +2,9 @@ name: Continuous Integration (CI)
 
 on:
   push:
-    branches: [ "main", "pranamya" ]
+    branches: [ "**" ]
   pull_request:
-    branches: [ "main", "pranamya" ]
+    branches: [ "**" ]
   workflow_dispatch:
 
 concurrency:
@@ -31,6 +31,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Detect modified paths
         id: filter
@@ -49,7 +51,12 @@ jobs:
               - '.github/workflows/ci.yml'
             docker:
               - '**/Dockerfile'
+              - '**/Dockerfile*'
+              - '**/.dockerignore'
               - 'docker-compose*.yml'
+              - 'frontend/slate-react/nginx.conf'
+              - 'backend/pom.xml'
+              - 'frontend/slate-react/package*.json'
               - '.github/workflows/ci.yml'
 
   security-secret-scan:
@@ -60,7 +67,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 50
+          fetch-depth: 0
 
       - name: Run Gitleaks secret detection
         uses: gitleaks/gitleaks-action@v2
@@ -79,7 +86,7 @@ jobs:
     if: ${{ needs.detect-changes.outputs.frontend == 'true' || github.event_name == 'workflow_dispatch' }}
     defaults:
       run:
-        working-directory: ./frontend/focotech-react
+        working-directory: ./frontend/slate-react
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -89,7 +96,7 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
-          cache-dependency-path: './frontend/focotech-react/package-lock.json'
+          cache-dependency-path: './frontend/slate-react/package-lock.json'
 
       - name: Install dependencies
         run: npm ci
@@ -107,8 +114,6 @@ jobs:
     name: Backend / PostgreSQL & Maven Tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: detect-changes
-    if: ${{ needs.detect-changes.outputs.backend == 'true' || needs.detect-changes.outputs.database == 'true' || github.event_name == 'workflow_dispatch' }}
 
     services:
       postgres:
@@ -120,7 +125,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U postgres -d olp_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 5
@@ -138,12 +143,24 @@ jobs:
 
       - name: Initialize PostgreSQL Test Database with Schema, Indexes and Seed
         run: |
-          echo "Applying 01-schema.sql..."
-          PGPASSWORD=postgres psql -h localhost -p 5432 -U postgres -d olp_test -f db/01-schema.sql
-          echo "Applying 02-indexes.sql..."
-          PGPASSWORD=postgres psql -h localhost -p 5432 -U postgres -d olp_test -f db/02-indexes.sql
+          echo "Applying canonical 01-schema.sql..."
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d olp_test -f db/01-schema.sql
+          echo "Applying canonical 02-indexes.sql..."
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d olp_test -f db/02-indexes.sql
           echo "Applying 03-seed.sql..."
-          PGPASSWORD=postgres psql -h localhost -p 5432 -U postgres -d olp_test -f db/03-seed.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d olp_test -f db/03-seed.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d olp_test -f db/04-payment-schema.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d olp_test -f db/migrations/20261110-payment-claims.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d olp_test -f db/migrations/20261110-payment-hardening.sql
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d olp_test -f db/migrations/20261111-payment-completion.sql
+          if [ -f db/phase1-student-exams.sql ]; then
+            echo "Applying Phase 1 student exam schema..."
+            PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d olp_test -f db/phase1-student-exams.sql
+          fi
+          if [ -f db/04-student-study-schedule.sql ]; then
+            echo "Applying Phase 4 student study schedule schema..."
+            PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d olp_test -f db/04-student-study-schedule.sql
+          fi
           echo "PostgreSQL schema successfully initialized."
 
       - name: Run Maven Tests against PostgreSQL
@@ -154,7 +171,61 @@ jobs:
           SPRING_DATASOURCE_PASSWORD: postgres
           JWT_SECRET: dGVzdC1qd3Qtc2VjcmV0LWZvci1jaS1waXBlbGluZS12YWxpZGF0aW9uMTIzNDU2
           JWT_EXPIRATION_MS: '86400000'
-        run: mvn test -B
+        run: |
+          mvn test -B
+          if ls ../ops/payments/test_*.py >/dev/null 2>&1 && [ -f src/test/java/com/olp/service/PaymentServiceTest.java ]; then
+            python3 scripts/check-payment-coverage.py
+            python3 -m unittest discover -s ../ops/payments -p 'test_*.py'
+          else
+            echo "Full payment coverage checks run after the feature layer is added."
+          fi
+
+      - name: Render Production Boot & Health Smoke Test (Flyway + Hibernate + Spring Boot)
+        working-directory: ./backend
+        env:
+          SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/olp_render_smoke
+          SPRING_DATASOURCE_USERNAME: postgres
+          SPRING_DATASOURCE_PASSWORD: postgres
+          JWT_SECRET: dGVzdC1qd3Qtc2VjcmV0LWZvci1jaS1waXBlbGluZS12YWxpZGF0aW9uMTIzNDU2
+          JWT_EXPIRATION_MS: '86400000'
+          PORT: '18080'
+          MANAGEMENT_HEALTH_REDIS_ENABLED: 'false'
+          MANAGEMENT_HEALTH_MAIL_ENABLED: 'false'
+        run: |
+          echo "Creating clean PostgreSQL database for Render boot smoke test..."
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -c "DROP DATABASE IF EXISTS olp_render_smoke;"
+          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -c "CREATE DATABASE olp_render_smoke;"
+
+          if [ ! -f src/main/resources/application.properties ]; then
+            cp src/main/resources/application.properties.example src/main/resources/application.properties
+          fi
+
+          echo "Packaging production JAR (matching backend/Dockerfile)..."
+          mvn package -DskipTests -B
+
+          echo "Starting production JAR against clean Flyway-managed PostgreSQL..."
+          java -jar target/backend-0.0.1-SNAPSHOT.jar > render-smoke.log 2>&1 &
+          APP_PID=$!
+          trap "kill $APP_PID 2>/dev/null || true" EXIT
+
+          for i in $(seq 1 45); do
+            if ! kill -0 "$APP_PID" 2>/dev/null; then
+              echo "ERROR: Backend process exited prematurely during Render smoke test!"
+              cat render-smoke.log
+              exit 1
+            fi
+            STATUS=$(curl -s -o /tmp/health.json -w "%{http_code}" http://127.0.0.1:18080/actuator/health || true)
+            if [ "$STATUS" = "200" ] && grep -q '"UP"' /tmp/health.json; then
+              echo "SUCCESS: Production JAR booted and /actuator/health returned 200 UP:"
+              cat /tmp/health.json
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "ERROR: Timed out waiting for /actuator/health to return 200 UP."
+          cat render-smoke.log
+          exit 1
 
   # ============================================================================
   # 3. Docker Container Build Validation
@@ -185,8 +256,8 @@ jobs:
       - name: Validate Frontend Dockerfile
         uses: docker/build-push-action@v6
         with:
-          context: ./frontend/focotech-react
-          file: ./frontend/focotech-react/Dockerfile
+          context: ./frontend/slate-react
+          file: ./frontend/slate-react/Dockerfile
           push: false
           tags: frontend:test
           cache-from: type=gha,scope=frontend
@@ -211,7 +282,11 @@ jobs:
           echo "container-validation: ${{ needs.container-validation.result }}"
           echo "==========================="
 
-          is_ok() {
+          is_required_ok() {
+            [ "$1" = "success" ]
+          }
+
+          is_optional_ok() {
             case "$1" in
               success|skipped) return 0 ;;
               *) return 1 ;;
@@ -219,13 +294,14 @@ jobs:
           }
 
           FAILED=""
-          ! is_ok "${{ needs.frontend-check.result }}" && FAILED="$FAILED frontend-check"
-          ! is_ok "${{ needs.backend-and-db-tests.result }}" && FAILED="$FAILED backend-and-db-tests"
-          ! is_ok "${{ needs.container-validation.result }}" && FAILED="$FAILED container-validation"
+          ! is_required_ok "${{ needs.detect-changes.result }}" && FAILED="$FAILED detect-changes"
+          ! is_required_ok "${{ needs.security-secret-scan.result }}" && FAILED="$FAILED security-secret-scan"
+          ! is_required_ok "${{ needs.backend-and-db-tests.result }}" && FAILED="$FAILED backend-and-db-tests"
+          ! is_optional_ok "${{ needs.frontend-check.result }}" && FAILED="$FAILED frontend-check"
+          ! is_optional_ok "${{ needs.container-validation.result }}" && FAILED="$FAILED container-validation"
 
           if [ -n "$FAILED" ]; then
             echo "CI Quality Gate FAILED: The following job(s) did not succeed: $FAILED"
             exit 1
           fi
-          echo "CI Quality Gate PASSED: All triggered validation jobs succeeded."
-
+          echo "CI Quality Gate PASSED: All required checks and triggered validation jobs succeeded."
