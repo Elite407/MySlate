@@ -1,5 +1,8 @@
 # MySlate — verification findings and implementation plan
 
+> [!NOTE]
+> **Active Strategy Pivot (2026-12-15 — Option B Selected):** This checklist was authored during the Nov 16 enterprise-LMS portfolio audit (`archive/lms-v1-snapshot`). Active engineering now follows **Option B Only** — repositioning **MySlate** as a consumer K–3 Private AI Tutor — tracked in [implementation_plan.md](file:///d:/Project/MySlate/implementation_plan.md) and [yc-privatter-k3-tutor-strategy.md](file:///d:/Project/MySlate/Documentation/plans/yc-privatter-k3-tutor-strategy.md). The verification/reconciliation rules below still apply before publishing any benchmark claims on the portfolio or README.
+
 Last updated: 2026-11-16. Repo: https://github.com/Elite407/MySlate (private, MIT)
 Audited from a clone of both branches at `pushedAt` 2026-11-09.
 Companion files: `PORTFOLIO_TODO.md` (site-wide), `FTFD_TODO.md`.

@@ -1,6 +1,12 @@
 # MySlate — Functional Requirements Implementation Roadmap
 
-Working document for implementing the remaining scope of MySlate. Every FR from
+> [!NOTE]
+> **Option B Startup Pivot Notice (2026-12-15):** MySlate has pivoted exclusively to **Option B — K–3 Private AI Tutor (YC "The Privatter" wedge)**. See [implementation_plan.md](file:///d:/Project/MySlate/implementation_plan.md) and [yc-privatter-k3-tutor-strategy.md](file:///d:/Project/MySlate/Documentation/plans/yc-privatter-k3-tutor-strategy.md). The FR inventory below remains preserved as the enterprise LMS baseline (tag `archive/lms-v1-snapshot`), classified as follows for active development:
+> - **Reused / Repurposed (Startup Core):** `A1` Auth (`PARENT` + zero-PII child profiles), `A4`/`A7` Adaptive Quizzes & Mastery Progression (`MasteryService`, `AdaptiveQuizService`), `A10` Streaks/Badges only (no public leaderboards), `A11` AI Tutor & Diagnostic Engine, `A27` Compliance/Settings, `A28` Family Subscription Billing (`PaymentSubscriptionService`).
+> - **Internal Curriculum Tooling Only:** `A14`–`A16`, `A24` (internal skill-tree & atomic subtopic authoring).
+> - **Frozen / Sunset from Public Startup UI:** `A2`–`A3` MOOC Catalog Storefront, `A5`/`A8` Proctored Exam Hall & Webcam Monitoring, `A9` Course Forums, `A12` University Certificates, `A13`/`A17`/`A18`/`A21`–`A23`/`A25`–`A26` Marketplace Instructor Onboarding, Payouts, Royalties & Coupons.
+
+Working document for auditing the original LMS requirements baseline of MySlate. Every FR from
 `Documentation/specifications/functional-requirements.md` is listed with a one-line description, an
 inferred status, and a concrete note on what building it involves. Part B adds the
 product-completeness items that are not in the FR list but are needed before the platform reads as
