@@ -135,3 +135,4 @@ CREATE TABLE certificates (
 | `PUT` | `/api/instructor/disputes/{id}/resolve` | Instructor | Accept or reject dispute with comment |
 | `GET` | `/api/student/certificates/course/{id}` | Student | Check certificate eligibility and claim |
 | `GET` | `/api/public/verify/{certificateCode}` | Public | Public certificate authenticity verification |
+

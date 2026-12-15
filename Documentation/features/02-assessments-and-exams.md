@@ -166,3 +166,4 @@ CREATE TABLE proctoring_incidents (
 | `POST` | `/api/student/exams/{attemptId}/telemetry` | Student | Log proctoring incident (`TAB_SWITCH`) |
 | `POST` | `/api/student/exams/{attemptId}/submit` | Student | Finalize exam submission |
 | `GET` | `/api/student/exams/{attemptId}/result` | Student | View score and breakdown (if released) |
+

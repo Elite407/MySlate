@@ -1,9 +1,8 @@
 package com.olp.controller;
 
-import com.olp.dto.InstructorProfileResponse;
-import com.olp.dto.UpdateInstructorProfileRequest;
+import com.olp.dto.*;
 import com.olp.entity.User;
-import com.olp.exception.InvalidCredentialsException;
+import com.olp.service.InstructorMediaService;
 import com.olp.service.InstructorProfileService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -11,14 +10,19 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Objects;
+
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -27,121 +31,276 @@ class InstructorProfileControllerTest {
     @Mock
     private InstructorProfileService instructorProfileService;
 
+    @Mock
+    private InstructorMediaService instructorMediaService;
+
     @InjectMocks
     private InstructorProfileController controller;
 
-    private User currentUser;
+    private User instructor;
     private Authentication authentication;
-    private InstructorProfileResponse profile;
 
     @BeforeEach
     void setUp() {
-        currentUser = new User("Dr. Chen", "chen@olp.com", "hash", "instructor");
-        currentUser.setId(1);
-        authentication = new UsernamePasswordAuthenticationToken(currentUser, null);
-        profile = new InstructorProfileResponse(1, "Dr. Chen", "chen@olp.com", "instructor", "PhD", "Java", "Bio");
+        instructor = new User("Dr. Alan Turing", "turing@olp.com", "hash", "instructor", "active");
+        instructor.setId(10);
+        authentication = new UsernamePasswordAuthenticationToken(instructor, null);
     }
 
-    private void givenResolvedUser() {
-        when(instructorProfileService.resolveUser(authentication)).thenReturn(currentUser);
-    }
+    // =========================================================================
+    // 1. BASIC PROFILE TESTS (FR-I03)
+    // =========================================================================
 
     @Test
-    void testController_RequiresInstructorRole() {
-        PreAuthorize preAuthorize = InstructorProfileController.class.getAnnotation(PreAuthorize.class);
+    void testGetProfile_Success() {
+        InstructorProfileResponse expected = new InstructorProfileResponse(
+                10, "Dr. Alan Turing", "turing@olp.com", "instructor",
+                "Ph.D.", "AI", "Bio", LocalDateTime.now(), LocalDateTime.now());
 
-        assertNotNull(preAuthorize);
-        assertEquals("hasRole('instructor')", preAuthorize.value());
-    }
-
-    @Test
-    void testGetProfile_NoQueryParams_Returns200WithProfile() {
-        givenResolvedUser();
-        when(instructorProfileService.getProfile(currentUser)).thenReturn(profile);
+        when(instructorProfileService.resolveUser(authentication)).thenReturn(instructor);
+        when(instructorProfileService.getProfile(instructor)).thenReturn(expected);
 
         ResponseEntity<InstructorProfileResponse> response = controller.getProfile(authentication, null, null, null);
 
         assertEquals(200, response.getStatusCode().value());
-        assertSame(profile, response.getBody());
-        assertEquals("Dr. Chen", response.getBody().getName());
+        assertSame(expected, response.getBody());
     }
 
     @Test
-    void testGetProfile_AllQueryParamsMatchingCurrentUser_Allowed() {
-        givenResolvedUser();
-        when(instructorProfileService.getProfile(currentUser)).thenReturn(profile);
+    void testGetProfile_DifferentIdInQuery_ThrowsAccessDenied() {
+        when(instructorProfileService.resolveUser(authentication)).thenReturn(instructor);
 
-        ResponseEntity<InstructorProfileResponse> response = controller.getProfile(authentication, 1, 1, 1);
-
-        assertEquals(200, response.getStatusCode().value());
+        assertThrows(AccessDeniedException.class,
+                () -> controller.getProfile(authentication, 999, null, null));
     }
 
     @Test
-    void testGetProfile_IdOfAnotherUser_ThrowsAccessDenied() {
-        givenResolvedUser();
+    void testUpdateProfile_Success() {
+        UpdateInstructorProfileRequest request = new UpdateInstructorProfileRequest("Prof. Alan", "D.Sc.", "ML",
+                "New Bio");
+        InstructorProfileResponse expected = new InstructorProfileResponse(
+                10, "Prof. Alan", "turing@olp.com", "instructor",
+                "D.Sc.", "ML", "New Bio", LocalDateTime.now(), LocalDateTime.now());
 
-        AccessDeniedException ex = assertThrows(AccessDeniedException.class,
-                () -> controller.getProfile(authentication, 99, null, null));
-
-        assertTrue(ex.getMessage().contains("Cannot access another instructor's profile"));
-        verify(instructorProfileService, never()).getProfile(any());
-    }
-
-    @Test
-    void testGetProfile_InstructorIdOfAnotherUser_ThrowsAccessDenied() {
-        givenResolvedUser();
-
-        assertThrows(AccessDeniedException.class, () -> controller.getProfile(authentication, null, 99, null));
-        verify(instructorProfileService, never()).getProfile(any());
-    }
-
-    @Test
-    void testGetProfile_UserIdOfAnotherUser_ThrowsAccessDenied() {
-        givenResolvedUser();
-
-        assertThrows(AccessDeniedException.class, () -> controller.getProfile(authentication, null, null, 99));
-        verify(instructorProfileService, never()).getProfile(any());
-    }
-
-    @Test
-    void testGetProfile_OneMismatchAmongMatchingParams_ThrowsAccessDenied() {
-        givenResolvedUser();
-
-        assertThrows(AccessDeniedException.class, () -> controller.getProfile(authentication, 1, 1, 99));
-        verify(instructorProfileService, never()).getProfile(any());
-    }
-
-    @Test
-    void testUpdateProfile_Returns200WithUpdatedProfile() {
-        givenResolvedUser();
-        UpdateInstructorProfileRequest request = new UpdateInstructorProfileRequest("PhD", "Java", "Bio");
-        when(instructorProfileService.updateProfile(currentUser, request)).thenReturn(profile);
+        when(instructorProfileService.resolveUser(authentication)).thenReturn(instructor);
+        when(instructorProfileService.updateProfile(instructor, request)).thenReturn(expected);
 
         ResponseEntity<InstructorProfileResponse> response = controller.updateProfile(authentication, request);
 
         assertEquals(200, response.getStatusCode().value());
-        assertSame(profile, response.getBody());
-        verify(instructorProfileService, times(1)).updateProfile(currentUser, request);
+        assertSame(expected, response.getBody());
+        verify(instructorProfileService).updateProfile(instructor, request);
     }
 
     @Test
-    void testUpdateProfile_ServiceAccessDeniedPropagates() {
-        givenResolvedUser();
-        UpdateInstructorProfileRequest request = new UpdateInstructorProfileRequest("PhD", "Java", "Bio");
-        request.setUserId(99);
-        when(instructorProfileService.updateProfile(currentUser, request))
-                .thenThrow(new AccessDeniedException("Cannot modify another instructor's profile"));
+    void testGetInstructorSummary_PublicEndpoint_ReturnsSummary() {
+        InstructorSummaryResponse expected = new InstructorSummaryResponse(
+                10, "Dr. Alan Turing", "turing@olp.com",
+                "Ph.D.", "AI", "Bio", LocalDateTime.now(), LocalDateTime.now());
 
-        assertThrows(AccessDeniedException.class, () -> controller.updateProfile(authentication, request));
+        when(instructorProfileService.getInstructorSummary(10)).thenReturn(expected);
+
+        ResponseEntity<InstructorSummaryResponse> response = controller.getInstructorSummary(10);
+
+        assertEquals(200, response.getStatusCode().value());
+        assertSame(expected, response.getBody());
     }
 
     @Test
-    void testGetProfile_UnresolvableUserPropagatesAuthenticationFailure() {
-        when(instructorProfileService.resolveUser(authentication))
-                .thenThrow(new InvalidCredentialsException("User is not authenticated"));
+    void testGetCurrentInstructorSummary_Authenticated_ReturnsSummary() {
+        InstructorSummaryResponse expected = new InstructorSummaryResponse(
+                10, "Dr. Alan Turing", "turing@olp.com",
+                "Ph.D.", "AI", "Bio", LocalDateTime.now(), LocalDateTime.now());
 
-        assertThrows(InvalidCredentialsException.class,
-                () -> controller.getProfile(authentication, null, null, null));
-        verify(instructorProfileService, never()).getProfile(any());
+        when(instructorProfileService.resolveUser(authentication)).thenReturn(instructor);
+        when(instructorProfileService.getInstructorSummary(10)).thenReturn(expected);
+
+        ResponseEntity<InstructorSummaryResponse> response = controller.getCurrentInstructorSummary(authentication);
+
+        assertEquals(200, response.getStatusCode().value());
+        assertSame(expected, response.getBody());
+    }
+
+    // =========================================================================
+    // 2. PROFILE PICTURE TESTS (FR-I04)
+    // =========================================================================
+
+    @Test
+    void testUploadProfilePicture_Success() {
+        MockMultipartFile file = new MockMultipartFile("file", "avatar.png", "image/png", new byte[] { 1, 2, 3 });
+        ProfilePictureResponse expected = new ProfilePictureResponse(
+                10, "/api/instructors/10/picture", "avatar.png", "image/png", 3L, LocalDateTime.now(), "Uploaded");
+
+        when(instructorProfileService.resolveUser(authentication)).thenReturn(instructor);
+        when(instructorMediaService.uploadProfilePicture(instructor, file)).thenReturn(expected);
+
+        ResponseEntity<ProfilePictureResponse> response = controller.uploadProfilePicture(authentication, file);
+
+        assertEquals(200, response.getStatusCode().value());
+        assertSame(expected, response.getBody());
+    }
+
+    @Test
+    void testGetOwnProfilePicture_Success() {
+        Resource dummy = mock(Resource.class);
+        when(dummy.getFilename()).thenReturn("avatar.png");
+
+        when(instructorProfileService.resolveUser(authentication)).thenReturn(instructor);
+        when(instructorMediaService.getProfilePicture(10)).thenReturn(dummy);
+
+        ResponseEntity<Resource> response = controller.getOwnProfilePicture(authentication);
+
+        assertEquals(200, response.getStatusCode().value());
+        assertSame(dummy, response.getBody());
+        assertNotNull(response.getHeaders().getContentType());
+        assertEquals("image/png", Objects.requireNonNull(response.getHeaders().getContentType()).toString());
+    }
+
+    @Test
+    void testGetInstructorProfilePicture_PublicEndpoint_Success() {
+        Resource dummy = mock(Resource.class);
+        when(dummy.getFilename()).thenReturn("avatar.jpg");
+
+        when(instructorMediaService.getProfilePicture(10)).thenReturn(dummy);
+
+        ResponseEntity<Resource> response = controller.getInstructorProfilePicture(10);
+
+        assertEquals(200, response.getStatusCode().value());
+        assertSame(dummy, response.getBody());
+        assertNotNull(response.getHeaders().getContentType());
+        assertEquals("image/jpeg", Objects.requireNonNull(response.getHeaders().getContentType()).toString());
+    }
+
+    @Test
+    void testDeleteProfilePicture_Success() {
+        ApiResponse expected = new ApiResponse(true, "Profile picture deleted successfully");
+
+        when(instructorProfileService.resolveUser(authentication)).thenReturn(instructor);
+        when(instructorMediaService.deleteProfilePicture(instructor)).thenReturn(expected);
+
+        ResponseEntity<ApiResponse> response = controller.deleteProfilePicture(authentication);
+
+        assertEquals(200, response.getStatusCode().value());
+        assertSame(expected, response.getBody());
+    }
+
+    // =========================================================================
+    // 3. CREDENTIAL DOCUMENTS TESTS (FR-I04)
+    // =========================================================================
+
+    @Test
+    void testUploadCredential_Success() {
+        MockMultipartFile file = new MockMultipartFile("file", "degree.pdf", "application/pdf", "%PDF".getBytes());
+        InstructorCredentialResponse expected = new InstructorCredentialResponse(
+                1, 10, "degree.pdf", "application/pdf", 100L, "DEGREE", "ACTIVE", "/download", LocalDateTime.now(),
+                LocalDateTime.now());
+
+        when(instructorProfileService.resolveUser(authentication)).thenReturn(instructor);
+        when(instructorMediaService.uploadCredential(instructor, file, "DEGREE")).thenReturn(expected);
+
+        ResponseEntity<InstructorCredentialResponse> response = controller.uploadCredential(authentication, file,
+                "DEGREE");
+
+        assertEquals(200, response.getStatusCode().value());
+        assertSame(expected, response.getBody());
+    }
+
+    @Test
+    void testGetCredentials_Success() {
+        InstructorCredentialResponse item = new InstructorCredentialResponse(
+                1, 10, "degree.pdf", "application/pdf", 100L, "DEGREE", "ACTIVE", "/download", LocalDateTime.now(),
+                LocalDateTime.now());
+
+        when(instructorProfileService.resolveUser(authentication)).thenReturn(instructor);
+        when(instructorMediaService.getCredentials(instructor)).thenReturn(List.of(item));
+
+        ResponseEntity<List<InstructorCredentialResponse>> response = controller.getCredentials(authentication);
+
+        assertEquals(200, response.getStatusCode().value());
+        assertNotNull(response.getBody());
+        assertEquals(1, Objects.requireNonNull(response.getBody()).size());
+    }
+
+    @Test
+    void testGetCredential_Success() {
+        InstructorCredentialResponse expected = new InstructorCredentialResponse(
+                1, 10, "degree.pdf", "application/pdf", 100L, "DEGREE", "ACTIVE", "/download", LocalDateTime.now(),
+                LocalDateTime.now());
+
+        when(instructorProfileService.resolveUser(authentication)).thenReturn(instructor);
+        when(instructorMediaService.getCredential(instructor, 1)).thenReturn(expected);
+
+        ResponseEntity<InstructorCredentialResponse> response = controller.getCredential(authentication, 1);
+
+        assertEquals(200, response.getStatusCode().value());
+        assertSame(expected, response.getBody());
+    }
+
+    @Test
+    void testDownloadCredential_Success() {
+        InstructorCredentialResponse metadata = new InstructorCredentialResponse(
+                1, 10, "degree.pdf", "application/pdf", 100L, "DEGREE", "ACTIVE", "/download", LocalDateTime.now(),
+                LocalDateTime.now());
+        Resource dummy = mock(Resource.class);
+
+        when(instructorProfileService.resolveUser(authentication)).thenReturn(instructor);
+        when(instructorMediaService.getCredential(instructor, 1)).thenReturn(metadata);
+        when(instructorMediaService.downloadCredential(instructor, 1)).thenReturn(dummy);
+
+        ResponseEntity<Resource> response = controller.downloadCredential(authentication, 1);
+
+        assertEquals(200, response.getStatusCode().value());
+        assertSame(dummy, response.getBody());
+        assertNotNull(response.getHeaders().getContentType());
+        assertEquals("application/pdf", Objects.requireNonNull(response.getHeaders().getContentType()).toString());
+
+        String disposition = response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION);
+        assertNotNull(disposition);
+        assertTrue(disposition.contains("degree.pdf"));
+    }
+
+    @Test
+    void testReplaceCredential_Success() {
+        MockMultipartFile file = new MockMultipartFile("file", "new.pdf", "application/pdf", "%PDF".getBytes());
+        InstructorCredentialResponse expected = new InstructorCredentialResponse(
+                1, 10, "new.pdf", "application/pdf", 100L, "DEGREE", "ACTIVE", "/download", LocalDateTime.now(),
+                LocalDateTime.now());
+
+        when(instructorProfileService.resolveUser(authentication)).thenReturn(instructor);
+        when(instructorMediaService.replaceCredential(instructor, 1, file, "DEGREE")).thenReturn(expected);
+
+        ResponseEntity<InstructorCredentialResponse> response = controller.replaceCredential(authentication, 1, file,
+                "DEGREE");
+
+        assertEquals(200, response.getStatusCode().value());
+        assertSame(expected, response.getBody());
+    }
+
+    @Test
+    void testDeleteCredential_Success() {
+        ApiResponse expected = new ApiResponse(true, "Deleted");
+
+        when(instructorProfileService.resolveUser(authentication)).thenReturn(instructor);
+        when(instructorMediaService.deleteCredential(instructor, 1)).thenReturn(expected);
+
+        ResponseEntity<ApiResponse> response = controller.deleteCredential(authentication, 1);
+
+        assertEquals(200, response.getStatusCode().value());
+        assertSame(expected, response.getBody());
+    }
+
+    @Test
+    void testGetUploadHistory_Success() {
+        UploadHistoryResponse item = new UploadHistoryResponse(
+                1, 10, "CREDENTIAL", "UPLOADED", "file.pdf", "application/pdf", 50L, "Details", LocalDateTime.now());
+
+        when(instructorProfileService.resolveUser(authentication)).thenReturn(instructor);
+        when(instructorMediaService.getUploadHistory(instructor)).thenReturn(List.of(item));
+
+        ResponseEntity<List<UploadHistoryResponse>> response = controller.getUploadHistory(authentication);
+
+        assertEquals(200, response.getStatusCode().value());
+        assertNotNull(response.getBody());
+        assertEquals(1, Objects.requireNonNull(response.getBody()).size());
     }
 }

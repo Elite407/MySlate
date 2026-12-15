@@ -132,3 +132,4 @@ CREATE TABLE lesson_transcripts (
 | `PATCH` | `/api/instructor/materials/{id}/permission` | Instructor | Toggle downloadable flag |
 | `GET` | `/api/courses/{id}/curriculum` | Public/Student | Fetch full hierarchical curriculum tree |
 | `GET` | `/api/courses/{id}/lessons/{lid}/content` | Student | Stream video / view material (gated by enrollment) |
+

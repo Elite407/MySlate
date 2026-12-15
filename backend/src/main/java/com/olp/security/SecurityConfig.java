@@ -22,16 +22,26 @@ import java.util.List;
 
 @Configuration
 @EnableWebSecurity
-@EnableMethodSecurity  // enables @PreAuthorize on controller methods
+@EnableMethodSecurity // enables @PreAuthorize on controller methods
 public class SecurityConfig {
 
+    private final TraceIdFilter traceIdFilter;
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final CustomAccessDeniedHandler customAccessDeniedHandler;
+    private final CustomAuthenticationEntryPoint customAuthenticationEntryPoint;
 
     @Value("${app.cors.allowed-origins:${FRONTEND_URL:}}")
     private String allowedOrigins;
 
-    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
+    public SecurityConfig(
+            TraceIdFilter traceIdFilter,
+            JwtAuthenticationFilter jwtAuthenticationFilter,
+            CustomAccessDeniedHandler customAccessDeniedHandler,
+            CustomAuthenticationEntryPoint customAuthenticationEntryPoint) {
+        this.traceIdFilter = traceIdFilter;
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.customAccessDeniedHandler = customAccessDeniedHandler;
+        this.customAuthenticationEntryPoint = customAuthenticationEntryPoint;
     }
 
     @Bean
@@ -44,32 +54,60 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
 
                 // Stateless sessions — no server-side session, JWT only
-                .sessionManagement(session ->
-                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+
+                // HTTP security response headers
+                .headers(headers -> headers
+                        .contentTypeOptions(withDefaults -> {})
+                        .frameOptions(frame -> frame.sameOrigin()))
+
+                // Exception handling for 401 Unauthorized & 403 Forbidden
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint(customAuthenticationEntryPoint)
+                        .accessDeniedHandler(customAccessDeniedHandler))
 
                 // URL-level access rules
                 .authorizeHttpRequests(auth -> auth
                         // Public endpoints (no login required)
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/register/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/google").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/password-reset/**", "/api/auth/otp/**").permitAll()
-                        .requestMatchers("/api/auth/password-reset/**", "/api/auth/otp/**").permitAll()
-
+                        .requestMatchers(HttpMethod.POST, "/api/auth/password-reset/**", "/api/auth/forgot-password", "/api/auth/reset-password", "/api/auth/otp/**").permitAll()
+                        .requestMatchers("/api/auth/password-reset/**", "/api/auth/forgot-password", "/api/auth/reset-password", "/api/auth/otp/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/auth/verify-email").permitAll()
 
                         .requestMatchers(HttpMethod.GET, "/api/courses", "/api/courses/**").permitAll()
-                        // Admin endpoints require ROLE_admin
-                        .requestMatchers("/api/admin/**").hasRole("admin")
+                        .requestMatchers(HttpMethod.GET, "/api/certificates", "/api/certificates/**").permitAll()
+                        .requestMatchers("/api/payments/webhook", "/api/webhooks/**", "/api/videos/webhook/**").permitAll()
+                        .requestMatchers("/api/storage/presigned/upload", "/api/storage/presigned/download").permitAll()
+                        .requestMatchers("/media/**", "/api/media/**", "/api/storage/files/**", "/api/storage/presigned-download-url").authenticated()
+                        .requestMatchers("/api/payments/simulator/**", "/api/payments/wallet/add-reward").hasRole("admin")
+                        .requestMatchers("/api/payments/admin/**", "/api/payments/coupons/admin/**", "/api/payments/instructor/admin/**")
+                            .access(new org.springframework.security.web.access.expression.WebExpressionAuthorizationManager(
+                                    "hasRole('admin') or hasAuthority('PERM_MANAGE_FINANCE')"))
+                        .requestMatchers("/api/payments/**").authenticated()
+                        .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                        .requestMatchers("/actuator/**").hasRole("admin")
+                        .requestMatchers(HttpMethod.GET, "/api/instructors/{id:[0-9]+}/summary",
+                                                         "/api/instructor/{id:[0-9]+}/summary",
+                                                         "/api/instructors/{id:[0-9]+}",
+                                                         "/api/instructor/{id:[0-9]+}",
+                                                         "/api/instructors/{id:[0-9]+}/picture",
+                                                         "/api/instructor/{id:[0-9]+}/picture").permitAll()
+                        // Admin endpoints require ROLE_admin or ROLE_sub_admin (fine-grained PERM_* enforced at method level)
+                        .requestMatchers("/api/admin/**").hasAnyRole("admin", "sub_admin")
 
-                        // Instructor endpoints require instructor role
-                        .requestMatchers("/api/instructor/**", "/api/instructors/**").hasRole("instructor")
+                        // Instructor endpoints require instructor or admin role
+                        .requestMatchers("/api/instructor/**", "/api/instructors/**").hasAnyRole("instructor", "admin")
+
+                        // Student endpoints require student role
+                        .requestMatchers("/api/student/**", "/api/students/**").hasRole("student")
 
                         // Everything else requires authentication
-                        .anyRequest().authenticated()
-                )
+                        .anyRequest().authenticated())
 
-                // Add our JWT filter BEFORE Spring's default username/password filter
-                .addFilterBefore(jwtAuthenticationFilter,
-                        UsernamePasswordAuthenticationFilter.class);
+                // Add correlation / trace ID filter first, then JWT filter BEFORE Spring's default username/password filter
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(traceIdFilter, JwtAuthenticationFilter.class);
 
         return http.build();
     }
@@ -86,8 +124,7 @@ public class SecurityConfig {
 
         List<String> origins = new ArrayList<>(List.of(
                 "http://localhost:*",
-                "http://127.0.0.1:*"
-        ));
+                "http://127.0.0.1:*"));
 
         if (allowedOrigins != null && !allowedOrigins.isBlank()) {
             Arrays.stream(allowedOrigins.split(","))
@@ -99,6 +136,7 @@ public class SecurityConfig {
         config.setAllowedOriginPatterns(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
+        config.setExposedHeaders(List.of("Content-Disposition"));
         config.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

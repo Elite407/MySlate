@@ -1,0 +1,163 @@
+{
+    "metrics": {
+        "iterations": {
+            "count": 332,
+            "rate": 2.176078468110131
+        },
+        "checks": {
+            "passes": 999,
+            "fails": 666,
+            "value": 0.6
+        },
+        "data_sent": {
+            "count": 97569,
+            "rate": 639.5114459489077
+        },
+        "http_req_connecting": {
+            "med": 0,
+            "max": 5.2647,
+            "p(90)": 0.13090000000002977,
+            "p(95)": 1.8225099999999972,
+            "avg": 0.1951403403403403,
+            "min": 0
+        },
+        "http_req_receiving": {
+            "min": 0,
+            "med": 0.7511,
+            "max": 8.4926,
+            "p(90)": 3.1428000000000003,
+            "p(95)": 4.59993,
+            "avg": 1.1974025025025028
+        },
+        "http_req_waiting": {
+            "avg": 6474.640538838834,
+            "min": 583.7857,
+            "med": 5559.6437,
+            "max": 19310.0552,
+            "p(90)": 12478.7928,
+            "p(95)": 13097.5369
+        },
+        "http_req_duration": {
+            "p(95)": 13098.38855,
+            "avg": 6475.872129129124,
+            "min": 584.2941,
+            "med": 5560.8586,
+            "max": 19310.0552,
+            "p(90)": 12479.96184,
+            "thresholds": {
+                "p(90)<100": true,
+                "p(95)<150": true,
+                "p(99)<300": true
+            }
+        },
+        "vus_max": {
+            "value": 100,
+            "min": 100,
+            "max": 100
+        },
+        "http_req_duration{expected_response:true}": {
+            "avg": 6475.872129129124,
+            "min": 584.2941,
+            "med": 5560.8586,
+            "max": 19310.0552,
+            "p(90)": 12479.96184,
+            "p(95)": 13098.38855
+        },
+        "http_reqs": {
+            "count": 999,
+            "rate": 6.5478987639819906
+        },
+        "http_req_sending": {
+            "med": 0,
+            "max": 6.3661,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0.03418778778778779,
+            "min": 0
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 999,
+            "thresholds": {
+                "rate<0.01": false
+            },
+            "value": 0
+        },
+        "vus": {
+            "value": 5,
+            "min": 1,
+            "max": 100
+        },
+        "data_received": {
+            "count": 1946052,
+            "rate": 12755.306792236917
+        },
+        "http_req_blocked": {
+            "p(95)": 1.9148099999999992,
+            "avg": 0.23887547547547539,
+            "min": 0,
+            "med": 0,
+            "max": 22.7319,
+            "p(90)": 0.792600000000003
+        },
+        "http_req_tls_handshaking": {
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0,
+            "min": 0,
+            "med": 0
+        },
+        "iteration_duration": {
+            "avg": 21404.762326204815,
+            "min": 5943.3992,
+            "med": 18881.54565,
+            "max": 40697.609,
+            "p(90)": 36422.57544,
+            "p(95)": 37157.73844
+        }
+    },
+    "root_group": {
+        "checks": {
+            "catalog status is 200": {
+                "name": "catalog status is 200",
+                "path": "::catalog status is 200",
+                "id": "fda6ed1e4764f2d971b4a4c0bf2f009a",
+                "passes": 333,
+                "fails": 0
+            },
+            "catalog latency < 150ms": {
+                "name": "catalog latency < 150ms",
+                "path": "::catalog latency < 150ms",
+                "id": "0bded33ddf75c702df09e05b70d35923",
+                "passes": 0,
+                "fails": 333
+            },
+            "course detail status is 200 or 404": {
+                "passes": 333,
+                "fails": 0,
+                "name": "course detail status is 200 or 404",
+                "path": "::course detail status is 200 or 404",
+                "id": "b05504e3b1ebbccea81620c4f99fbdd0"
+            },
+            "detail latency < 200ms": {
+                "path": "::detail latency < 200ms",
+                "id": "b4b51bd4dbd16ddf73b46eed1eb2803a",
+                "passes": 0,
+                "fails": 333,
+                "name": "detail latency < 200ms"
+            },
+            "search status is 200": {
+                "path": "::search status is 200",
+                "id": "8846297fcce9a908fddeccf71806615b",
+                "passes": 333,
+                "fails": 0,
+                "name": "search status is 200"
+            }
+        },
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {}
+    }
+}

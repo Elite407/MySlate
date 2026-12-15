@@ -85,3 +85,4 @@ ALTER TABLE courses ADD CONSTRAINT chk_courses_status
 | `PUT` | `/api/admin/courses/{id}/approve` | Admin | Publish course to catalog |
 | `PUT` | `/api/admin/courses/{id}/reject` | Admin | Reject course submission with feedback |
 | `PUT` | `/api/admin/courses/{id}/unpublish` | Admin | Unpublish an active course |
+

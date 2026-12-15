@@ -131,3 +131,4 @@ CREATE TABLE discussion_replies (
 | `POST` | `/api/discussions/{threadId}/replies` | Enrolled | Post reply to discussion thread |
 | `GET` | `/api/instructor/courses/{id}/students` | Instructor | View course roster with progress & grades |
 | `GET` | `/api/instructor/courses/{id}/analytics` | Instructor | Aggregated completion & enrollment metrics |
+

@@ -5,13 +5,17 @@ import jakarta.validation.constraints.NotBlank;
 
 public class GoogleAuthRequest {
 
-    @NotBlank(message = "Email is required")
     @Email(message = "Please provide a valid email address")
     private String email;
 
     private String name;
 
+    @NotBlank(message = "Google credential is required")
     private String idToken;
+
+    private String role;
+    private String expertise;
+    private String qualification;
 
     public GoogleAuthRequest() {}
 
@@ -19,6 +23,15 @@ public class GoogleAuthRequest {
         this.email = email;
         this.name = name;
         this.idToken = idToken;
+    }
+
+    public GoogleAuthRequest(String email, String name, String idToken, String role, String expertise, String qualification) {
+        this.email = email;
+        this.name = name;
+        this.idToken = idToken;
+        this.role = role;
+        this.expertise = expertise;
+        this.qualification = qualification;
     }
 
     public String getEmail() {
@@ -43,5 +56,29 @@ public class GoogleAuthRequest {
 
     public void setIdToken(String idToken) {
         this.idToken = idToken;
+    }
+
+    public String getRole() {
+        return role;
+    }
+
+    public void setRole(String role) {
+        this.role = role;
+    }
+
+    public String getExpertise() {
+        return expertise;
+    }
+
+    public void setExpertise(String expertise) {
+        this.expertise = expertise;
+    }
+
+    public String getQualification() {
+        return qualification;
+    }
+
+    public void setQualification(String qualification) {
+        this.qualification = qualification;
     }
 }
