@@ -60,9 +60,15 @@ public class CouponService {
             throw new IllegalArgumentException("Minimum order amount of ₹" + coupon.getMinOrderAmount() + " required to use this code.");
         }
 
-        // Calculate discount percentage
-        BigDecimal percentageMultiplier = coupon.getDiscountPercentage().divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP);
-        BigDecimal discount = coupon.getFixedDiscountAmount() != null ? coupon.getFixedDiscountAmount() : orderAmount.multiply(percentageMultiplier).setScale(2, RoundingMode.HALF_UP);
+        // Calculate discount (guard against null percentage for fixed-amount coupons)
+        BigDecimal effectivePercentage = coupon.getDiscountPercentage() != null ? coupon.getDiscountPercentage() : BigDecimal.ZERO;
+        BigDecimal discount;
+        if (coupon.getFixedDiscountAmount() != null) {
+            discount = coupon.getFixedDiscountAmount();
+        } else {
+            BigDecimal percentageMultiplier = effectivePercentage.divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP);
+            discount = orderAmount.multiply(percentageMultiplier).setScale(2, RoundingMode.HALF_UP);
+        }
         discount = discount.min(orderAmount);
 
         // Cap at max discount if configured
@@ -77,7 +83,7 @@ public class CouponService {
                 "originalAmount", orderAmount,
                 "discountAmount", discount,
                 "finalPayableAmount", finalPayable,
-                "discountPercentage", coupon.getDiscountPercentage(),
+                "discountPercentage", effectivePercentage,
                 "message", "Promo code applied! You saved ₹" + discount
         );
     }

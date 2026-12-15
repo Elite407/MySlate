@@ -25,10 +25,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 @Service
@@ -46,6 +48,8 @@ public class CourseCatalogService {
     private final CertificateRepository certificateRepository;
     @Autowired(required = false)
     private PaymentRepository paymentRepository;
+    @Autowired(required = false)
+    private CatalogSnapshotProvider catalogSnapshotProvider;
 
     public CourseCatalogService(CourseRepository courseRepository,
                                 LectureRepository lectureRepository,
@@ -148,30 +152,157 @@ public class CourseCatalogService {
     private record ReviewStats(int count, Double avgRating) {}
 
     /**
-     * Public course catalog - returns all published courses.
-     * Uses database-level filtering and O(1) batch queries to eliminate N+1 latency.
+     * Public course catalog - returns all published courses matching optional search & filters.
      */
     @Transactional(readOnly = true)
     public List<PublicCourseResponse> getPublishedCourses(String search, User currentUser) {
+        return getPublishedCourses(search, null, null, null, null, currentUser);
+    }
+
+    /**
+     * Public course catalog - served from the cached catalog snapshot when available,
+     * with per-user enrollment/bookmark state layered on top and optional filtering/sorting.
+     */
+    @Transactional(readOnly = true)
+    public List<PublicCourseResponse> getPublishedCourses(
+            String search,
+            String category,
+            Boolean freeOnly,
+            Double minRating,
+            String sort,
+            User currentUser) {
         String normalizedSearch = (search != null && !search.trim().isEmpty()) ? search.trim() : null;
+        String normalizedCategory = (category != null && !category.trim().isEmpty() && !"all".equalsIgnoreCase(category.trim()))
+                ? category.trim() : null;
+        String needle = normalizedSearch != null ? normalizedSearch.toLowerCase() : null;
 
-        List<Course> courses = courseRepository.findPublishedCourses(normalizedSearch);
+        List<PublicCourseResponse> items;
+        if (catalogSnapshotProvider != null) {
+            List<CatalogSnapshotProvider.CatalogCourse> cached = catalogSnapshotProvider.publishedCatalog();
+            List<CatalogSnapshotProvider.CatalogCourse> filtered = (cached == null ? List.<CatalogSnapshotProvider.CatalogCourse>of() : cached).stream()
+                    .filter(c -> needle == null
+                            || (c.title() != null && c.title().toLowerCase().contains(needle))
+                            || (c.description() != null && c.description().toLowerCase().contains(needle))
+                            || (c.category() != null && c.category().toLowerCase().contains(needle)))
+                    .filter(c -> matchesCourseFilters(c.category(), c.free(), c.finalPayableAmount(), c.averageRating(),
+                            normalizedCategory, freeOnly, minRating))
+                    .toList();
 
-        // Fallback for tests that mocked courseRepository.findAll()
-        if (courses == null || courses.isEmpty()) {
-            List<Course> all = courseRepository.findAll();
-            if (all != null && !all.isEmpty()) {
-                courses = all.stream()
-                        .filter(c -> !c.isDeleted())
-                        .filter(c -> c.getStatus() == CourseStatus.PUBLISHED)
-                        .filter(c -> normalizedSearch == null ||
-                                c.getTitle().toLowerCase().contains(normalizedSearch.toLowerCase()) ||
-                                (c.getDescription() != null && c.getDescription().toLowerCase().contains(normalizedSearch.toLowerCase())))
-                        .toList();
+            List<Integer> matchedIds = filtered.stream().map(CatalogSnapshotProvider.CatalogCourse::id).filter(Objects::nonNull).toList();
+            Integer currentUserId = currentUser != null ? currentUser.getId() : null;
+            Set<Integer> enrolledIds = new HashSet<>();
+            Set<Integer> bookmarkedIds = new HashSet<>();
+            if (currentUserId != null && !matchedIds.isEmpty()) {
+                if (enrollmentRepository != null) {
+                    try {
+                        Set<Integer> enrolled = enrollmentRepository.findEnrolledCourseIds(currentUserId, matchedIds);
+                        if (enrolled != null) enrolledIds.addAll(enrolled);
+                    } catch (Exception ignored) {}
+                }
+                if (bookmarkRepository != null) {
+                    try {
+                        Set<Integer> bookmarked = bookmarkRepository.findBookmarkedCourseIds(currentUserId, matchedIds);
+                        if (bookmarked != null) bookmarkedIds.addAll(bookmarked);
+                    } catch (Exception ignored) {}
+                }
             }
+
+            items = filtered.stream().map(c -> {
+                Double roundedRating = c.averageRating() != null ? Math.round(c.averageRating() * 10.0) / 10.0 : null;
+                boolean enrolled = currentUserId != null && enrolledIds.contains(c.id());
+                boolean bookmarked = currentUserId != null && bookmarkedIds.contains(c.id());
+                PublicCourseResponse item = new PublicCourseResponse(
+                        c.id(),
+                        c.title(),
+                        c.description(),
+                        c.status(),
+                        c.instructorId(),
+                        c.instructorName(),
+                        c.createdAt(),
+                        c.totalLectures(),
+                        roundedRating,
+                        c.totalReviews(),
+                        enrolled,
+                        bookmarked
+                );
+                item.setCategory(c.category() != null ? c.category() : "General");
+                item.setInstructors(c.instructors() != null ? c.instructors() : List.of());
+                item.setPrice(c.price() != null ? c.price() : BigDecimal.ZERO);
+                item.setFree(c.free());
+                item.setEnrollmentLimit(c.enrollmentLimit());
+                item.setFinalPayableAmount(c.finalPayableAmount() != null ? c.finalPayableAmount() : item.getPrice());
+                return item;
+            }).toList();
+        } else {
+            List<Course> courses = courseRepository.findPublishedCourses(normalizedSearch);
+            items = mapToPublicCourseResponses(courses != null ? courses : List.of(), currentUser).stream()
+                    .filter(c -> matchesCourseFilters(c.getCategory(), c.isFree(), c.getFinalPayableAmount(), c.getAverageRating(),
+                            normalizedCategory, freeOnly, minRating))
+                    .toList();
         }
 
-        return mapToPublicCourseResponses(courses, currentUser);
+        return sortCatalogItems(items, sort);
+    }
+
+    private boolean matchesCourseFilters(
+            String itemCategory,
+            boolean itemFree,
+            BigDecimal finalPayableAmount,
+            Double avgRating,
+            String categoryFilter,
+            Boolean freeOnly,
+            Double minRating) {
+        if (categoryFilter != null) {
+            String cat = itemCategory != null ? itemCategory : "General";
+            if (!cat.equalsIgnoreCase(categoryFilter)) {
+                return false;
+            }
+        }
+        if (Boolean.TRUE.equals(freeOnly)) {
+            boolean effectivelyFree = itemFree || (finalPayableAmount != null && finalPayableAmount.compareTo(BigDecimal.ZERO) == 0);
+            if (!effectivelyFree) {
+                return false;
+            }
+        }
+        if (minRating != null) {
+            if (avgRating == null) {
+                return false;
+            }
+            double rounded = Math.round(avgRating * 10.0) / 10.0;
+            if (rounded < minRating) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private List<PublicCourseResponse> sortCatalogItems(List<PublicCourseResponse> items, String sort) {
+        if (items == null || items.size() <= 1 || sort == null || sort.isBlank()) {
+            return items;
+        }
+        Comparator<PublicCourseResponse> comparator = switch (sort.trim().toLowerCase()) {
+            case "rating" -> Comparator.comparing(
+                    (PublicCourseResponse c) -> c.getAverageRating() != null ? c.getAverageRating() : -1.0,
+                    Comparator.reverseOrder()
+            ).thenComparing(PublicCourseResponse::getTotalReviews, Comparator.reverseOrder());
+            case "price_asc" -> Comparator.comparing(
+                    c -> c.isFree() ? BigDecimal.ZERO : (c.getFinalPayableAmount() != null ? c.getFinalPayableAmount() : c.getPrice())
+            );
+            case "price_desc" -> Comparator.comparing(
+                    (PublicCourseResponse c) -> c.isFree() ? BigDecimal.ZERO : (c.getFinalPayableAmount() != null ? c.getFinalPayableAmount() : c.getPrice()),
+                    Comparator.reverseOrder()
+            );
+            case "newest" -> Comparator.comparing(
+                    PublicCourseResponse::getCreatedAt,
+                    Comparator.nullsLast(Comparator.reverseOrder())
+            );
+            case "lectures" -> Comparator.comparingInt(PublicCourseResponse::getTotalLectures).reversed();
+            default -> null;
+        };
+        if (comparator == null) {
+            return items;
+        }
+        return items.stream().sorted(comparator).toList();
     }
 
     /**
@@ -276,11 +407,12 @@ public class CourseCatalogService {
                     c.getInstructor() != null ? c.getInstructor().getName() : "Instructor",
                     c.getCreatedAt(),
                     totalLectures,
-                    avgRating != null ? Math.round(avgRating * 10.0) / 10.0 : 4.8,
+                    avgRating != null ? Math.round(avgRating * 10.0) / 10.0 : null,
                     totalReviews,
                     enrolled,
                     bookmarked
             );
+            item.setCategory(c.getCategory() != null && !c.getCategory().isBlank() ? c.getCategory() : "General");
 
             List<CourseInstructorResponse> instructors = instructorsByCourse != null
                     ? instructorsByCourse.get(c.getId())
@@ -310,6 +442,60 @@ public class CourseCatalogService {
      */
     @Transactional(readOnly = true)
     public CourseDetailResponse getCourseDetail(Integer courseId, User currentUser) {
+        if (catalogSnapshotProvider != null) {
+            CatalogSnapshotProvider.CourseSnapshot snap = catalogSnapshotProvider.courseSnapshot(courseId);
+            if (snap.deleted()) {
+                throw new AccessDeniedException("Access denied: this course has been deleted");
+            }
+            if (CourseStatus.PUBLISHED.name().equals(snap.status())) {
+                Integer currentUserId = currentUser != null ? currentUser.getId() : null;
+                boolean enrolled = currentUserId != null &&
+                        enrollmentRepository != null &&
+                        enrollmentRepository.existsByStudentIdAndCourseId(currentUserId, courseId);
+                boolean bookmarked = currentUserId != null &&
+                        bookmarkRepository != null &&
+                        bookmarkRepository.existsByStudentIdAndCourseId(currentUserId, courseId);
+                boolean isAdmin = currentUser != null && "admin".equalsIgnoreCase(currentUser.getRole());
+                boolean isPrimaryInstructor = currentUserId != null && Objects.equals(snap.instructorId(), currentUserId);
+                boolean isCoInstructor = currentUserId != null && courseInstructorRepository != null &&
+                        courseInstructorRepository.existsByCourseIdAndInstructorId(courseId, currentUserId);
+                boolean canViewContent = isAdmin || isPrimaryInstructor || isCoInstructor || enrolled;
+                List<LectureResponse> lectures = canViewContent ? snap.fullLectures() : snap.previewLectures();
+                Double roundedAvg = snap.averageRating() != null ? Math.round(snap.averageRating() * 10.0) / 10.0 : null;
+                CourseDetailResponse detail = new CourseDetailResponse(
+                        snap.id(),
+                        snap.title(),
+                        snap.description(),
+                        snap.status(),
+                        snap.instructorId(),
+                        snap.instructorName(),
+                        snap.createdAt(),
+                        lectures.size(),
+                        roundedAvg,
+                        snap.totalReviews(),
+                        enrolled,
+                        bookmarked,
+                        lectures
+                );
+                detail.setCategory(snap.category());
+                detail.setInstructors(snap.instructors());
+                detail.setPrice(snap.price());
+                detail.setFree(snap.free());
+                detail.setDiscountType(snap.discountType());
+                detail.setDiscountValue(snap.discountValue());
+                detail.setDiscountStartDate(snap.discountStartDate());
+                detail.setDiscountEndDate(snap.discountEndDate());
+                detail.setEnrollmentLimit(snap.enrollmentLimit());
+                detail.setDiscountAmount(snap.discountAmount());
+                detail.setDiscountedPrice(snap.discountedPrice());
+                detail.setTaxRate(snap.taxRate());
+                detail.setTaxAmount(snap.taxAmount());
+                detail.setFinalPayableAmount(snap.finalPayableAmount());
+                detail.setEnrollmentLimitReached(snap.enrollmentLimitReached());
+                return detail;
+            }
+        }
+
         Course course = courseRepository.findById(courseId)
                 .orElseThrow(() -> new ResourceNotFoundException("Course not found with id: " + courseId));
 
@@ -346,12 +532,13 @@ public class CourseCatalogService {
                 course.getInstructor() != null ? course.getInstructor().getName() : "Instructor",
                 course.getCreatedAt(),
                 lectureResponses.size(),
-                avgRating != null ? Math.round(avgRating * 10.0) / 10.0 : 4.8,
+                avgRating != null ? Math.round(avgRating * 10.0) / 10.0 : null,
                 totalReviews,
                 enrolled,
                 bookmarked,
                 lectureResponses
         );
+        detail.setCategory(course.getCategory() != null && !course.getCategory().isBlank() ? course.getCategory() : "General");
         detail.setInstructors(CourseInstructorResponse.resolveInstructorsForCourse(
                 course, courseInstructorRepository, instructorProfileRepository));
         detail.setPrice(course.getPrice() != null ? course.getPrice() : BigDecimal.ZERO);

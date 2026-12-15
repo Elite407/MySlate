@@ -15,6 +15,7 @@ import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -43,6 +44,9 @@ public class CertificatePdfService {
 
     @Value("${app.jwt.secret:}")
     private String signingSecret;
+
+    @Autowired(required = false)
+    private AdminPlatformConfigService platformConfigService;
 
     public CertificatePdfService() {}
 
@@ -94,9 +98,13 @@ public class CertificatePdfService {
             PDPage page = new PDPage(landscapeA4);
             doc.addPage(page);
 
+            String issuerName = sanitizeWinAnsi(nonBlank(
+                    platformConfigService != null ? platformConfigService.getCertificateIssuerName() : null,
+                    "Focotech Learning Platform"));
+
             PDDocumentInformation info = doc.getDocumentInformation();
             info.setTitle("Course Completion Certificate - " + certificate.getCertificateCode());
-            info.setAuthor("Focotech Learning Platform");
+            info.setAuthor(issuerName);
             info.setCreator("OLP CertificatePdfService");
             info.setCustomMetadataValue("CertificateCode", certificate.getCertificateCode());
             info.setCustomMetadataValue("DigitalSignatureSHA256", digitalSignature);
@@ -180,7 +188,7 @@ public class CertificatePdfService {
                 drawCenteredTextAt(cs, serifItalic, 10.5f, new Color(75, 85, 99), "Digital Signature (HMAC-SHA256)", col3X, 188f);
 
                 // Bottom-left issuer emblem & details
-                drawIssuerBlock(cs, serifRegular, serifItalic, certCode);
+                drawIssuerBlock(cs, serifRegular, serifItalic, certCode, issuerName);
 
                 // Bottom-center QR verification code
                 float qrSize = 84f;
@@ -189,7 +197,7 @@ public class CertificatePdfService {
                 cs.drawImage(pdImage, (width - qrSize) / 2f, 54f, qrSize, qrSize);
 
                 // Bottom-right handwritten signature & director attribution
-                drawSignatureBlock(cs, sansBold, serifItalic);
+                drawSignatureBlock(cs, sansBold, serifItalic, issuerName);
             }
 
             doc.save(out);
@@ -244,7 +252,8 @@ public class CertificatePdfService {
             PDPageContentStream cs,
             PDType1Font serifRegular,
             PDType1Font serifItalic,
-            String certCode) throws IOException {
+            String certCode,
+            String issuerName) throws IOException {
         float leftX = 64f;
 
         // Framed emblem badge matching bottom-left reference aesthetic
@@ -272,7 +281,7 @@ public class CertificatePdfService {
         cs.setFont(serifItalic, 9.5f);
         cs.setNonStrokingColor(new Color(55, 65, 81));
         cs.newLineAtOffset(leftX, 98f);
-        cs.showText("Focotech Online Learning Platform");
+        cs.showText(issuerName);
         cs.newLineAtOffset(0, -13f);
         cs.showText("Verify: /certificates/verify?code=" + sanitizeWinAnsi(certCode));
         cs.newLineAtOffset(0, -13f);
@@ -293,7 +302,8 @@ public class CertificatePdfService {
     private void drawSignatureBlock(
             PDPageContentStream cs,
             PDType1Font sansBold,
-            PDType1Font serifItalic) throws IOException {
+            PDType1Font serifItalic,
+            String issuerName) throws IOException {
         // Expressive handwritten ink signature on left of director block
         float sx = 508f;
         float sy = 64f;
@@ -336,7 +346,7 @@ public class CertificatePdfService {
         cs.setFont(serifItalic, 8.2f);
         cs.setNonStrokingColor(new Color(75, 85, 99));
         cs.newLineAtOffset(textX, 70f);
-        cs.showText("FOCOTECH LEARNING PLATFORM");
+        cs.showText(issuerName.toUpperCase());
         cs.endText();
     }
 

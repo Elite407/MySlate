@@ -42,7 +42,9 @@ import com.olp.dto.AdminCourseResponse;
 import com.olp.dto.AdminUserResponse;
 import com.olp.dto.CourseReviewRequest;
 import com.olp.dto.PageResponse;
+import com.olp.config.CacheConfig;
 import com.olp.dto.RejectCourseRequest;
+import org.springframework.cache.annotation.CacheEvict;
 import com.olp.entity.Course;
 import com.olp.entity.CourseStatus;
 import com.olp.entity.User;
@@ -65,6 +67,34 @@ import java.time.LocalDateTime;
 public class AdminService {
 
     private static final Logger log = LoggerFactory.getLogger(AdminService.class);
+    private static final Map<String, String> ALLOWED_USER_SORT_FIELDS = Map.of(
+            "id", "id",
+            "name", "name",
+            "email", "email",
+            "role", "role",
+            "accountStatus", "accountStatus",
+            "status", "accountStatus",
+            "createdAt", "createdAt"
+    );
+    private static final Map<String, String> ALLOWED_COURSE_SORT_FIELDS = Map.of(
+            "id", "id",
+            "title", "title",
+            "category", "category",
+            "status", "status",
+            "price", "price",
+            "createdAt", "createdAt"
+    );
+
+    private static String resolveSortField(String sortBy, Map<String, String> allowed, String fallback) {
+        if (sortBy == null || sortBy.isBlank()) {
+            return fallback;
+        }
+        String mapped = allowed.get(sortBy.trim());
+        if (mapped == null) {
+            throw new IllegalArgumentException("Unsupported sort field: " + sortBy);
+        }
+        return mapped;
+    }
     private final UserRepository userRepository;
     private final CourseRepository courseRepository;
     private final CourseSubmissionRepository courseSubmissionRepository;
@@ -321,9 +351,10 @@ private TokenBlacklistService tokenBlacklistService;
             String sortBy,
             String sortDir) {
 
+        String safeSortBy = resolveSortField(sortBy, ALLOWED_USER_SORT_FIELDS, "createdAt");
         Sort sort = "desc".equalsIgnoreCase(sortDir)
-                ? Sort.by(sortBy).descending()
-                : Sort.by(sortBy).ascending();
+                ? Sort.by(safeSortBy).descending()
+                : Sort.by(safeSortBy).ascending();
 
         Pageable pageable = PageRequest.of(page, size, sort);
 
@@ -543,9 +574,10 @@ private TokenBlacklistService tokenBlacklistService;
             String sortBy,
             String sortDir) {
 
+        String safeSortBy = resolveSortField(sortBy, ALLOWED_COURSE_SORT_FIELDS, "createdAt");
         Sort sort = "desc".equalsIgnoreCase(sortDir)
-                ? Sort.by(sortBy).descending()
-                : Sort.by(sortBy).ascending();
+                ? Sort.by(safeSortBy).descending()
+                : Sort.by(safeSortBy).ascending();
 
         Pageable pageable = PageRequest.of(page, size, sort);
 
@@ -574,6 +606,7 @@ private TokenBlacklistService tokenBlacklistService;
      * and notifies instructor via email (FR-A07, FR-I71).
      */
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public AdminCourseResponse approveCourse(Integer courseId) {
         Course course = findCourseById(courseId);
         requireCourseStatus(course, CourseStatus.PENDING_REVIEW, "approve");
@@ -616,6 +649,7 @@ private TokenBlacklistService tokenBlacklistService;
      * and notifies instructor via email (FR-A07, FR-I71).
      */
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public AdminCourseResponse rejectCourse(Integer courseId, RejectCourseRequest request) {
         Course course = findCourseById(courseId);
         requireCourseStatus(course, CourseStatus.PENDING_REVIEW, "reject");
@@ -665,6 +699,7 @@ private TokenBlacklistService tokenBlacklistService;
      * and notifies the instructor via email (FR-I71).
      */
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public AdminCourseResponse requestChanges(Integer courseId, CourseReviewRequest request) {
         Course course = findCourseById(courseId);
         requireCourseStatus(course, CourseStatus.PENDING_REVIEW, "request changes on");
@@ -712,6 +747,7 @@ private TokenBlacklistService tokenBlacklistService;
      * FR-A08: Unpublish live course
      */
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public AdminCourseResponse unpublishCourse(Integer courseId) {
         Course course = findCourseById(courseId);
         requireCourseStatus(course, CourseStatus.PUBLISHED, "unpublish");
@@ -732,6 +768,7 @@ private TokenBlacklistService tokenBlacklistService;
      * FR-A08 (ADM-024)
      */
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public AdminCourseResponse archiveCourse(Integer courseId) {
         Course course = findCourseById(courseId);
         CourseStatus current = course.getStatus();
@@ -763,6 +800,7 @@ private TokenBlacklistService tokenBlacklistService;
    * FR-A10 (ADM-025)
    */
   @Transactional
+  @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
   public CourseInstructorResponse assignCourseInstructor(Integer courseId, AssignCourseInstructorRequest request) {
       if (request == null || request.getInstructorId() == null) {
           throw new IllegalArgumentException("Instructor ID is required");
@@ -859,6 +897,7 @@ private TokenBlacklistService tokenBlacklistService;
    * FR-A10 (ADM-025)
    */
   @Transactional
+  @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
   public void removeCourseInstructor(Integer courseId, Integer instructorId) {
       Course course = findCourseById(courseId);
       User instructor = findUserById(instructorId);
@@ -899,6 +938,7 @@ private TokenBlacklistService tokenBlacklistService;
       }
   }
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public void deleteCourse(Integer courseId) {
         Course course = findCourseById(courseId);
         String details = "Soft-deleted course: " + course.getTitle() + " (ID: " + courseId + ")";

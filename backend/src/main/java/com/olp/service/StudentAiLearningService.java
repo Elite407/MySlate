@@ -6,10 +6,12 @@ import com.olp.exception.InvalidCredentialsException;
 import com.olp.exception.ResourceNotFoundException;
 import com.olp.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 
 import java.util.*;
@@ -41,6 +43,19 @@ public class StudentAiLearningService {
 
     @Autowired(required = false)
     private AiQuotaAndByokService aiQuotaAndByokService;
+    @Autowired(required = false)
+    private AdminPlatformConfigService platformConfigService;
+
+    private void assertAiFeatureEnabled() {
+        if (platformConfigService != null
+                && (!platformConfigService.isAiAssistantEnabled()
+                || !platformConfigService.isIntegrationEnabled("AI_SERVICE"))) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "AI Learning Assistant is currently disabled by platform settings."
+            );
+        }
+    }
 
     @Autowired
     public StudentAiLearningService(CourseRepository courseRepository,
@@ -84,6 +99,7 @@ public class StudentAiLearningService {
 
     
     public AiAskResponse askAssistant(User student, AiAskRequest request) {
+        assertAiFeatureEnabled();
         if (student == null) {
             throw new InvalidCredentialsException("User is not authenticated");
         }
@@ -190,6 +206,7 @@ public class StudentAiLearningService {
 
     
     public AiSummaryResponse generateSummary(User student, AiSummaryRequest request) {
+        assertAiFeatureEnabled();
         if (student == null) {
             throw new InvalidCredentialsException("User is not authenticated");
         }
@@ -280,6 +297,7 @@ public class StudentAiLearningService {
 
     @Transactional(readOnly = true)
     public QuestionExplanationResponse getQuestionExplanation(User student, Integer questionId, Integer attemptId) {
+        assertAiFeatureEnabled();
         if (student == null) {
             throw new InvalidCredentialsException("User is not authenticated");
         }
@@ -320,6 +338,7 @@ public class StudentAiLearningService {
 
     @Transactional(readOnly = true)
     public WeakTopicsResponse identifyWeakTopics(User student, Integer courseId) {
+        assertAiFeatureEnabled();
         if (student == null) {
             throw new InvalidCredentialsException("User is not authenticated");
         }
@@ -394,6 +413,7 @@ public class StudentAiLearningService {
 
     @Transactional(readOnly = true)
     public ResourceRecommendationResponse recommendLearningResources(User student, Integer courseId) {
+        assertAiFeatureEnabled();
         if (student == null) {
             throw new InvalidCredentialsException("User is not authenticated");
         }
@@ -509,7 +529,7 @@ public class StudentAiLearningService {
             Integer lectureId,
             Integer lessonId,
             MultipartFile file) {
-
+        assertAiFeatureEnabled();
         if (student == null) {
             throw new InvalidCredentialsException("User is not authenticated");
         }

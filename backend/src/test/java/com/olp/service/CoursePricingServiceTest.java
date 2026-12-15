@@ -100,7 +100,7 @@ class CoursePricingServiceTest {
     // =========================================================================
 
     @Test
-    @DisplayName("Paid Course: Price 1000.00 with 18% tax yields 1180.00 final payable")
+    @DisplayName("Paid Course: Tax-inclusive price 1000.00 with 18% GST yields 152.54 tax and 1000.00 final payable")
     void testCalculatePricing_PaidCourse_NoDiscount() {
         course.setPrice(new BigDecimal("1000.00"));
 
@@ -111,8 +111,8 @@ class CoursePricingServiceTest {
         assertEquals(new BigDecimal("1000.00"), response.getBasePrice());
         assertEquals(new BigDecimal("0.00"), response.getDiscountAmount());
         assertEquals(new BigDecimal("1000.00"), response.getDiscountedPrice());
-        assertEquals(new BigDecimal("180.00"), response.getTaxAmount());
-        assertEquals(new BigDecimal("1180.00"), response.getFinalPayableAmount());
+        assertEquals(new BigDecimal("152.54"), response.getTaxAmount());
+        assertEquals(new BigDecimal("1000.00"), response.getFinalPayableAmount());
     }
 
     // =========================================================================
@@ -120,7 +120,7 @@ class CoursePricingServiceTest {
     // =========================================================================
 
     @Test
-    @DisplayName("Percentage Discount: 20% on 1000.00 -> 200.00 discount, 800.00 net, 144.00 tax, 944.00 final")
+    @DisplayName("Percentage Discount: 20% on 1000.00 -> 200.00 discount, 800.00 payable (122.03 inclusive tax)")
     void testCalculatePricing_PercentageDiscount_Active() {
         course.setPrice(new BigDecimal("1000.00"));
         course.setDiscountType(DiscountType.PERCENTAGE);
@@ -132,8 +132,8 @@ class CoursePricingServiceTest {
         assertTrue(response.isDiscountActive());
         assertEquals(new BigDecimal("200.00"), response.getDiscountAmount());
         assertEquals(new BigDecimal("800.00"), response.getDiscountedPrice());
-        assertEquals(new BigDecimal("144.00"), response.getTaxAmount());
-        assertEquals(new BigDecimal("944.00"), response.getFinalPayableAmount());
+        assertEquals(new BigDecimal("122.03"), response.getTaxAmount());
+        assertEquals(new BigDecimal("800.00"), response.getFinalPayableAmount());
     }
 
     // =========================================================================
@@ -141,7 +141,7 @@ class CoursePricingServiceTest {
     // =========================================================================
 
     @Test
-    @DisplayName("Fixed Discount: 150.00 on 500.00 -> 350.00 net, 63.00 tax, 413.00 final")
+    @DisplayName("Fixed Discount: 150.00 on 500.00 -> 350.00 payable (53.39 inclusive tax)")
     void testCalculatePricing_FixedDiscount_Active() {
         course.setPrice(new BigDecimal("500.00"));
         course.setDiscountType(DiscountType.FIXED);
@@ -153,8 +153,8 @@ class CoursePricingServiceTest {
         assertTrue(response.isDiscountActive());
         assertEquals(new BigDecimal("150.00"), response.getDiscountAmount());
         assertEquals(new BigDecimal("350.00"), response.getDiscountedPrice());
-        assertEquals(new BigDecimal("63.00"), response.getTaxAmount());
-        assertEquals(new BigDecimal("413.00"), response.getFinalPayableAmount());
+        assertEquals(new BigDecimal("53.39"), response.getTaxAmount());
+        assertEquals(new BigDecimal("350.00"), response.getFinalPayableAmount());
     }
 
     @Test
@@ -244,9 +244,9 @@ class CoursePricingServiceTest {
         assertEquals(new BigDecimal("1200.00"), response.getBasePrice());
         assertEquals(new BigDecimal("800.00"), response.getInstructorPrice());
         assertEquals(new BigDecimal("1200.00"), response.getAdminOverridePrice());
-        // Tax 18% of 1200 = 216.00, total = 1416.00
-        assertEquals(new BigDecimal("216.00"), response.getTaxAmount());
-        assertEquals(new BigDecimal("1416.00"), response.getFinalPayableAmount());
+        // Tax-inclusive 18% of 1200: 1200 - (1200 / 1.18) = 183.05, total = 1200.00
+        assertEquals(new BigDecimal("183.05"), response.getTaxAmount());
+        assertEquals(new BigDecimal("1200.00"), response.getFinalPayableAmount());
     }
 
     @Test
@@ -258,8 +258,8 @@ class CoursePricingServiceTest {
         CoursePricingResponse response = pricingService.calculatePricing(course);
 
         assertEquals(new BigDecimal("0.10"), response.getTaxRate());
-        assertEquals(new BigDecimal("100.00"), response.getTaxAmount());
-        assertEquals(new BigDecimal("1100.00"), response.getFinalPayableAmount());
+        assertEquals(new BigDecimal("90.91"), response.getTaxAmount());
+        assertEquals(new BigDecimal("1000.00"), response.getFinalPayableAmount());
     }
 
     // =========================================================================

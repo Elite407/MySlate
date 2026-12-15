@@ -30,6 +30,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/admin")
@@ -326,6 +327,22 @@ public class AdminController {
         }
         List<InstructorCredentialResponse> response = instructorMediaService.getCredentialsForAdmin(instructorId);
         return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Review (verify or reject) an individual credential document uploaded by an instructor.
+     */
+    @PreAuthorize("hasRole('admin') or hasAuthority('PERM_INSTRUCTOR_APPROVAL')")
+    @PostMapping("/instructors/{instructorId:[0-9]+}/credentials/{credentialId:[0-9]+}/review")
+    public ResponseEntity<InstructorCredentialResponse> reviewInstructorCredential(
+            @PathVariable Integer instructorId,
+            @PathVariable Integer credentialId,
+            @RequestBody Map<String, String> body) {
+        if (instructorMediaService == null) {
+            throw new IllegalStateException("InstructorMediaService is not configured");
+        }
+        String decision = body != null ? body.get("decision") : null;
+        return ResponseEntity.ok(instructorMediaService.reviewCredentialForAdmin(instructorId, credentialId, decision));
     }
 
     // =========================================================================

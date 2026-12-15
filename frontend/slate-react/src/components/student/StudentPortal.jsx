@@ -1,5 +1,5 @@
 import React, { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Award, Bell, ChartColumn, CreditCard, House, LogOut, Search, UserRound, BookOpen } from 'lucide-react';
+import { Award, Bell, ChartColumn, Compass, CreditCard, House, LogOut, Search, UserRound, BookOpen } from 'lucide-react';
 import './student.css';
 import { useAuth } from '../../context/AuthContext';
 import RazorpayPaymentModal from '../RazorpayPaymentModal';
@@ -8,6 +8,7 @@ import { ToastProvider, useToast, useAsync, asList, go, usePortalRoute, initials
 
 const LearningToolsPage = lazy(() => import('./pages/LearningToolsPage'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const CatalogPage = lazy(() => import('./pages/CatalogPage'));
 const CourseWorkspacePage = lazy(() => import('./pages/CourseWorkspacePage'));
 const AssessmentPage = lazy(() => import('./pages/AssessmentPage'));
 const ResultsPage = lazy(() => import('./pages/ResultsPage'));
@@ -19,8 +20,9 @@ const PortalContext = createContext(null);
 export const usePortal = () => useContext(PortalContext);
 
 const NAV = [
-  { id: 'tools', path: 'tools', label: 'Learning tools', icon: BookOpen },
   { id: 'overview', path: '', label: 'Dashboard', icon: House },
+  { id: 'catalog', path: 'catalog', label: 'Explore courses', icon: Compass },
+  { id: 'tools', path: 'tools', label: 'Learning tools', icon: BookOpen },
   { id: 'results', path: 'results', label: 'Results', icon: ChartColumn },
   { id: 'certificates', path: 'certificates', label: 'Certificates', icon: Award },
   { id: 'billing', path: 'billing', label: 'Billing', icon: CreditCard },
@@ -40,19 +42,26 @@ function Portal({ onNavigateHome }) {
   const [billingRevision, setBillingRevision] = useState(0);
   const enrolledIds = useMemo(() => new Set(asList(courses.data).map((c) => Number(c.courseId))), [courses.data]);
 
-  // Paid enrolment: confirmed only after the gateway succeeds (FR-S08, FR-PG04).
+  // Free enrolment short-circuits directly to /courses/{id}/enroll; paid opens checkout (FR-S08, FR-PG04).
   const startEnrollment = useCallback(async (course) => {
     const id = course.courseId || course.id;
     try {
       const price = await portalAPI.coursePrice(id);
-      setPaymentCourse({ id, title: course.title, price: Number(price.amount) });
+      const amount = Number(price?.amount ?? course.finalPayableAmount ?? course.price ?? 0);
+      if (amount <= 0 || course.isFree) {
+        await portalAPI.enrollFree(id);
+        toast(`Enrolled in “${course.title}”. It is now in your dashboard.`);
+        courses.reload();
+        return;
+      }
+      setPaymentCourse({ id, title: course.title, price: amount });
     } catch (error) {
       const status = error.response?.status;
       toast(status === 401 || status === 403
         ? 'Your session may have expired or this account cannot purchase. Sign in with a student account and try again.'
-        : errorText(error, 'Could not load the current price. Try again.'), 'error');
+        : errorText(error, 'Could not complete enrolment. Try again.'), 'error');
     }
-  }, [toast]);
+  }, [toast, courses]);
 
   // Stripe Checkout returns with ?stripe_session_id=… (kept from the old dashboard).
   useEffect(() => {
@@ -153,6 +162,7 @@ function PageSwitch({ route }) {
   const { page, params, query } = route;
   switch (page) {
     case 'tools': return <LearningToolsPage />;
+    case 'catalog': return <CatalogPage />;
     case 'course': return <CourseWorkspacePage courseId={Number(params.a)} lectureId={query.get('lecture') ? Number(query.get('lecture')) : null} />;
     case 'assessments': return <AssessmentPage courseId={Number(params.a)} />;
     case 'attempt': return <AssessmentPage kind={params.a} assessmentId={Number(params.b)} courseId={query.get('course') ? Number(query.get('course')) : null} />;
@@ -204,13 +214,24 @@ function CourseSearch({ enrolledIds, onEnroll }) {
       <input id="sp-course-search" type="search" placeholder="Search courses" value={q} autoComplete="off"
         onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}
         onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}
-        aria-expanded={open && !!q} aria-controls="sp-search-results" />
-      {open && q.trim() && (
+        aria-expanded={open} aria-controls="sp-search-results" />
+      {open && (
         <div className="sp-search-results" id="sp-search-results">
-          {state.loading && <p className="sp-muted sp-small" style={{ padding: 10 }}>Searching…</p>}
-          {state.error && <p className="sp-small" style={{ padding: 10, color: 'var(--sp-red)' }}>{errorText(state.error)}</p>}
-          {!state.loading && !state.error && state.items.length === 0 && <p className="sp-muted sp-small" style={{ padding: 10 }}>No published courses match “{q}”.</p>}
-          {state.items.map((c) => {
+          {!q.trim() && (
+            <div className="sp-search-row">
+              <div><strong>Browse all published courses</strong><span className="sp-muted sp-small">Filter by category, price, and rating</span></div>
+              <button type="button" className="sp-btn sp-btn-primary sp-btn-sm" onClick={() => { setOpen(false); go('catalog'); }}>Explore</button>
+            </div>
+          )}
+          {q.trim() && state.loading && <p className="sp-muted sp-small" style={{ padding: 10 }}>Searching…</p>}
+          {q.trim() && state.error && <p className="sp-small" style={{ padding: 10, color: 'var(--sp-red)' }}>{errorText(state.error)}</p>}
+          {q.trim() && !state.loading && !state.error && state.items.length === 0 && (
+            <div className="sp-search-row">
+              <div><span className="sp-muted sp-small">No published courses match “{q}”.</span></div>
+              <button type="button" className="sp-btn sp-btn-ghost sp-btn-sm" onClick={() => { setOpen(false); go('catalog'); }}>Browse catalog</button>
+            </div>
+          )}
+          {q.trim() && state.items.map((c) => {
             const enrolled = enrolledIds.has(Number(c.id));
             return (
               <div key={c.id} className="sp-search-row">

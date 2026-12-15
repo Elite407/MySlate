@@ -176,7 +176,7 @@ class CourseCatalogServiceExtraTest {
         PublicCourseResponse second = result.get(1);
         assertEquals(2, second.getId());
         assertEquals(0, second.getTotalLectures());
-        assertEquals(4.8, second.getAverageRating(), 0.0001);
+        assertNull(second.getAverageRating());
         assertEquals(0, second.getTotalReviews());
 
         verifyNoInteractions(enrollmentRepository, bookmarkRepository);
@@ -202,7 +202,7 @@ class CourseCatalogServiceExtraTest {
     void testGetPublishedCourses_CourseWithoutInstructor_UsesFallbackName() {
         Course orphan = new Course(null, "Orphan", "no owner", CourseStatus.PUBLISHED);
         orphan.setId(4);
-        when(courseRepository.findAll()).thenReturn(List.of(orphan));
+        when(courseRepository.findPublishedCourses(null)).thenReturn(List.of(orphan));
 
         PublicCourseResponse response = service.getPublishedCourses(null, null).get(0);
 
@@ -211,70 +211,33 @@ class CourseCatalogServiceExtraTest {
     }
 
     @Test
-    void testGetPublishedCourses_SearchMatchesTitleCaseInsensitivelyAndTrimsInput() {
+    void testGetPublishedCourses_SearchPassesTrimmedQueryToRepository() {
         Course java = course(1, "Java Basics", "Learn programming", CourseStatus.PUBLISHED);
-        Course python = course(2, "Python", "Learn scripting", CourseStatus.PUBLISHED);
-        when(courseRepository.findAll()).thenReturn(List.of(java, python));
+        when(courseRepository.findPublishedCourses("JAVA")).thenReturn(List.of(java));
 
         List<PublicCourseResponse> result = service.getPublishedCourses("  JAVA ", null);
 
         assertEquals(1, result.size());
         assertEquals("Java Basics", result.get(0).getTitle());
+        verify(courseRepository, never()).findAll();
     }
 
     @Test
-    void testGetPublishedCourses_SearchMatchesDescription() {
-        Course java = course(1, "Java Basics", "Learn programming", CourseStatus.PUBLISHED);
-        Course sql = course(2, "SQL", "Databases", CourseStatus.PUBLISHED);
-        when(courseRepository.findAll()).thenReturn(List.of(java, sql));
-
-        List<PublicCourseResponse> result = service.getPublishedCourses("database", null);
-
-        assertEquals(1, result.size());
-        assertEquals(2, result.get(0).getId());
-    }
-
-    @Test
-    void testGetPublishedCourses_SearchIsNullSafeForMissingDescription() {
-        Course noDescription = course(1, "Go Language", null, CourseStatus.PUBLISHED);
-        when(courseRepository.findAll()).thenReturn(List.of(noDescription));
-
-        assertTrue(service.getPublishedCourses("rust", null).isEmpty());
-        assertEquals(1, service.getPublishedCourses("go", null).size());
-    }
-
-    @Test
-    void testGetPublishedCourses_SearchNeverReturnsUnpublishedCourses() {
-        Course draftMatch = course(1, "Java Draft", "Java", CourseStatus.DRAFT);
-        Course pendingMatch = course(2, "Java Pending", "Java", CourseStatus.PENDING_REVIEW);
-        Course rejectedMatch = course(3, "Java Rejected", "Java", CourseStatus.REJECTED);
-        when(courseRepository.findAll()).thenReturn(List.of(draftMatch, pendingMatch, rejectedMatch));
-
-        assertTrue(service.getPublishedCourses("java", null).isEmpty());
-        verifyNoInteractions(lectureRepository, reviewRepository);
-    }
-
-    @Test
-    void testGetPublishedCourses_NoMatch_ReturnsEmptyList() {
-        when(courseRepository.findAll()).thenReturn(List.of(course(1, "Java", "d", CourseStatus.PUBLISHED)));
-
-        assertTrue(service.getPublishedCourses("zzz-no-match", null).isEmpty());
-    }
-
-    @Test
-    void testGetPublishedCourses_BlankSearchIsTreatedAsNoSearch() {
+    void testGetPublishedCourses_BlankSearchPassesNullToRepository() {
         Course java = course(1, "Java", "d", CourseStatus.PUBLISHED);
         Course python = course(2, "Python", "d", CourseStatus.PUBLISHED);
-        when(courseRepository.findAll()).thenReturn(List.of(java, python));
+        when(courseRepository.findPublishedCourses(null)).thenReturn(List.of(java, python));
 
         assertEquals(2, service.getPublishedCourses("   ", null).size());
+        verify(courseRepository, never()).findAll();
     }
 
     @Test
-    void testGetPublishedCourses_NoCourses_ReturnsEmptyList() {
-        when(courseRepository.findAll()).thenReturn(List.of());
+    void testGetPublishedCourses_NoCourses_ReturnsEmptyListWithoutFindAllScan() {
+        when(courseRepository.findPublishedCourses(null)).thenReturn(List.of());
 
         assertTrue(service.getPublishedCourses(null, student).isEmpty());
+        verify(courseRepository, never()).findAll();
     }
 
     // ===== getCourseDetail =====
@@ -318,7 +281,7 @@ class CourseCatalogServiceExtraTest {
     }
 
     @Test
-    void testGetCourseDetail_NoRatingsYet_UsesDefaultRating() {
+    void testGetCourseDetail_NoRatingsYet_ReturnsNullRating() {
         Course java = course(1, "Java Basics", "Learn Java", CourseStatus.PUBLISHED);
         when(courseRepository.findById(1)).thenReturn(Optional.of(java));
         when(lectureRepository.findByCourseIdOrderByOrderIndexAsc(1)).thenReturn(List.of());
@@ -326,7 +289,7 @@ class CourseCatalogServiceExtraTest {
 
         CourseDetailResponse detail = service.getCourseDetail(1, null);
 
-        assertEquals(4.8, detail.getAverageRating(), 0.0001);
+        assertNull(detail.getAverageRating());
         assertEquals(0, detail.getTotalReviews());
         assertEquals(0, detail.getTotalLectures());
         assertFalse(detail.isEnrolled());

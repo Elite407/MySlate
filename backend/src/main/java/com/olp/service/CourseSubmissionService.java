@@ -8,6 +8,8 @@ import com.olp.entity.*;
 import com.olp.exception.InvalidCredentialsException;
 import com.olp.exception.ResourceNotFoundException;
 import com.olp.repository.*;
+import com.olp.config.CacheConfig;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -91,6 +93,7 @@ public class CourseSubmissionService {
      * snapshot and submission history record, and locks the course against editing.
      */
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public CourseSubmissionResponse submitCourseForReview(User currentUser, Integer courseId, CourseSubmissionRequest request) {
         validateInstructorOrAdmin(currentUser);
 
@@ -203,6 +206,7 @@ public class CourseSubmissionService {
      * and transitions status back to PENDING_REVIEW.
      */
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public CourseSubmissionResponse resubmitCourse(User currentUser, Integer courseId, CourseSubmissionRequest request) {
         validateInstructorOrAdmin(currentUser);
 
@@ -261,6 +265,7 @@ public class CourseSubmissionService {
      * snapshot and submission record.
      */
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public CourseSubmissionResponse triggerReReview(User currentUser, Course course, String reason) {
         validateInstructorOrAdmin(currentUser);
 

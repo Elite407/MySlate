@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 @Repository
@@ -52,4 +53,7 @@ public interface UserRepository extends JpaRepository<User, Integer> {
 
     @Query("SELECT u.role, COUNT(u) FROM User u WHERE u.isDeleted = false GROUP BY u.role")
     List<Object[]> countUsersByRole();
+
+    @Query("SELECT u FROM User u WHERE u.isDeleted = true AND u.deletedAt IS NOT NULL AND u.deletedAt < :cutoff")
+    List<User> findSoftDeletedBefore(@Param("cutoff") LocalDateTime cutoff);
 }

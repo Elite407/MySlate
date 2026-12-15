@@ -11,6 +11,8 @@ import com.olp.repository.CourseInstructorRepository;
 import com.olp.repository.CourseRepository;
 import com.olp.repository.EnrollmentRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.olp.config.CacheConfig;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -120,7 +122,8 @@ public class CoursePricingService {
 
         BigDecimal discountedPrice = basePrice.subtract(discountAmount).max(BigDecimal.ZERO);
 
-        // Tax calculation according to DR-PY03: price - discount + tax
+        // Tax calculation aligned with PaymentPolicyService & PaymentService:
+        // prices are tax-inclusive (finalPayableAmount = discountedPrice; taxAmount is extracted from total).
         BigDecimal taxRate = null;
         if (paymentPolicyService != null && course.getId() != null) {
             taxRate = paymentPolicyService.getTaxRateForCourse(course.getId());
@@ -129,10 +132,12 @@ public class CoursePricingService {
             taxRate = new BigDecimal("0.18");
         }
 
-        BigDecimal taxAmount = isFree ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
-                : discountedPrice.multiply(taxRate).setScale(2, RoundingMode.HALF_UP);
         BigDecimal finalPayableAmount = isFree ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
-                : discountedPrice.add(taxAmount).setScale(2, RoundingMode.HALF_UP);
+                : discountedPrice.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal taxAmount = isFree ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                : finalPayableAmount.subtract(
+                        finalPayableAmount.divide(BigDecimal.ONE.add(taxRate), 2, RoundingMode.HALF_UP)
+                ).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
 
         long currentEnrollmentCount = 0L;
         if (enrollmentRepository != null && course.getId() != null) {
@@ -196,6 +201,7 @@ public class CoursePricingService {
      * Update pricing settings on a course with authorization check.
      */
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public CoursePricingResponse updateCoursePricing(User currentUser, Integer courseId, CoursePricingRequest request) {
         if (currentUser == null) {
             throw new AccessDeniedException("User must be authenticated");

@@ -1,6 +1,8 @@
 package com.olp.service;
 
+import com.olp.config.CacheConfig;
 import com.olp.dto.CreateReviewRequest;
+import org.springframework.cache.annotation.CacheEvict;
 import com.olp.dto.ReviewResponse;
 import com.olp.entity.Review;
 import com.olp.entity.User;
@@ -38,6 +40,7 @@ public class ReviewService {
      * 2. Student can only submit one review per course.
      */
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public ReviewResponse addReview(Integer courseId, Integer studentId, CreateReviewRequest request) {
         if (courseId == null || studentId == null) {
             throw new IllegalArgumentException("Course ID and Student ID cannot be null");

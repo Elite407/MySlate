@@ -10,6 +10,7 @@ public class PublicCourseResponse {
     private Integer id;
     private String title;
     private String description;
+    private String category;
     private String status;
     private Integer instructorId;
     private String instructorName;
@@ -179,5 +180,13 @@ public class PublicCourseResponse {
 
     public void setEnrollmentLimit(Integer enrollmentLimit) {
         this.enrollmentLimit = enrollmentLimit;
+    }
+
+    public String getCategory() {
+        return category;
+    }
+
+    public void setCategory(String category) {
+        this.category = category;
     }
 }

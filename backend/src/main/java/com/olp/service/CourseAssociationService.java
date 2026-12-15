@@ -13,6 +13,8 @@ import com.olp.repository.CourseInstructorRepository;
 import com.olp.repository.CourseRepository;
 import com.olp.repository.InstructorProfileRepository;
 import com.olp.repository.UserRepository;
+import com.olp.config.CacheConfig;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -298,6 +300,7 @@ public class CourseAssociationService {
      * FR-I58 — Admin approves an association request, creates CourseInstructor association, and notifies instructor.
      */
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public CourseAssociationRequestResponse approveRequest(
             User adminUser,
             Integer requestId,
