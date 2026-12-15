@@ -446,7 +446,7 @@ function PricingTab({ courseId, onSaved }) {
           <div style={{ display: 'grid', gap: 6 }}>
             <div className="sp-between sp-small"><span>Base price</span><span className="sp-num">{fmtMoney(p.basePrice)}</span></div>
             {p.isDiscountActive && <div className="sp-between sp-small"><span>Discount</span><span className="sp-num">−{fmtMoney(p.discountAmount)}</span></div>}
-            <div className="sp-between sp-small"><span>Tax{p.taxRate != null ? ` (${Number(p.taxRate)}%)` : ''}</span><span className="sp-num">{fmtMoney(p.taxAmount)}</span></div>
+            <div className="sp-between sp-small"><span>Tax included{p.taxRate != null ? ` (${Number(p.taxRate) <= 1 ? Math.round(Number(p.taxRate) * 10000) / 100 : Number(p.taxRate)}% GST)` : ''}</span><span className="sp-num">{fmtMoney(p.taxAmount)}</span></div>
             <hr className="sp-divider" style={{ margin: '4px 0' }} />
             <div className="sp-between"><strong>Total payable</strong><strong className="sp-num">{p.isFree ? 'Free' : fmtMoney(p.finalPayableAmount)}</strong></div>
             <p className="sp-hint">{p.currentEnrollmentCount} enrolled{p.enrollmentLimit ? ` of ${p.enrollmentLimit}` : ''}{p.isEnrollmentLimitReached ? ' · limit reached' : ''}. The full total is shown before checkout.</p>

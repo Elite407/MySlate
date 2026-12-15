@@ -2,10 +2,12 @@ package com.olp.repository;
 
 import com.olp.entity.ExamMonitoringLog;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Repository
@@ -19,4 +21,8 @@ public interface ExamMonitoringLogRepository extends JpaRepository<ExamMonitorin
 
     @Query("SELECT COUNT(l) FROM ExamMonitoringLog l WHERE l.attempt.id = :attemptId AND l.severity = 'VIOLATION'")
     long countViolationsByAttemptId(@Param("attemptId") Integer attemptId);
+
+    @Modifying
+    @Query("DELETE FROM ExamMonitoringLog l WHERE l.eventTimestamp < :cutoff")
+    int deleteByEventTimestampBefore(@Param("cutoff") LocalDateTime cutoff);
 }

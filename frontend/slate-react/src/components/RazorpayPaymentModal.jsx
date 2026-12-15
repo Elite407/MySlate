@@ -34,11 +34,11 @@ function CheckoutContent({ course, onClose, onSuccess }) {
 
   // Pricing & Order State
   const parseNumericPrice = (p) => {
-    if (typeof p === 'number' && !isNaN(p)) return p;
-    if (!p) return 499.0;
+    if (typeof p === 'number' && !Number.isNaN(p)) return Math.max(0, p);
+    if (p === '' || p === null || p === undefined) return 0;
     const cleaned = String(p).replace(/[^0-9.]/g, '');
     const num = parseFloat(cleaned);
-    return isNaN(num) || num <= 0 ? 499.0 : num;
+    return Number.isNaN(num) || num < 0 ? 0 : num;
   };
 
   const resolveCourseId = (c) => {
@@ -98,20 +98,22 @@ function CheckoutContent({ course, onClose, onSuccess }) {
   const dialogRef = useModalAccessibility(true, () => { if (!loadingOrder && status !== 'processing') { if (status === 'success') handleDismissSuccess(); else handleCloseCheckout(); } });
 
   // Wallet display must not delay order creation; reservations are calculated by the server.
+  const appliedCouponCode = appliedCoupon?.code || '';
+
   useEffect(() => {
     let live = true;
     paymentAPI.getWallet().then(({ data }) => {
       if (live && data?.balance !== undefined) setWalletBalance(Number(data.balance));
     }).catch(() => {});
     return () => { live = false; };
-  }, [safeCourseId, useWallet, appliedCoupon]);
+  }, [safeCourseId, useWallet, appliedCouponCode]);
 
   // Create order on modal open
   useEffect(() => {
     // Cancel the queued request if React replays this effect before checkout opens.
     const start = setTimeout(initCheckout, 0);
     return () => clearTimeout(start);
-  }, [safeCourseId, basePrice, useWallet, appliedCoupon, displayCurrency]);
+  }, [safeCourseId, basePrice, useWallet, appliedCouponCode, displayCurrency]);
 
   const releasePendingOrder = async () => {
     if (!pendingOrder.current) return false;

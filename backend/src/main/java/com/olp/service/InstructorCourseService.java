@@ -1,6 +1,8 @@
 package com.olp.service;
 
+import com.olp.config.CacheConfig;
 import com.olp.dto.CourseAuditResponse;
+import org.springframework.cache.annotation.CacheEvict;
 import com.olp.dto.CourseDraftRequest;
 import com.olp.dto.CourseInstructorResponse;
 import com.olp.dto.CoursePreviewResponse;
@@ -334,6 +336,7 @@ public class InstructorCourseService {
      * FR-I59 — Remove a co-instructor from a course (sensitive operation restricted to OWNER only).
      */
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public void removeCourseInstructor(User currentUser, Integer courseId, Integer targetInstructorId) {
         validateInstructor(currentUser);
         Course course = findCourseAndVerifyOwnerOnly(courseId, currentUser);
@@ -370,6 +373,7 @@ public class InstructorCourseService {
      * Validates required fields, structured prerequisites, and prevents misleading accreditation claims.
      */
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public CourseResponse createCourse(User currentUser, CreateCourseRequest request) {
         validateInstructor(currentUser);
 
@@ -471,6 +475,7 @@ public class InstructorCourseService {
      * FR-I07 — Save a new or existing course as DRAFT without requiring all mandatory fields.
      */
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public CourseResponse saveDraft(User currentUser, CourseDraftRequest request) {
         Integer targetCourseId = request != null ? request.getId() : null;
         return saveDraft(currentUser, targetCourseId, request);
@@ -482,6 +487,7 @@ public class InstructorCourseService {
      * Preserves existing fields when omitted and protects published/submitted/archived courses.
      */
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public CourseResponse saveDraft(User currentUser, Integer courseId, CourseDraftRequest request) {
         validateInstructor(currentUser);
 
@@ -678,6 +684,7 @@ public class InstructorCourseService {
      * Records immutable audit history with actor, course ID, changed fields, previous & new values.
      */
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public CourseResponse updateCourse(User currentUser, Integer courseId, UpdateCourseRequest request) {
         validateInstructor(currentUser);
 
@@ -851,6 +858,7 @@ public class InstructorCourseService {
      * FR-I10 — Update pricing, discount rules, and enrollment limits for an associated course.
      */
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public CoursePricingResponse updateCoursePricing(User currentUser, Integer courseId, CoursePricingRequest request) {
         validateInstructor(currentUser);
         if (coursePricingService != null) {
@@ -905,6 +913,7 @@ public class InstructorCourseService {
      * Transitioning to UNPUBLISHED is routed through the unpublish workflow.
      */
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public CourseResponse updateCourseStatus(User currentUser, Integer courseId, UpdateCourseStatusRequest request) {
         validateInstructor(currentUser);
 
@@ -958,6 +967,7 @@ public class InstructorCourseService {
      * student enrollments, progress, and issued certificates.
      */
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public CourseResponse archiveCourse(User currentUser, Integer courseId) {
         validateInstructor(currentUser);
         Course course = findCourseAndVerifyOwnerOnly(courseId, currentUser);
@@ -999,6 +1009,7 @@ public class InstructorCourseService {
     }
 
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public void deleteCourse(User currentUser, Integer courseId, Boolean confirmation, String reason) {
         validateInstructor(currentUser);
         Course course = findCourseAndVerifyOwnerOnly(courseId, currentUser);
@@ -1327,6 +1338,7 @@ public class InstructorCourseService {
      * preserves enrolled student access, prevents new enrollments, and records immutable audit history.
      */
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public CourseResponse unpublishCourse(User currentUser, Integer courseId) {
         validateInstructor(currentUser);
         Course course = findCourseAndVerifyOwnership(courseId, currentUser);

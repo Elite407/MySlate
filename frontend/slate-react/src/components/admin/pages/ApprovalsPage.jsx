@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BadgeCheck, FileText, Landmark, X } from 'lucide-react';
+import { BadgeCheck, Download, FileText, Landmark, X } from 'lucide-react';
 import { admAPI, label, rows, Status } from '../adminApi';
 import { TabbedPage } from '../common';
 import { Confirm } from '../../instructor/common';
@@ -24,7 +24,7 @@ function Instructors() {
   const approve = async (i) => { try { await admAPI.approveInstructor(i.id); toast(`${i.name} can now publish courses.`); list.reload(); } catch (e) { toast(errorText(e, 'The application could not be approved.'), 'error'); } };
   return (
     <>
-      <AsyncBlock state={{ ...list, data: list.data && rows(list.data) }} emptyTitle="No applications waiting" empty="New instructor sign-ups appear here after they verify their email." rows={4}>
+      <AsyncBlock state={{ ...list, data: list.data && rows(list.data) }} emptyTitle="No applications waiting" empty="New instructor applications appear here for review." rows={4}>
         {(items) => (
           <div className="adm-cards">
             {items.map((i) => (
@@ -53,12 +53,56 @@ function Instructors() {
 }
 
 function CredentialsDialog({ instructor, onClose }) {
+  const toast = useToast();
   const docs = useAsync(() => admAPI.credentials(instructor.id), [instructor.id]);
+  const [busyId, setBusyId] = useState(null);
+
+  const downloadDoc = async (d) => {
+    try {
+      const res = await admAPI.downloadCredential(d.downloadUrl || `/api/instructor/credentials/${d.id}/download`);
+      const url = window.URL.createObjectURL(res.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = d.originalFileName || `credential-${d.id}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (e) {
+      toast(errorText(e, 'Credential file could not be downloaded.'), 'error');
+    }
+  };
+
+  const reviewDoc = async (d, decision) => {
+    setBusyId(d.id);
+    try {
+      await admAPI.reviewCredential(instructor.id, d.id, decision);
+      toast(`Credential marked ${decision.toLowerCase()}.`);
+      docs.reload();
+    } catch (e) {
+      toast(errorText(e, 'Could not save credential review.'), 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <Modal title={`Credentials · ${instructor.name}`} onClose={onClose} labelledBy="cred-dlg">
       {docs.loading ? <Loading rows={2} /> : docs.error ? <p className="sp-error">{errorText(docs.error, 'Credentials could not be loaded.')}</p> : rows(docs.data).length === 0 ? <Empty title="No documents uploaded">Ask the applicant to upload proof of their qualification before approving.</Empty> : (
         <ul className="sp-list">{rows(docs.data).map((d) => (
-          <li key={d.id} className="sp-list-item"><span className="sp-chip-icon" aria-hidden="true"><FileText size={16} /></span><div className="sp-grow"><strong>{d.originalFileName}</strong><span className="sp-muted sp-small">{label(d.documentType || 'Document')}{d.uploadedAt ? ` · ${fmtDate(d.uploadedAt)}` : ''}</span></div><Status value={d.status} /></li>
+          <li key={d.id} className="sp-list-item">
+            <span className="sp-chip-icon" aria-hidden="true"><FileText size={16} /></span>
+            <div className="sp-grow">
+              <strong>{d.originalFileName}</strong>
+              <span className="sp-muted sp-small">{label(d.documentType || 'Document')}{d.uploadedAt ? ` · ${fmtDate(d.uploadedAt)}` : ''}</span>
+            </div>
+            <Status value={d.status} />
+            <button type="button" className="sp-btn sp-btn-ghost sp-btn-sm" onClick={() => downloadDoc(d)} title="Download document">
+              <Download size={14} aria-hidden="true" />Download
+            </button>
+            <button type="button" className="sp-btn sp-btn-green sp-btn-sm" disabled={busyId === d.id} onClick={() => reviewDoc(d, 'VERIFIED')}>Verify</button>
+            <button type="button" className="sp-btn sp-btn-ghost sp-btn-sm" disabled={busyId === d.id} onClick={() => reviewDoc(d, 'REJECTED')}>Reject</button>
+          </li>
         ))}</ul>
       )}
     </Modal>

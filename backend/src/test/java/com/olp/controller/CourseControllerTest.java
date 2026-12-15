@@ -58,7 +58,7 @@ class CourseControllerTest {
         pricing.setCourseId(101);
         pricing.setCourseTitle("Java Masterclass");
         pricing.setBasePrice(new BigDecimal("1000.00"));
-        pricing.setFinalPayableAmount(new BigDecimal("1180.00"));
+        pricing.setFinalPayableAmount(new BigDecimal("1000.00"));
         pricing.setFree(false);
 
         when(courseCatalogService.getCoursePricing(101)).thenReturn(pricing);
@@ -68,7 +68,7 @@ class CourseControllerTest {
         assertNotNull(response);
         assertEquals(200, response.getStatusCode().value());
         assertSame(pricing, response.getBody());
-        assertEquals(new BigDecimal("1180.00"), Objects.requireNonNull(response.getBody()).getFinalPayableAmount());
+        assertEquals(new BigDecimal("1000.00"), Objects.requireNonNull(response.getBody()).getFinalPayableAmount());
         verify(courseCatalogService).getCoursePricing(101);
     }
 

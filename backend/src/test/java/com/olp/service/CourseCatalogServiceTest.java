@@ -120,19 +120,13 @@ class CourseCatalogServiceTest {
 
     @Test
     void draftCourse_HiddenFromPublicCatalog() {
-        Course draftCourse = new Course(instructor, "Secret Draft", "WIP", CourseStatus.DRAFT);
-        draftCourse.setId(2);
-        Course pendingCourse = new Course(instructor, "Pending Review", "WIP", CourseStatus.PENDING_REVIEW);
-        pendingCourse.setId(3);
-        Course archivedCourse = new Course(instructor, "Archived", "Old", CourseStatus.ARCHIVED);
-        archivedCourse.setId(4);
-
-        when(courseRepository.findAll()).thenReturn(List.of(course, draftCourse, pendingCourse, archivedCourse));
+        when(courseRepository.findPublishedCourses(null)).thenReturn(List.of(course));
 
         List<PublicCourseResponse> catalog = service.getPublishedCourses(null, null);
 
         assertEquals(1, catalog.size());
         assertEquals(1, catalog.get(0).getId());
+        verify(courseRepository, never()).findAll();
     }
 
     @Test

@@ -156,7 +156,7 @@ class AdminPlatformConfigServiceTest {
         assertEquals("****", cdnRes.getMaskedApiKey());
         assertEquals("DISABLED", cdnRes.getStatus());
 
-        // checkIntegrationHealth: DISABLED vs INVALID_ENDPOINT vs HEALTHY
+        // checkIntegrationHealth: DISABLED vs INVALID_ENDPOINT (SSRF & scheme) vs HEALTHY/UNREACHABLE
         when(integrationRepository.findByIntegrationType("PAYMENT_GATEWAY")).thenReturn(Optional.of(pg));
         assertEquals("DISABLED", service.checkIntegrationHealth(admin, "PAYMENT_GATEWAY").getStatus());
 
@@ -165,10 +165,33 @@ class AdminPlatformConfigServiceTest {
         when(integrationRepository.findByIntegrationType("AI_SERVICE")).thenReturn(Optional.of(invalidEp));
         assertEquals("INVALID_ENDPOINT", service.checkIntegrationHealth(admin, "AI_SERVICE").getStatus());
 
+        IntegrationConfig metadataSsrf = new IntegrationConfig("AI_SERVICE", "LLM", true,
+                "http://169.254.169.254/latest/meta-data", "****", null, "CONFIGURED", admin);
+        when(integrationRepository.findByIntegrationType("AI_SERVICE")).thenReturn(Optional.of(metadataSsrf));
+        assertEquals("INVALID_ENDPOINT", service.checkIntegrationHealth(admin, "AI_SERVICE").getStatus());
+
+        IntegrationConfig loopbackSsrf = new IntegrationConfig("AI_SERVICE", "LLM", true,
+                "http://127.0.0.1:8080/internal", "****", null, "CONFIGURED", admin);
+        when(integrationRepository.findByIntegrationType("AI_SERVICE")).thenReturn(Optional.of(loopbackSsrf));
+        assertEquals("INVALID_ENDPOINT", service.checkIntegrationHealth(admin, "AI_SERVICE").getStatus());
+
+        AdminPlatformConfigService probedService = new AdminPlatformConfigService(
+                settingRepository, integrationRepository, userRepository,
+                enrollmentRepository, paymentRepository, adminService, adminAuditService) {
+            @Override
+            protected java.net.InetAddress[] resolveHostAddresses(String host) throws Exception {
+                return new java.net.InetAddress[]{java.net.InetAddress.getByAddress(host, new byte[]{93, (byte) 184, (byte) 216, 34})};
+            }
+
+            @Override
+            protected String probeHttpEndpoint(java.net.URI uri) {
+                return "HEALTHY";
+            }
+        };
         IntegrationConfig healthyEp = new IntegrationConfig("CDN_STORAGE", "S3", true,
                 "https://cdn.olp.test", "****", null, "CONFIGURED", admin);
         when(integrationRepository.findByIntegrationType("CDN_STORAGE")).thenReturn(Optional.of(healthyEp));
-        assertEquals("HEALTHY", service.checkIntegrationHealth(admin, "CDN_STORAGE").getStatus());
+        assertEquals("HEALTHY", probedService.checkIntegrationHealth(admin, "CDN_STORAGE").getStatus());
 
         // Privacy compliance update + parsePositiveInt fallback
         assertThrows(IllegalArgumentException.class, () -> service.updatePrivacyCompliance(admin, null));

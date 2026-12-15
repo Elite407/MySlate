@@ -22,6 +22,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
 @Service
@@ -413,10 +414,37 @@ public class InstructorMediaService {
         if (instructorId == null) {
             throw new IllegalArgumentException("Instructor ID cannot be null");
         }
-        return instructorCredentialRepository.findByInstructorIdAndStatus(Objects.requireNonNull(instructorId), "ACTIVE")
+        return instructorCredentialRepository.findAllByInstructorId(Objects.requireNonNull(instructorId))
                 .stream()
+                .filter(c -> !"DELETED".equalsIgnoreCase(c.getStatus()))
                 .map(this::toCredentialResponse)
                 .toList();
+    }
+
+    @Transactional
+    public InstructorCredentialResponse reviewCredentialForAdmin(
+            Integer instructorId, Integer credentialId, String decision) {
+        if (instructorId == null || credentialId == null) {
+            throw new IllegalArgumentException("Instructor ID and Credential ID are required");
+        }
+        if (decision == null || decision.isBlank()) {
+            throw new IllegalArgumentException("Decision is required (VERIFIED or REJECTED)");
+        }
+        String normalized = decision.trim().toUpperCase(Locale.ROOT);
+        if (!"VERIFIED".equals(normalized) && !"REJECTED".equals(normalized)) {
+            throw new IllegalArgumentException("Decision must be VERIFIED or REJECTED");
+        }
+        InstructorCredential credential = instructorCredentialRepository.findById(Objects.requireNonNull(credentialId))
+                .orElseThrow(() -> new ResourceNotFoundException("Credential not found with id: " + credentialId));
+        if (credential.getInstructor() == null || !Objects.equals(credential.getInstructor().getId(), instructorId)) {
+            throw new IllegalArgumentException("Credential does not belong to instructor " + instructorId);
+        }
+        if ("DELETED".equalsIgnoreCase(credential.getStatus())) {
+            throw new IllegalStateException("Cannot review a deleted credential");
+        }
+        credential.setStatus(normalized);
+        InstructorCredential saved = instructorCredentialRepository.save(credential);
+        return toCredentialResponse(saved);
     }
 
     // =========================================================================

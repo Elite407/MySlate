@@ -1,6 +1,8 @@
 package com.olp.service;
 
+import com.olp.config.CacheConfig;
 import com.olp.dto.CreateLectureRequest;
+import org.springframework.cache.annotation.CacheEvict;
 import com.olp.dto.LectureResponse;
 import com.olp.dto.ReorderLecturesRequest;
 import com.olp.dto.UpdateLectureRequest;
@@ -81,6 +83,7 @@ public class InstructorLectureService {
      * Reorder lectures within an owned course.
      */
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public List<LectureResponse> reorderLectures(User currentUser, Integer courseId, ReorderLecturesRequest request) {
         validateInstructor(currentUser);
         verifyCourseOwnership(courseId, currentUser);
@@ -141,6 +144,7 @@ public class InstructorLectureService {
      * Delete a lecture from an owned course.
      */
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public void deleteLecture(User currentUser, Integer courseId, Integer lectureId) {
         validateInstructor(currentUser);
         verifyCourseOwnership(courseId, currentUser);
@@ -171,6 +175,7 @@ public class InstructorLectureService {
      * FR-I01: Pending instructors are prevented from creating/uploading lecture content.
      */
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public LectureResponse createLecture(User currentUser, Integer courseId, CreateLectureRequest request) {
         validateInstructor(currentUser);
         Course course = verifyCourseOwnership(courseId, currentUser);
@@ -216,6 +221,7 @@ public class InstructorLectureService {
      * Update an existing lecture in an owned course.
      */
     @Transactional
+    @CacheEvict(value = {CacheConfig.PUBLISHED_CATALOG, CacheConfig.COURSE_DETAIL}, allEntries = true)
     public LectureResponse updateLecture(User currentUser, Integer courseId, Integer lectureId, UpdateLectureRequest request) {
         validateInstructor(currentUser);
         verifyCourseOwnership(courseId, currentUser);

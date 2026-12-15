@@ -29,6 +29,9 @@ export const admAPI = {
   // Approvals
   pendingInstructors: () => data(api.get('/admin/instructors/pending', { params: { size: 50 } })),
   credentials: (id) => data(api.get(`/admin/instructors/${id}/credentials`)),
+  downloadCredential: (downloadUrl) => api.get(String(downloadUrl || '').replace(/^\/api(?=\/)/, ''), { responseType: 'blob' }),
+  reviewCredential: (instructorId, credentialId, decision) =>
+    data(api.post(`/admin/instructors/${instructorId}/credentials/${credentialId}/review`, { decision })),
   approveInstructor: (id) => data(api.put(`/admin/instructors/${id}/approve`)),
   rejectInstructor: (id) => data(api.put(`/admin/instructors/${id}/reject`)),
   pendingPayoutAccounts: () => data(api.get('/admin/payout-accounts/pending')),

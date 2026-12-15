@@ -11,6 +11,7 @@ public class CourseDetailResponse {
     private Integer id;
     private String title;
     private String description;
+    private String category;
     private String status;
     private Integer instructorId;
     private String instructorName;
@@ -271,5 +272,13 @@ public class CourseDetailResponse {
 
     public void setEnrollmentLimitReached(boolean enrollmentLimitReached) {
         isEnrollmentLimitReached = enrollmentLimitReached;
+    }
+
+    public String getCategory() {
+        return category;
+    }
+
+    public void setCategory(String category) {
+        this.category = category;
     }
 }

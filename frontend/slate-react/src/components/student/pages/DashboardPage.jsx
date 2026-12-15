@@ -38,8 +38,19 @@ export default function DashboardPage() {
 
       <div className="sp-grid sp-grid-main">
         <div className="sp-stack">
-          <Panel title="Your courses" description="Open a course to continue its lectures and mark them complete." id="dash-courses">
-            <AsyncBlock state={courses} emptyTitle="You are not enrolled in a course yet" empty="Use the course search at the top to find one and enrol." rows={4}>
+          <Panel
+            title="Your courses"
+            description="Open a course to continue its lectures and mark them complete."
+            id="dash-courses"
+            actions={<button type="button" className="sp-btn sp-btn-ghost sp-btn-sm" onClick={() => go('catalog')}>Explore courses</button>}
+          >
+            <AsyncBlock
+              state={courses}
+              emptyTitle="You are not enrolled in a course yet"
+              empty="Explore the catalog to find a published course and enrol."
+              emptyAction={<button type="button" className="sp-btn sp-btn-primary sp-btn-sm" onClick={() => go('catalog')}>Explore courses</button>}
+              rows={4}
+            >
               {(list) => (
                 <div className="sp-folders">
                   {list.map((c) => <CourseFolder key={c.courseId} course={c} summary={summaries.get(Number(c.courseId))} loadingSummary={overview.loading} />)}

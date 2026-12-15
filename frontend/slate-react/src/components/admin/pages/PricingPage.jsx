@@ -126,17 +126,26 @@ function Coupons() {
 
 function CouponDialog({ onClose }) {
   const toast = useToast();
-  const [f, setF] = useState({ code: '', kind: 'percent', discountPercentage: 20, fixedDiscountAmount: '', maxDiscountAmount: 200, minOrderAmount: 0, usageLimit: 500, validUntil: '' });
+  const [f, setF] = useState({ code: '', kind: 'percent', discountPercentage: 20, fixedDiscountAmount: '', maxDiscountAmount: '', minOrderAmount: 0, usageLimit: 500, validUntil: '' });
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   const save = async () => {
     const code = f.code.trim().toUpperCase();
     if (!/^[A-Z0-9_-]{3,30}$/.test(code)) return setError('Codes use 3–30 letters, numbers, dashes or underscores.');
     if (f.kind === 'percent' && !(f.discountPercentage >= 1 && f.discountPercentage <= 100)) return setError('Percentage must be between 1 and 100.');
     if (f.kind === 'fixed' && !(Number(f.fixedDiscountAmount) > 0)) return setError('Enter the fixed amount off.');
+    if (f.maxDiscountAmount !== '' && !(Number(f.maxDiscountAmount) > 0)) return setError('Maximum discount cap must be positive.');
     if (!f.validUntil || new Date(f.validUntil) <= new Date()) return setError('Pick an end date in the future.');
     setBusy(true); setError('');
     try {
-      await admAPI.createCoupon({ code, discountPercentage: Number(f.discountPercentage), fixedDiscountAmount: f.kind === 'fixed' ? Number(f.fixedDiscountAmount) : null, maxDiscountAmount: Number(f.maxDiscountAmount), minOrderAmount: Number(f.minOrderAmount), usageLimit: Number(f.usageLimit), validUntil: f.validUntil });
+      await admAPI.createCoupon({
+        code,
+        discountPercentage: f.kind === 'fixed' ? 0 : Number(f.discountPercentage),
+        fixedDiscountAmount: f.kind === 'fixed' ? Number(f.fixedDiscountAmount) : null,
+        maxDiscountAmount: f.kind === 'fixed' || f.maxDiscountAmount === '' ? null : Number(f.maxDiscountAmount),
+        minOrderAmount: Number(f.minOrderAmount || 0),
+        usageLimit: Number(f.usageLimit),
+        validUntil: f.validUntil,
+      });
       toast(`${code} created.`); onClose(true);
     } catch (e) { setError(errorText(e, 'The coupon could not be created.')); } finally { setBusy(false); }
   };
@@ -145,11 +154,11 @@ function CouponDialog({ onClose }) {
     <Modal title="New coupon" onClose={() => onClose(false)} labelledBy="cp-dlg"
       footer={<><button type="button" className="sp-btn sp-btn-ghost" onClick={() => onClose(false)}>Cancel</button><button type="button" className="sp-btn sp-btn-primary" onClick={save} disabled={busy}>{busy ? 'Creating…' : 'Create coupon'}</button></>}>
       <div className="sp-field"><label htmlFor="cp-code">Code</label><input id="cp-code" className="sp-input adm-code" style={{ textTransform: 'uppercase' }} value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} placeholder="DECEMBER20" /></div>
-      <div className="sp-row" role="radiogroup" aria-label="Discount type">{[['percent', 'Percentage off'], ['fixed', 'Fixed amount off']].map(([v, l]) => <label key={v} className="sp-check"><input type="radio" name="cp-kind" checked={f.kind === v} onChange={() => setF({ ...f, kind: v })} />{l}</label>)}</div>
+      <div className="sp-row" role="radiogroup" aria-label="Discount type">{[['percent', 'Percentage off'], ['fixed', 'Fixed amount off']].map(([v, l]) => <label key={v} className="sp-check"><input type="radio" name="cp-kind" checked={f.kind === v} onChange={() => setF({ ...f, kind: v, ...(v === 'fixed' ? { maxDiscountAmount: '' } : {}) })} />{l}</label>)}</div>
       <div className="sp-grid sp-grid-2" style={{ gap: 10 }}>
         {f.kind === 'percent' ? <div className="sp-field"><label htmlFor="cp-pct">Percent off</label><input id="cp-pct" className="sp-input sp-num" type="number" min="1" max="100" value={f.discountPercentage} onChange={set('discountPercentage')} /></div>
           : <div className="sp-field"><label htmlFor="cp-fix">Amount off (₹)</label><input id="cp-fix" className="sp-input sp-num" type="number" min="0.01" step="0.01" value={f.fixedDiscountAmount} onChange={set('fixedDiscountAmount')} /></div>}
-        <div className="sp-field"><label htmlFor="cp-max">Most it can take off (₹)</label><input id="cp-max" className="sp-input sp-num" type="number" min="1" value={f.maxDiscountAmount} onChange={set('maxDiscountAmount')} /></div>
+        {f.kind === 'percent' && <div className="sp-field"><label htmlFor="cp-max">Most it can take off (₹)</label><input id="cp-max" className="sp-input sp-num" type="number" min="1" placeholder="No cap" value={f.maxDiscountAmount} onChange={set('maxDiscountAmount')} /></div>}
         <div className="sp-field"><label htmlFor="cp-min">Minimum order (₹)</label><input id="cp-min" className="sp-input sp-num" type="number" min="0" value={f.minOrderAmount} onChange={set('minOrderAmount')} /></div>
         <div className="sp-field"><label htmlFor="cp-lim">Total uses</label><input id="cp-lim" className="sp-input sp-num" type="number" min="1" value={f.usageLimit} onChange={set('usageLimit')} /></div>
       </div>

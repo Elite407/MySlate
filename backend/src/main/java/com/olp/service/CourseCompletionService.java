@@ -375,30 +375,25 @@ public class CourseCompletionService {
                 ? lectureRepository.findByCourseIdOrderByOrderIndexAsc(course.getId())
                 : Collections.emptyList();
 
-        int totalItems;
+        LocalDateTime now = LocalDateTime.now();
+        List<Lesson> lessons = lessonRepository != null
+                ? lessonRepository.findByCourseId(course.getId()).stream()
+                        .filter(l -> Boolean.TRUE.equals(l.getIsReleased())
+                                || l.getReleaseAt() == null
+                                || !l.getReleaseAt().isAfter(now))
+                        .toList()
+                : Collections.emptyList();
+
+        int totalItems = lectures.size() + lessons.size();
         int completedCount = 0;
 
-        if (!lectures.isEmpty()) {
-            // Course player tracks completion against published course lectures; avoid double-counting curriculum lessons.
-            totalItems = lectures.size();
-            if (lectureProgressRepository != null) {
-                Set<Integer> lectureIds = lectures.stream().map(Lecture::getId).collect(Collectors.toSet());
-                completedCount = (int) lectureProgressRepository.countCompletedByStudentIdAndLectureIds(student.getId(), lectureIds);
-            }
-        } else {
-            LocalDateTime now = LocalDateTime.now();
-            List<Lesson> lessons = lessonRepository != null
-                    ? lessonRepository.findByCourseId(course.getId()).stream()
-                            .filter(l -> Boolean.TRUE.equals(l.getIsReleased())
-                                    || l.getReleaseAt() == null
-                                    || !l.getReleaseAt().isAfter(now))
-                            .toList()
-                    : Collections.emptyList();
-            totalItems = lessons.size();
-            if (!lessons.isEmpty() && lessonProgressRepository != null) {
-                Set<Integer> lessonIds = lessons.stream().map(Lesson::getId).collect(Collectors.toSet());
-                completedCount = (int) lessonProgressRepository.countCompletedByStudentIdAndLessonIds(student.getId(), lessonIds);
-            }
+        if (!lectures.isEmpty() && lectureProgressRepository != null) {
+            Set<Integer> lectureIds = lectures.stream().map(Lecture::getId).collect(Collectors.toSet());
+            completedCount += (int) lectureProgressRepository.countCompletedByStudentIdAndLectureIds(student.getId(), lectureIds);
+        }
+        if (!lessons.isEmpty() && lessonProgressRepository != null) {
+            Set<Integer> lessonIds = lessons.stream().map(Lesson::getId).collect(Collectors.toSet());
+            completedCount += (int) lessonProgressRepository.countCompletedByStudentIdAndLessonIds(student.getId(), lessonIds);
         }
 
         result.setTotalLessons(totalItems);

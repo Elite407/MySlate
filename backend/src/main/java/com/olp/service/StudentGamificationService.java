@@ -7,6 +7,7 @@ import com.olp.entity.*;
 import com.olp.exception.InvalidCredentialsException;
 import com.olp.exception.ResourceNotFoundException;
 import com.olp.repository.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +41,8 @@ public class StudentGamificationService {
     private final EnrollmentRepository enrollmentRepository;
     private final CourseRepository courseRepository;
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
+    @Autowired(required = false)
+    private AdminPlatformConfigService platformConfigService;
 
     public StudentGamificationService(
             StudentGamificationRepository gamificationRepository,
@@ -115,6 +118,9 @@ public class StudentGamificationService {
 
         if (student == null) {
             throw new InvalidCredentialsException("User is not authenticated");
+        }
+        if (platformConfigService != null && !platformConfigService.isGamificationEnabled()) {
+            return getProfile(student);
         }
 
         // FR-I51: Read per-course gamification rules if a courseId is provided
@@ -296,7 +302,8 @@ public class StudentGamificationService {
             throw new InvalidCredentialsException("User is not authenticated");
         }
         CourseGamificationRule rule = loadCourseRuleIfPresent(courseId);
-        boolean gamificationEnabled = rule == null || Boolean.TRUE.equals(rule.getGamificationEnabled());
+        boolean globalEnabled = platformConfigService == null || platformConfigService.isGamificationEnabled();
+        boolean gamificationEnabled = globalEnabled && (rule == null || Boolean.TRUE.equals(rule.getGamificationEnabled()));
         boolean leaderboardEnabled = gamificationEnabled && (rule == null || Boolean.TRUE.equals(rule.getLeaderboardEnabled()));
         boolean aliasAllowed = rule == null || Boolean.TRUE.equals(rule.getLeaderboardAliasAllowed());
         boolean forceAlias = rule != null && Boolean.TRUE.equals(rule.getLeaderboardForceAlias());
@@ -329,6 +336,9 @@ public class StudentGamificationService {
     public List<LearningChallengeResponse> getActiveChallenges(User student, Integer courseId) {
         if (student == null) {
             throw new InvalidCredentialsException("User is not authenticated");
+        }
+        if (platformConfigService != null && !platformConfigService.isGamificationEnabled()) {
+            return List.of();
         }
         if (courseId != null) {
             CourseGamificationRule rule = loadCourseRuleIfPresent(courseId);
@@ -371,7 +381,8 @@ public class StudentGamificationService {
         if (rule == null) {
             rule = new CourseGamificationRule();
         }
-        boolean masterEnabled = Boolean.TRUE.equals(rule.getGamificationEnabled());
+        boolean globalEnabled = platformConfigService == null || platformConfigService.isGamificationEnabled();
+        boolean masterEnabled = globalEnabled && Boolean.TRUE.equals(rule.getGamificationEnabled());
 
         Map<String, Integer> pointsPerActivity = new LinkedHashMap<>();
         pointsPerActivity.put("LECTURE_COMPLETED", rule.getPointsLectureCompleted());

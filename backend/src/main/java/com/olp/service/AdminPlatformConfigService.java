@@ -7,9 +7,16 @@ import com.olp.entity.User;
 import com.olp.exception.ResourceNotFoundException;
 import com.olp.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.net.InetAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -46,6 +53,10 @@ public class AdminPlatformConfigService {
     private final PaymentRepository paymentRepository;
     private final AdminService adminService;
     private final AdminAuditService adminAuditService;
+    @Autowired(required = false)
+    private ExamMonitoringLogRepository examMonitoringLogRepository;
+    @Autowired(required = false)
+    private AdminAuditLogRepository adminAuditLogRepository;
 
     @Autowired
     public AdminPlatformConfigService(
@@ -93,6 +104,42 @@ public class AdminPlatformConfigService {
         extras.remove(KEY_GAMIFICATION_ENABLED);
 
         return new PlatformSettingsResponse(certTemplate, certIssuer, aiEnabled, gamifEnabled, extras, latest);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isAiAssistantEnabled() {
+        return Boolean.parseBoolean(readPlatformSettingValue(KEY_AI_ENABLED, "true"));
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isGamificationEnabled() {
+        return Boolean.parseBoolean(readPlatformSettingValue(KEY_GAMIFICATION_ENABLED, "true"));
+    }
+
+    @Transactional(readOnly = true)
+    public String getCertificateIssuerName() {
+        return readPlatformSettingValue(KEY_CERT_ISSUER, "Online Learning Platform");
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isIntegrationEnabled(String integrationType) {
+        if (integrationRepository == null || integrationType == null || integrationType.isBlank()) {
+            return true;
+        }
+        String normalized = integrationType.trim().toUpperCase(Locale.ROOT).replace("-", "_");
+        return integrationRepository.findByIntegrationType(normalized)
+                .map(IntegrationConfig::isEnabled)
+                .orElse(true);
+    }
+
+    private String readPlatformSettingValue(String key, String fallback) {
+        if (settingRepository == null) {
+            return fallback;
+        }
+        return settingRepository.findBySettingKey(key)
+                .map(PlatformSetting::getSettingValue)
+                .filter(v -> v != null && !v.isBlank())
+                .orElse(fallback);
     }
 
     @Transactional
@@ -171,7 +218,14 @@ public class AdminPlatformConfigService {
             cfg.setEnabled(request.getEnabled());
         }
         if (request.getEndpointUrl() != null) {
-            cfg.setEndpointUrl(request.getEndpointUrl().trim());
+            String trimmedEndpoint = request.getEndpointUrl().trim();
+            if (!trimmedEndpoint.isEmpty()) {
+                URI parsed = parseSafeExternalHttpUri(trimmedEndpoint);
+                if (parsed == null) {
+                    throw new IllegalArgumentException("Endpoint URL must be a valid public http/https URL");
+                }
+            }
+            cfg.setEndpointUrl(trimmedEndpoint);
         }
         if (request.getConfigJson() != null) {
             cfg.setConfigJson(request.getConfigJson());
@@ -202,9 +256,12 @@ public class AdminPlatformConfigService {
         if (!cfg.isEnabled()) {
             status = "DISABLED";
         } else if (cfg.getEndpointUrl() != null && !cfg.getEndpointUrl().isBlank()) {
-            status = (cfg.getEndpointUrl().startsWith("http://") || cfg.getEndpointUrl().startsWith("https://"))
-                    ? "HEALTHY"
-                    : "INVALID_ENDPOINT";
+            URI safeUri = parseSafeExternalHttpUri(cfg.getEndpointUrl().trim());
+            if (safeUri == null) {
+                status = "INVALID_ENDPOINT";
+            } else {
+                status = probeHttpEndpoint(safeUri);
+            }
         } else {
             status = "HEALTHY";
         }
@@ -323,9 +380,153 @@ public class AdminPlatformConfigService {
         return new ApiResponse(true, "User account " + userId + " anonymized and soft-deleted for privacy compliance");
     }
 
+    /**
+     * Enforces configured data-retention policies nightly:
+     * - Purges exam monitoring logs older than retention.exam_monitoring_log_days
+     * - Purges admin audit logs older than max(365, retention.audit_log_days) per NFR-19
+     * - Scrubs PII on soft-deleted user records older than retention.deleted_user_purge_days
+     */
+    @Scheduled(cron = "0 30 2 * * *")
+    @Transactional
+    public int enforceRetentionPolicies() {
+        PrivacyComplianceResponse policy = getPrivacyCompliance();
+        LocalDateTime now = LocalDateTime.now();
+        int purgedCount = 0;
+
+        if (examMonitoringLogRepository != null) {
+            LocalDateTime examCutoff = now.minusDays(Math.max(1, policy.getExamMonitoringLogRetentionDays()));
+            purgedCount += examMonitoringLogRepository.deleteByEventTimestampBefore(examCutoff);
+        }
+
+        if (adminAuditLogRepository != null) {
+            int auditDays = Math.max(365, policy.getAuditLogRetentionDays());
+            LocalDateTime auditCutoff = now.minusDays(auditDays);
+            purgedCount += adminAuditLogRepository.deleteByCreatedAtBefore(auditCutoff);
+        }
+
+        if (policy.isAutoAnonymizeOnDelete() && userRepository != null) {
+            LocalDateTime userCutoff = now.minusDays(Math.max(1, policy.getDeletedUserPurgeDays()));
+            List<User> staleDeletedUsers = userRepository.findSoftDeletedBefore(userCutoff);
+            for (User u : staleDeletedUsers) {
+                if (u.getEmail() != null && !u.getEmail().startsWith("deleted_")) {
+                    u.setName("Deleted User");
+                    u.setEmail("deleted_" + u.getId() + "@anonymized.invalid");
+                    u.setPhoneNumber(null);
+                    u.setPhoneVerified(false);
+                    userRepository.save(u);
+                    purgedCount++;
+                }
+            }
+        }
+
+        if (purgedCount > 0 && adminAuditService != null) {
+            adminAuditService.recordLog(null, "RETENTION_POLICY_EXECUTED", "COMPLIANCE", CAT_COMPLIANCE,
+                    "Data Retention Policy", "Enforced retention rules; affected records=" + purgedCount, null, String.valueOf(purgedCount), null);
+        }
+        return purgedCount;
+    }
+
     // =========================================================================
     // Helpers
     // =========================================================================
+
+    /** Parses and validates an external HTTP/HTTPS URI, blocking loopback, link-local, metadata, and private IPs. */
+    protected URI parseSafeExternalHttpUri(String rawUrl) {
+        if (rawUrl == null || rawUrl.isBlank()) {
+            return null;
+        }
+        try {
+            URI uri = URI.create(rawUrl.trim());
+            String scheme = uri.getScheme();
+            if (scheme == null || (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))) {
+                return null;
+            }
+            if (uri.getUserInfo() != null && !uri.getUserInfo().isBlank()) {
+                return null;
+            }
+            String host = uri.getHost();
+            if (host == null || host.isBlank()) {
+                return null;
+            }
+            String lowerHost = host.toLowerCase(Locale.ROOT);
+            if ("localhost".equals(lowerHost) || lowerHost.endsWith(".local") || lowerHost.endsWith(".internal")) {
+                return null;
+            }
+            InetAddress[] addresses = resolveHostAddresses(host);
+            for (InetAddress addr : addresses) {
+                if (isDisallowedAddress(addr)) {
+                    return null;
+                }
+            }
+            return uri;
+        } catch (IllegalArgumentException e) {
+            return null;
+        } catch (Exception e) {
+            // Unresolvable DNS host still fails probe rather than passing private IP checks,
+            // except numeric private literals caught by InetAddress.
+            try {
+                URI uri = URI.create(rawUrl.trim());
+                String host = uri.getHost();
+                if (host != null && isNumericDisallowedLiteral(host)) {
+                    return null;
+                }
+                return uri;
+            } catch (Exception ignored) {
+                return null;
+            }
+        }
+    }
+
+    protected InetAddress[] resolveHostAddresses(String host) throws Exception {
+        return InetAddress.getAllByName(host);
+    }
+
+    private boolean isNumericDisallowedLiteral(String host) {
+        String h = host.replaceAll("^\\[|\\]$", "").toLowerCase(Locale.ROOT);
+        return h.equals("::1") || h.equals("0.0.0.0") || h.startsWith("127.") || h.startsWith("169.254.")
+                || h.startsWith("10.") || h.startsWith("192.168.") || h.startsWith("fc") || h.startsWith("fd")
+                || h.startsWith("fe80:");
+    }
+
+    private boolean isDisallowedAddress(InetAddress addr) {
+        if (addr.isAnyLocalAddress() || addr.isLoopbackAddress() || addr.isLinkLocalAddress()
+                || addr.isSiteLocalAddress() || addr.isMulticastAddress()) {
+            return true;
+        }
+        byte[] raw = addr.getAddress();
+        if (raw.length == 4) {
+            int b0 = raw[0] & 0xFF;
+            int b1 = raw[1] & 0xFF;
+            // Carrier-grade NAT 100.64.0.0/10
+            if (b0 == 100 && b1 >= 64 && b1 <= 127) {
+                return true;
+            }
+        } else if (raw.length == 16) {
+            int first = raw[0] & 0xFF;
+            // Unique local IPv6 fc00::/7
+            if ((first & 0xFE) == 0xFC) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    protected String probeHttpEndpoint(URI uri) {
+        try {
+            HttpClient client = HttpClient.newBuilder()
+                    .connectTimeout(Duration.ofSeconds(2))
+                    .followRedirects(HttpClient.Redirect.NEVER)
+                    .build();
+            HttpRequest req = HttpRequest.newBuilder(uri)
+                    .timeout(Duration.ofSeconds(2))
+                    .method("HEAD", HttpRequest.BodyPublishers.noBody())
+                    .build();
+            HttpResponse<Void> resp = client.send(req, HttpResponse.BodyHandlers.discarding());
+            return resp.statusCode() < 500 ? "HEALTHY" : "UNREACHABLE";
+        } catch (Exception e) {
+            return "UNREACHABLE";
+        }
+    }
 
     private void upsertSetting(String key, String value, String category, String description, User actor) {
         PlatformSetting setting = settingRepository.findBySettingKey(key)

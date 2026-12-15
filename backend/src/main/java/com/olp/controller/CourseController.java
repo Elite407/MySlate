@@ -72,10 +72,17 @@ public class CourseController {
     @GetMapping
     public ResponseEntity<List<PublicCourseResponse>> getCourses(
             @RequestParam(required = false) String search,
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) Boolean freeOnly,
+            @RequestParam(required = false) Double minRating,
+            @RequestParam(required = false) String sort,
             Authentication authentication) {
 
         User currentUser = courseCatalogService.resolveUserOptional(authentication);
-        List<PublicCourseResponse> courses = courseCatalogService.getPublishedCourses(search, currentUser);
+        boolean hasFilterParams = category != null || freeOnly != null || minRating != null || sort != null;
+        List<PublicCourseResponse> courses = hasFilterParams
+                ? courseCatalogService.getPublishedCourses(search, category, freeOnly, minRating, sort, currentUser)
+                : courseCatalogService.getPublishedCourses(search, currentUser);
         return ResponseEntity.ok(courses);
     }
 

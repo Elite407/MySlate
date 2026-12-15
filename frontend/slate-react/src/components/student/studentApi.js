@@ -13,7 +13,14 @@ export const apiPath = (url = '') => url.replace(/^\/api(?=\/)/, '');
 export const portalAPI = {
   // Courses & enrolment
   myCourses: () => data(studentAPI.getMyCourses()),
-  catalog: (search) => data(courseAPI.getAll(search ? { search } : undefined)),
+  catalog: (paramsOrSearch) => {
+    const params = typeof paramsOrSearch === 'string'
+      ? (paramsOrSearch ? { search: paramsOrSearch } : undefined)
+      : (paramsOrSearch || undefined);
+    return data(courseAPI.getAll(params));
+  },
+  enrollFree: (courseId) => data(courseAPI.enroll(courseId)),
+  addBookmark: (courseId) => data(courseAPI.addBookmark(courseId)),
   course: (courseId) => data(courseAPI.getById(courseId)),
   coursePrice: (courseId) => data(api.get(`/payments/policy/courses/${courseId}`)),
   lectures: (courseId) => data(courseAPI.getLectures(courseId)),

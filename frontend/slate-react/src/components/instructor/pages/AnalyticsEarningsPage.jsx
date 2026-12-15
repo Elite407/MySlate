@@ -317,9 +317,9 @@ function PayoutAccountDialog({ current, onClose }) {
   const bank = f.accountType !== 'UPI';
   const save = async () => {
     if (!f.accountHolderName.trim()) return setError('Enter the account holder’s name.');
-    if (bank && (!/^\d{6,18}$/.test(f.accountNumber) || f.accountNumber !== f.confirmNumber)) return setError('Enter the account number twice; both entries must match (6–18 digits).');
+    if (bank && (!/^\d{9,18}$/.test(f.accountNumber) || f.accountNumber !== f.confirmNumber)) return setError('Enter the account number twice; both entries must match (9–18 digits).');
     if (bank && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(f.ifscCode.toUpperCase())) return setError('Enter a valid 11-character IFSC code.');
-    if (!bank && !/^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(f.upiId)) return setError('Enter a valid UPI ID, for example name@bank.');
+    if (!bank && !/^[a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9]{2,64}$/.test(f.upiId)) return setError('Enter a valid UPI ID, for example name@bank.');
     if (!/^[A-Z]{5}\d{4}[A-Z]$/.test(f.panNumber.toUpperCase())) return setError('Enter a valid PAN for tax withholding.');
     if (current?.configured && f.changeReason.trim().length < 5) return setError('Say why you are changing the account. It is kept for audit.');
     if (!f.consent) return setError('Confirm that the account is yours.');
