@@ -41,6 +41,9 @@ public class FlaskInstructorAiClient implements InstructorAiProvider {
     private final int connectTimeoutMs;
     private final int readTimeoutMs;
 
+    @Autowired(required = false)
+    private AiGuardrailService aiGuardrailService;
+
     @Autowired
     public FlaskInstructorAiClient(
             ObjectMapper objectMapper,
@@ -90,6 +93,9 @@ public class FlaskInstructorAiClient implements InstructorAiProvider {
         try {
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
+            if (aiGuardrailService != null) {
+                aiGuardrailService.applyServiceAuthHeader(headers, "POST", "/instructor/suggest-questions");
+            }
             HttpEntity<Map<String, Object>> entity = new HttpEntity<>(payload, headers);
 
             ResponseEntity<String> response = restTemplate.postForEntity(
@@ -135,6 +141,9 @@ public class FlaskInstructorAiClient implements InstructorAiProvider {
         try {
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
+            if (aiGuardrailService != null) {
+                aiGuardrailService.applyServiceAuthHeader(headers, "POST", "/instructor/performance-summary");
+            }
             HttpEntity<Map<String, Object>> entity = new HttpEntity<>(payload, headers);
 
             ResponseEntity<String> response = restTemplate.postForEntity(
@@ -346,7 +355,13 @@ public class FlaskInstructorAiClient implements InstructorAiProvider {
             return "http://localhost:8000";
         }
         String trimmed = raw.trim();
-        return trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
+        while (trimmed.endsWith("/")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        if (trimmed.endsWith("/synthesize")) {
+            trimmed = trimmed.substring(0, trimmed.length() - "/synthesize".length());
+        }
+        return trimmed.isBlank() ? "http://localhost:8000" : trimmed;
     }
 
     private static List<String> toStringList(Object obj) {

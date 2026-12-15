@@ -1,136 +1,83 @@
-# Online Learning Platform (OLP)
+# MySlate — K–3 Private AI Tutor
 
-A modern full-stack e-learning platform providing distinct, role-based workflows for **Students**, **Instructors**, and **Administrators**.
+**MySlate** is a 1-on-1 private AI tutor helping young children (ages 4–9) master **reading, writing, and arithmetic** through adaptive IRT/ELO knowledge tracing, 3-stage misconception diagnostics, and child-safe scaffolding.
+
+> [!NOTE]
+> The prior adult MOOC / enterprise LMS v1 codebase is preserved on Git tag `archive/lms-v1-snapshot` (`87f5024`). Active product development on `pranamya` follows the Option B startup roadmap in [implementation_plan.md](file:///d:/Project/MySlate/implementation_plan.md) and [yc-privatter-k3-tutor-strategy.md](file:///d:/Project/MySlate/Documentation/plans/yc-privatter-k3-tutor-strategy.md).
 
 ---
 
-## 🛠️ Tech Stack
+## Tech Stack
 
-- **Frontend:** React 19, Vite, Tailwind CSS, Lucide Icons, Axios, React Context API
-- **Backend:** Java 17 / 21, Spring Boot 3.3.4, Spring Security, Spring Data JPA, JWT (JJWT 0.12.5)
-- **Database:** PostgreSQL (Cloud deployment on **Neon Serverless PostgreSQL**; local fallback via Docker Compose)
+- **Backend:** Java 21, Spring Boot 3.3.4, Spring Security, Spring Data JPA (`ddl-auto=validate`), Flyway (`V1`–`V18`), JJWT 0.12.5
+- **AI Microservice:** Python 3, Flask, Pydantic, `google-genai` (`GEMINI_MODELS` fallback chain), deterministic-first K–3 misconception diagnostics & COPPA/child-safe guardrails
+- **Frontend:** React 19, Vite, Tailwind CSS, Lucide Icons, Axios ([`frontend/slate-react`](file:///d:/Project/MySlate/frontend/slate-react))
+- **Database & Cache:** PostgreSQL (Neon Serverless PostgreSQL / local Docker Compose), Redis, Caffeine
 - **Containerization:** Docker & Docker Compose
 
 ---
 
-## 🚀 Key Modules & Architecture
+## Core Architecture & Modules
 
-### 1. Authentication & Role-Based Access Control (RBAC)
-- Stateless JWT-based authentication (`/api/auth/login`, `/api/auth/register`, `/api/auth/me`).
-- Role-gated endpoints with Spring Security (`student`, `instructor`, `admin`).
-- Account lifecycle enforcement (`active`, `pending`, `suspended`, `rejected`).
+### 1. Adaptive Mastery & 3-Stage Diagnostic Engine (`backend/`)
+- **IRT/ELO Knowledge Tracing:** [MasteryService.java](file:///d:/Project/MySlate/backend/src/main/java/com/olp/service/MasteryService.java) tracks per-skill ability ($\theta$), item difficulty ($\beta$), weighted `QuestionSubtopic` updates, and spaced-repetition `halfLifeDays`.
+- **Diagnostic Subtopic Isolation:** [AdaptiveQuizService.java](file:///d:/Project/MySlate/backend/src/main/java/com/olp/service/AdaptiveQuizService.java) diagnoses mistakes (`/adaptive/diagnose-mistake`), activates **Subtopic Isolation Mode** on consecutive misses or low $\theta$, and emits plain-English Strengths vs. Focus Gaps summaries.
+- **Guardrails & Orchestration:** [AiGuardrailService.java](file:///d:/Project/MySlate/backend/src/main/java/com/olp/service/AiGuardrailService.java) and [LlmOrchestrationService.java](file:///d:/Project/MySlate/backend/src/main/java/com/olp/service/LlmOrchestrationService.java) enforce `X-AI-Service-Token` HMAC auth, COPPA zero-PII scrubbing, prompt-injection defense, and age-4–9 no-spoiler hint checks.
 
-### 2. Student Experience
-- **Course Catalog & Search:** Browse and search published courses with syllabus trees and lecture counts.
-- **Enrollment & Learning:** Instant course enrollment, video playback via embedded YouTube player, and lecture progress tracking (`/api/progress`).
-- **Profile & Engagement:** Student profile management, bookmarking courses, reviews/ratings, and daily streak tracking.
-
-### 3. Instructor Portal
-- **Course Management:** Create, edit, and organize draft/published courses.
-- **Lecture Management:** Add, update, and reorder video lectures (`order_index`) with video ID extraction.
-- **Instructor Profile:** Qualifications, bio, and expertise areas.
-
-### 4. Admin Governance
-- Oversee platform users, handle instructor onboarding approvals, and audit course status changes.
+### 2. Python AI Microservice (`ai-service/`)
+- **Tiered Inference (~80% Zero-LLM Target):** [k3_diagnostics.py](file:///d:/Project/MySlate/ai-service/k3_diagnostics.py) resolves K–3 arithmetic (regrouping/borrowing, carry, operation confusion, place value, off-by-one) and early reading/writing (`b`/`d` & `p`/`q` reversals, silent-`e`, digraphs, short vowels) deterministically with an in-memory LRU cache before falling back to Gemini for novel errors.
+- **Child-Safe Guardrails:** [guardrails.py](file:///d:/Project/MySlate/ai-service/guardrails.py) enforces HMAC authentication, zero-PII redaction, delimiter escaping, external URL removal, and reading-level bounds.
 
 ---
 
-## 📂 Project Structure
+## Project Structure
 
 ```text
-├── backend/                       # Spring Boot 3 REST API (Java 21)
-│   ├── src/main/java/com/olp/     # Controllers, Services, Repositories, Entities, Security
-│   ├── src/main/resources/        # application.properties
-│   └── pom.xml                    # Maven configuration
-│
+├── backend/                       # Spring Boot 3 REST API & Flyway migrations (V1..V18)
+├── ai-service/                    # Python Flask AI & K-3 misconception diagnostic service
 ├── frontend/slate-react/          # React 19 + Vite frontend
-│   ├── src/components/            # Dashboard, Course, Auth, and Landing UI components
-│   ├── src/context/               # AuthContext (global state & token persistence)
-│   ├── src/services/              # Axios API client & interceptors
-│   └── package.json
-│
-├── db/                            # PostgreSQL SQL migrations
-│   ├── 01-schema.sql              # Table definitions and constraints
-│   ├── 02-indexes.sql             # Performance indexes
-│   ├── 03-seed.sql                # Seed data (users, courses, lectures)
-│   └── drop-all.sql               # Reset script (development only)
-│
-├── design/                        # UI mockups and landing page interactive prototypes
-│   ├── landing-page-prototypes/   # Animated & interactive landing page prototypes
-│   └── reference-ui/              # Wireframe & UI concept images
-│
-├── Documentation/                 # Centralized documentation hub
-│   ├── README.md                  # Master documentation index
-│   ├── features/                  # Unified feature specifications (curriculum, exams, AI RAG)
-│   ├── specifications/            # Functional & non-functional requirements, user stories, epics
-│   ├── architecture/              # Theoretical foundations, role matrix, codebase reviews
-│   ├── plans/                     # Tactical engineering & implementation plans
-│   ├── guides-and-reports/        # Test coverage reports & analysis playbooks
-│   └── archive/                   # Preserved legacy group project documents
-│
-└── docker-compose.yml             # Local PostgreSQL container configuration
+├── db/                            # Authoritative PostgreSQL schema, indexes, and seed SQL
+├── eval/                          # K-3 tutor evaluation harness & parameters
+├── benchmarks/                    # k6 & HikariCP load/latency benchmarking scripts & reports
+├── design/                        # Warm Radiant EdTech UI design system & prototypes
+├── Documentation/                 # Active architecture, strategy, and verification reports
+├── implementation_plan.md         # Phased Option B startup implementation plan
+├── FR-IMPLEMENTATION-ROADMAP.md   # Module disposition & FR baseline mapping
+└── docker-compose.yml             # Local PostgreSQL + Redis containers
 ```
 
 ---
 
-## 🏁 Getting Started
+## Getting Started
 
-### Prerequisites
-- **Java 17+** & **Maven**
-- **Node.js 18+** & **npm**
-- **PostgreSQL** (via Neon Cloud or local Docker)
-
----
-
-### 1. Database Setup
-
-#### Option A: Neon Cloud PostgreSQL (Recommended)
-Set your Neon connection credentials in `backend/src/main/resources/application.properties` (or export environment variables):
-
-```properties
-spring.datasource.url=jdbc:postgresql://<neon-host>/neondb?sslmode=require
-spring.datasource.username=<neon-user>
-spring.datasource.password=<neon-password>
-spring.jpa.hibernate.ddl-auto=validate
-```
-
-Run `db/01-schema.sql`, `db/02-indexes.sql`, and `db/03-seed.sql` in Neon's SQL Editor (or via test runner).
-
-#### Option B: Local PostgreSQL (Docker)
+### 1. Local Database & Redis
 ```bash
 docker compose up -d
 ```
-Runs PostgreSQL at `localhost:5432/online_learning` (`postgres` / `postgres`).
+Runs PostgreSQL (`localhost:5432/online_learning`, `postgres` / `postgres`) initialized from `db/01-schema.sql`, `db/02-indexes.sql`, and `db/03-seed.sql`, plus Redis on `127.0.0.1:6379`.
 
----
-
-### 2. Run the Backend
+### 2. Run & Verify Backend
 ```bash
 cd backend
+mvn test -B
 mvn spring-boot:run
 ```
-The REST API will start on **`http://localhost:8080`**.
+API listens on `http://localhost:8080`.
 
----
+### 3. Run & Verify Python AI Service
+```bash
+cd ai-service
+pip install -r requirements.txt
+python -m unittest discover -s . -p "test_*.py" -v
+python app.py
+```
+AI service listens on `http://localhost:8000` (configure `GEMINI_API_KEYS`, `GEMINI_MODELS`, and `AI_SERVICE_SECRET` via `.env`).
 
-### 3. Run the Frontend
+### 4. Run & Build Frontend
 ```bash
 cd frontend/slate-react
 npm install
+npm run build
 npm run dev
 ```
-The Vite development server will start on **`http://localhost:3000`** with proxying to `http://localhost:8080/api`.
-
----
-
-## 🔑 Test Credentials
-
-All pre-seeded test accounts use the password: **`password123`**
-
-| Role | Name | Email (Login ID) | Notes |
-|---|---|---|---|
-| **Admin** | Platform Admin | `admin@olp.com` | User management & course approval |
-| **Instructor** | Dr. Sarah Chen | `sarah@instructor.com` | Owns Web Dev & Database courses |
-| **Instructor** | Prof. James Wilson | `james@instructor.com` | Owns Python & ML courses |
-| **Student** | Alice Johnson | `alice@student.com` | Enrolled student |
-| **Student** | Bob Martinez | `bob@student.com` | Enrolled student |
+Vite dev server runs on `http://localhost:3000`.

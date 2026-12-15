@@ -57,7 +57,9 @@ services:
       - key: MANAGEMENT_HEALTH_REDIS_ENABLED
         value: "false"
       - key: APP_AI_SERVICE_URL
-        # Optional: e.g. https://olp-ai-service.onrender.com
+        # Base URL without /synthesize, e.g. https://olp-ai-service.onrender.com
+        sync: false
+      - key: AI_SERVICE_SECRET
         sync: false
       - key: SUPABASE_URL
         sync: false

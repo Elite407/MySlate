@@ -461,9 +461,7 @@ exam monitoring, course structure, certificates.
 
 1. **FR-I64 to FR-I74** are tagged in source but absent from the spec (which ends at FR-I62).
 2. **Duplicate FR ids in the spec:** FR-S18 and FR-S52 are each used twice. Listed above as `a`/`b`.
-3. **`MYSLATE_TODO.md` is stale.** Dated 2026-11-16 but audited from a 2026-11-09 clone. It states
-   Caffeine caching does not exist — it does now (`CacheConfig`, `CatalogSnapshotProvider`), with
-   before/after measurements in `benchmarks/results/`. Its section 1 is resolved.
+3. **Legacy `MYSLATE_TODO.md` removed:** Prior Nov 2026 audit items are superseded by [implementation_plan.md](file:///d:/Project/MySlate/implementation_plan.md) and preserved on `archive/lms-v1-snapshot`; `CacheConfig` and `CatalogSnapshotProvider` are implemented with runs in `benchmarks/results/`.
 4. **Test count moved:** 1,579 `@Test`/`@ParameterizedTest` methods now, against the 541/549/566
    figures still circulating in docs and on the resume. Re-run and settle on one number with a date.
 5. **`k6-load-test.js` sends `category=`** which the API ignores (FR-S06).

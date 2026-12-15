@@ -5,6 +5,7 @@ Implements the architectural specification from AI_LECTURE_NOTES_AND_TRANSCRIPT_
 
 from typing import List, Optional
 from pydantic import BaseModel, Field
+from guardrails import escape_prompt_delimiters, scrub_pii
 
 
 class CourseContext(BaseModel):
@@ -45,6 +46,10 @@ class ContextPyramid(BaseModel):
         preceding_formatted = "\n    ".join(f"- {p}" for p in self.trajectory.preceding_context) if self.trajectory.preceding_context else "Foundational introduction"
         succeeding_formatted = "\n    ".join(f"- {s}" for s in self.trajectory.succeeding_boundary) if self.trajectory.succeeding_boundary else "Subsequent advanced topics"
 
+        safe_transcript = escape_prompt_delimiters(scrub_pii(self.transcript_text)[0]) if self.transcript_text else ""
+        safe_notes = escape_prompt_delimiters(scrub_pii(self.extracted_notes_text)[0]) if self.extracted_notes_text else ""
+        safe_custom_focus = escape_prompt_delimiters(scrub_pii(self.custom_focus_instructions)[0]) if self.custom_focus_instructions else None
+
         payload = f"""<course_context>
   <course_id>{self.course.course_id}</course_id>
   <course_title>{self.course.title}</course_title>
@@ -78,11 +83,11 @@ class ContextPyramid(BaseModel):
 </curriculum_trajectory>
 
 <lecture_transcript format="time-indexed">
-{self.transcript_text if self.transcript_text else "[No spoken audio transcript provided - synthesize from lecture notes and course trajectory]"}
+{safe_transcript if safe_transcript else "[No spoken audio transcript provided - synthesize from lecture notes and course trajectory]"}
 </lecture_transcript>
 
 <instructor_lecture_notes>
-{self.extracted_notes_text if self.extracted_notes_text else "[No standalone notes uploaded - synthesize from spoken transcript and course syllabus]"}
+{safe_notes if safe_notes else "[No standalone notes uploaded - synthesize from spoken transcript and course syllabus]"}
 </instructor_lecture_notes>
 
 <generation_tasks>
@@ -92,6 +97,6 @@ class ContextPyramid(BaseModel):
   <task_4>Spoken Insights & Transcript-to-Notes Concordance Analysis</task_4>
   <task_5>Diagnostic Assessment Suite ({self.question_count} calibrated questions across Bloom's Taxonomy)</task_5>
   <task_6>Spaced-Repetition Active Recall Flashcards</task_6>
-  {"<custom_focus>" + self.custom_focus_instructions + "</custom_focus>" if self.custom_focus_instructions else ""}
+  {"<custom_focus>" + safe_custom_focus + "</custom_focus>" if safe_custom_focus else ""}
 </generation_tasks>"""
         return payload

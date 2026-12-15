@@ -176,4 +176,22 @@ class MasteryServiceTest {
         assertEquals(new BigDecimal("5.00"), stats.getAvgSeconds());
         assertTrue(stats.getEloDifficulty().doubleValue() < 0.50);
     }
+
+    @Test
+    void testShouldIsolateSubtopicAndParentMasterySummary() {
+        StudentSubtopicMastery weak = new StudentSubtopicMastery(student, recursion);
+        weak.setAttempts(3);
+        weak.setTheta(new BigDecimal("-0.500"));
+        assertTrue(masteryService.shouldIsolateSubtopic(weak));
+
+        StudentSubtopicMastery strong = new StudentSubtopicMastery(student, complexity);
+        strong.setAttempts(4);
+        strong.setTheta(new BigDecimal("0.650"));
+        assertFalse(masteryService.shouldIsolateSubtopic(strong));
+
+        when(masteryRepository.findByStudentIdAndCourseId(1, 10)).thenReturn(List.of(weak, strong));
+        MasteryService.ParentMasterySummary summary = masteryService.summarizeParentMastery(1, 10);
+        assertEquals(List.of("Strong grasp of Time Complexity"), summary.strengths());
+        assertEquals(List.of("Practicing next: Recursion"), summary.focusGaps());
+    }
 }

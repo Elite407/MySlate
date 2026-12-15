@@ -10,6 +10,7 @@ from typing import List, Dict, Optional
 from pypdf import PdfReader
 
 from gemini_rotator import GeminiKeyRotator
+from guardrails import sanitize_and_guard_input
 from transcript_loader import fetch_youtube_transcript, group_transcript_chunks
 
 
@@ -74,14 +75,29 @@ def answer_with_rag(
     course_title: str = "Course Content",
     rotator: Optional[GeminiKeyRotator] = None,
 ) -> Dict:
+    q_guard = sanitize_and_guard_input(question, child_scope=False)
+    if q_guard["blocked"]:
+        return {
+            "question": question,
+            "answer": q_guard["safeMessage"],
+            "citations": [],
+            "pdfCharactersExtracted": len(pdf_text),
+            "mode": "GUARDRAIL_BLOCKED",
+            "reasonCode": q_guard["reasonCode"],
+        }
+
+    safe_question = q_guard["sanitizedText"]
+    safe_pdf_text = sanitize_and_guard_input(pdf_text, child_scope=False).get("sanitizedText", "")
+    safe_transcript = sanitize_and_guard_input(transcript_text, child_scope=False).get("sanitizedText", "") if transcript_text else None
+
     raw_chunks: List[Dict] = []
     if video_id:
         raw_lines = fetch_youtube_transcript(video_id, lecture_title)
         raw_chunks = group_transcript_chunks(raw_lines, window_size=8)
-    if not raw_chunks and transcript_text:
-        raw_chunks = parse_raw_transcript_lines(transcript_text, lecture_title)
+    if not raw_chunks and safe_transcript:
+        raw_chunks = parse_raw_transcript_lines(safe_transcript, lecture_title)
 
-    matched = search_relevant_chunks(question, pdf_text, raw_chunks, top_k=5)
+    matched = search_relevant_chunks(safe_question, safe_pdf_text, raw_chunks, top_k=5)
 
     citations = [
         {
@@ -109,10 +125,10 @@ If the transcript context does not cover the question, state that clearly instea
 {context_block}
 
 === Student Uploaded PDF Excerpt ===
-{pdf_text[:2000] if pdf_text else "No PDF uploaded."}
+{safe_pdf_text[:2000] if safe_pdf_text else "No PDF uploaded."}
 
 === Student Question ===
-{question}
+{safe_question}
 """
 
     active_rotator = rotator or GeminiKeyRotator()
