@@ -24,7 +24,8 @@ import java.util.Map;
 
 /**
  * NFR-29 / NFR-04 implementation of {@link InstructorAiProvider} talking to the Python Flask AI microservice.
- * Strictly enforces a <= 5-second HTTP connect and read timeout and degrades gracefully without crashing.
+ * Enforces a <= 5-second total budget: connect timeout + read timeout together never exceed
+ * {@link #MAX_TIMEOUT_MS}. Degrades gracefully to local drafts without crashing.
  */
 @Component
 public class FlaskInstructorAiClient implements InstructorAiProvider {
@@ -32,8 +33,10 @@ public class FlaskInstructorAiClient implements InstructorAiProvider {
     private static final Logger log = LoggerFactory.getLogger(FlaskInstructorAiClient.class);
 
     public static final int MAX_TIMEOUT_MS = 5000;
-    public static final int DEFAULT_CONNECT_TIMEOUT_MS = 2000;
-    public static final int DEFAULT_READ_TIMEOUT_MS = 4800;
+    public static final int DEFAULT_CONNECT_TIMEOUT_MS = 1000;
+    public static final int DEFAULT_READ_TIMEOUT_MS = 4000;
+    /** Smallest read window worth attempting; below this the call cannot complete. */
+    static final int MIN_READ_TIMEOUT_MS = 1000;
 
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
@@ -48,12 +51,15 @@ public class FlaskInstructorAiClient implements InstructorAiProvider {
     public FlaskInstructorAiClient(
             ObjectMapper objectMapper,
             @Value("${app.ai.service-url:http://localhost:8000}") String aiServiceBaseUrl,
-            @Value("${app.ai.instructor.connect-timeout-ms:2000}") int connectTimeoutMs,
-            @Value("${app.ai.instructor.read-timeout-ms:4800}") int readTimeoutMs) {
+            @Value("${app.ai.instructor.connect-timeout-ms:1000}") int connectTimeoutMs,
+            @Value("${app.ai.instructor.read-timeout-ms:4000}") int readTimeoutMs) {
         this.objectMapper = objectMapper;
         this.aiServiceBaseUrl = normalizeBaseUrl(aiServiceBaseUrl);
-        this.connectTimeoutMs = clampTimeout(connectTimeoutMs, DEFAULT_CONNECT_TIMEOUT_MS);
-        this.readTimeoutMs = clampTimeout(readTimeoutMs, DEFAULT_READ_TIMEOUT_MS);
+        // Connect gets its requested share (leaving room for a minimum read); read gets the rest of the budget.
+        this.connectTimeoutMs = Math.min(clampTimeout(connectTimeoutMs, DEFAULT_CONNECT_TIMEOUT_MS),
+                MAX_TIMEOUT_MS - MIN_READ_TIMEOUT_MS);
+        this.readTimeoutMs = Math.min(clampTimeout(readTimeoutMs, DEFAULT_READ_TIMEOUT_MS),
+                MAX_TIMEOUT_MS - this.connectTimeoutMs);
 
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(this.connectTimeoutMs);

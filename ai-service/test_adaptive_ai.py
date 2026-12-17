@@ -1,6 +1,8 @@
 import unittest
 from unittest.mock import patch
 
+import os
+os.environ.setdefault("AI_SERVICE_ALLOW_INSECURE_LOCAL", "1")  # route tests run as local dev (loopback client)
 from app import app
 from embeddings_rag import cosine_similarity, semantic_search_chunks
 from adaptive_ai import compute_tag_cooccurrence
