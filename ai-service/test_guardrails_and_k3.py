@@ -12,7 +12,7 @@ os.environ.setdefault("AI_SERVICE_ALLOW_INSECURE_LOCAL", "1")  # route tests run
 from app import app
 from gemini_rotator import GeminiKeyRotator, resolve_configured_models
 from guardrails import (
-    compute_hmac_token,
+    compute_service_token,
     scrub_pii,
     escape_prompt_delimiters,
     sanitize_and_guard_input,
@@ -58,12 +58,14 @@ class TestGuardrailsAndK3Diagnostics(unittest.TestCase):
             )
             self.assertEqual(bad_tok.status_code, 401)
 
-            # Valid HMAC token accepted
-            token = compute_hmac_token(secret, "POST", "/adaptive/diagnose-mistake", timestamp=int(time.time()))
+            # Valid v2 token, signed over the exact body bytes sent, accepted
+            body = b'{"questionText": "42 - 17", "submittedAnswer": "35", "correctAnswer": "25"}'
+            token = compute_service_token(secret, "POST", "/adaptive/diagnose-mistake", body)
             ok_resp = self.client.post(
                 "/adaptive/diagnose-mistake",
                 headers={"X-AI-Service-Token": token},
-                json={"questionText": "42 - 17", "submittedAnswer": "35", "correctAnswer": "25"},
+                data=body,
+                content_type="application/json",
             )
             self.assertEqual(ok_resp.status_code, 200)
             self.assertEqual(ok_resp.get_json()["misconceptionTag"], "SUBTRACTION_SMALLER_FROM_LARGER")
@@ -136,6 +138,9 @@ class TestGuardrailsAndK3Diagnostics(unittest.TestCase):
         self.assertNotIn("wrong", out["text"].lower())
 
     def test_k3_arithmetic_and_literacy_misconceptions_and_cache_tiering(self):
+        # Telemetry is process-wide; measure only the requests this test makes so other tests'
+        # deliberate Tier-1 calls cannot change the outcome.
+        before = ROUTING_TELEMETRY.snapshot()
         with patch.dict(os.environ, {"AI_MOCK_ONLY": "1"}):
             # 1. Borrowing smaller-from-larger: 42 - 17 -> 35
             sub_bug = diagnose_k3_mistake("What is 42 - 17?", "35", "25", skill_name="2-Digit Subtraction")
@@ -187,7 +192,10 @@ class TestGuardrailsAndK3Diagnostics(unittest.TestCase):
             self.assertNotIn("43", hint_res.get_json()["hint"])
 
             snap = ROUTING_TELEMETRY.snapshot()
-            self.assertGreaterEqual(snap["localZeroLlmRatio"], 0.8)
+            local = (snap["tier0Deterministic"] + snap["tier0Cache"]) - (before["tier0Deterministic"] + before["tier0Cache"])
+            routed = (snap["totalRequests"] - snap["guardrailBlocked"]) - (before["totalRequests"] - before["guardrailBlocked"])
+            self.assertGreater(routed, 0)
+            self.assertGreaterEqual(local / routed, 0.8)
 
 
 if __name__ == "__main__":

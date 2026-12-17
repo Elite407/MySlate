@@ -26,6 +26,12 @@ public class AdaptiveQuizService {
     public static final double W_SEEN = 1.20;
     public static final double W_FATIGUE = 0.40;
 
+    public static final String STATUS_IN_PROGRESS = "IN_PROGRESS";
+    /** Stopped for the child's wellbeing (V20): no further questions or answers. */
+    public static final String STATUS_PAUSED = "PAUSED";
+    /** Longest believable answer time; anything else is treated as unknown. */
+    static final int MAX_RESPONSE_SECONDS = 3600;
+
     private final AdaptiveQuizSessionRepository sessionRepository;
     private final AdaptiveServedQuestionRepository servedRepository;
     private final QuestionRepository questionRepository;
@@ -45,6 +51,23 @@ public class AdaptiveQuizService {
     @Autowired(required = false)
     public void setLlmOrchestrationService(LlmOrchestrationService llmOrchestrationService) {
         this.llmOrchestrationService = llmOrchestrationService;
+    }
+
+    private AiGuardrailService aiGuardrailService;
+    private ChildSafetyService childSafetyService;
+
+    @Autowired(required = false)
+    public void setAiGuardrailService(AiGuardrailService aiGuardrailService) {
+        this.aiGuardrailService = aiGuardrailService;
+    }
+
+    @Autowired(required = false)
+    public void setChildSafetyService(ChildSafetyService childSafetyService) {
+        this.childSafetyService = childSafetyService;
+    }
+
+    private AiGuardrailService guardrail() {
+        return aiGuardrailService != null ? aiGuardrailService : new AiGuardrailService();
     }
 
     public AdaptiveQuizService(
@@ -212,8 +235,27 @@ public class AdaptiveQuizService {
     public AdaptiveAnswerResponse submitAnswer(User student, Integer sessionId, AdaptiveAnswerRequest req) {
         AdaptiveQuizSession session = sessionRepository.findByIdAndStudentId(sessionId, student.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Adaptive session not found: " + sessionId));
+        if (!STATUS_IN_PROGRESS.equals(session.getStatus())) {
+            // Includes PAUSED: once a session stops for the child's wellbeing, nothing more is graded.
+            throw new IllegalStateException("Session is not IN_PROGRESS");
+        }
         Question question = questionRepository.findById(req.getQuestionId())
                 .orElseThrow(() -> new ResourceNotFoundException("Question not found: " + req.getQuestionId()));
+        AdaptiveServedQuestion servedRecord = findServedRecord(sessionId, question.getId());
+
+        // Stage 0: screen the child's words before grading. Welfare and privacy come before scoring.
+        List<String> knownNames = knownNamesFor(session, student);
+        AiGuardrailService.GuardrailCheckResult screen = guardrail().guardAndScrubInput(
+                req.getSubmittedAnswer(), knownNames, true, true, question.getQuestionText(), question.getCorrectAnswer());
+        if (screen.blocked()) {
+            return respondToBlockedInput(session, question, servedRecord, screen);
+        }
+        if (screen.personalInfoDisclosed()) {
+            recordSafetyEvent(session, ChildSafetyEvent.CATEGORY_PERSONAL_INFO);
+        }
+        // Graded on what the child wrote; persisted only in scrubbed form.
+        String storedAnswer = screen.sanitizedText();
+        Integer responseSeconds = sanitizeResponseSeconds(req.getResponseSeconds());
 
         QuestionEvaluationResult eval = autoGradingService.evaluateQuestion(question, req.getSubmittedAnswer());
         BigDecimal maxMarks = eval.getMaxMarks() != null && eval.getMaxMarks().compareTo(BigDecimal.ZERO) > 0
@@ -222,12 +264,20 @@ public class AdaptiveQuizService {
         BigDecimal outcomeFraction = awarded.divide(maxMarks, 4, RoundingMode.HALF_UP)
                 .max(BigDecimal.ZERO).min(BigDecimal.ONE);
 
-        quizAttemptAnswerRepository.save(new QuizAttemptAnswer(
-                session.getAttempt(), question, req.getSubmittedAnswer(),
-                awarded, maxMarks, eval.getStatus(), eval.getFeedback(), LocalDateTime.now()));
+        if (session.getAttempt() != null) {
+            quizAttemptAnswerRepository.save(new QuizAttemptAnswer(
+                    session.getAttempt(), question, storedAnswer,
+                    awarded, maxMarks, eval.getStatus(), eval.getFeedback(), LocalDateTime.now()));
+        }
+        if (servedRecord != null) {
+            servedRecord.setSubmittedAnswer(storedAnswer);
+            servedRecord.setOutcomeFraction(outcomeFraction);
+            servedRecord.setResponseSeconds(responseSeconds);
+            servedRecord.setAnsweredAt(LocalDateTime.now());
+        }
 
         // Stage 1: IRT/ELO Mastery Update
-        masteryService.recordOutcome(student, question, outcomeFraction, req.getResponseSeconds());
+        masteryService.recordOutcome(student, question, outcomeFraction, responseSeconds);
 
         AdaptiveAnswerResponse res = new AdaptiveAnswerResponse();
         res.setQuestionId(question.getId());
@@ -239,7 +289,6 @@ public class AdaptiveQuizService {
 
         Integer dominantSubtopicId = getDominantSubtopicId(question);
         String dominantSubtopicName = getDominantSubtopicName(question);
-        AdaptiveServedQuestion servedRecord = findServedRecord(sessionId, question.getId());
 
         if (outcomeFraction.doubleValue() < 0.999) {
             int misses = (session.getConsecutiveMisses() != null ? session.getConsecutiveMisses() : 0) + 1;
@@ -247,8 +296,23 @@ public class AdaptiveQuizService {
 
             // Stage 2: Deterministic + AI Misconception Diagnosis
             LlmOrchestrationService.DiagnosticResult diag = diagnoseMistake(
-                    student, question.getQuestionText(), req.getSubmittedAnswer(),
-                    eval.getCorrectAnswer(), dominantSubtopicName);
+                    question.getQuestionText(), req.getSubmittedAnswer(),
+                    eval.getCorrectAnswer(), dominantSubtopicName, ageBandFor(session), knownNames);
+            if (diag.pauseSession()) {
+                // ai-service raised distress our own screen did not: stop here all the same.
+                recordSafetyEvent(session, ChildSafetyEvent.CATEGORY_CHILD_DISTRESS);
+                session.setStatus(STATUS_PAUSED);
+                sessionRepository.save(session);
+                if (servedRecord != null) servedRepository.save(servedRecord);
+                res.setGuardrailBlocked(true);
+                res.setGuardrailReason(diag.reasonCode());
+                res.setGentleHint(diag.gentleHint());
+                res.setSessionPaused(true);
+                res.setSessionCompleted(false);
+                res.setRemediationMode(Boolean.TRUE.equals(session.getRemediationMode()));
+                res.setConsecutiveMisses(session.getConsecutiveMisses());
+                return res;
+            }
 
             boolean lowMastery = isSubtopicLowMastery(student.getId(), session.getCourse().getId(), dominantSubtopicId);
             if ((misses >= 2 || lowMastery) && dominantSubtopicId != null) {
@@ -273,13 +337,15 @@ public class AdaptiveQuizService {
             }
 
             res.setMisconceptionTag(diag.misconceptionTag());
-            res.setDiagnosedReason(diag.whyItHappened());
+            // diag.whyItHappened() is parent-facing (stored on the served item above), never sent to the child.
             res.setIsolatedConcept(session.getIsolatedConcept() != null
                     ? session.getIsolatedConcept()
                     : diag.isolatedMicroSkill());
             res.setGentleHint(diag.gentleHint());
             res.setGuardrailBlocked(diag.blocked());
+            if (diag.blocked()) res.setGuardrailReason(diag.reasonCode());
         } else {
+            if (servedRecord != null) servedRepository.save(servedRecord);
             session.setConsecutiveMisses(0);
             if (Boolean.TRUE.equals(session.getRemediationMode())) {
                 Integer isolatedId = session.getIsolatedSubtopicId();
@@ -447,19 +513,79 @@ public class AdaptiveQuizService {
     }
 
     private LlmOrchestrationService.DiagnosticResult diagnoseMistake(
-            User student, String questionText, String submittedAnswer, String correctAnswer, String skillName) {
-        List<String> knownNames = (student != null && student.getName() != null && !student.getName().isBlank())
-                ? List.of(student.getName())
-                : List.of();
+            String questionText, String submittedAnswer, String correctAnswer, String skillName,
+            String ageBand, List<String> knownNames) {
         if (llmOrchestrationService != null) {
             return llmOrchestrationService.diagnoseAdaptiveMistake(
-                    questionText, submittedAnswer, correctAnswer, skillName, "6-8", knownNames);
+                    questionText, submittedAnswer, correctAnswer, skillName, ageBand, knownNames);
         }
-        AiGuardrailService fallbackGuard = new AiGuardrailService();
         LlmOrchestrationService localDiag = new LlmOrchestrationService(null, null, null, objectMapper);
-        localDiag.setAiGuardrailService(fallbackGuard);
+        localDiag.setAiGuardrailService(guardrail());
         return localDiag.diagnoseAdaptiveMistake(
-                questionText, submittedAnswer, correctAnswer, skillName, "6-8", knownNames);
+                questionText, submittedAnswer, correctAnswer, skillName, ageBand, knownNames);
+    }
+
+    /**
+     * Input that was blocked before grading. Distress pauses the session; unsafe or injected text is redirected.
+     * Either way nothing is graded, mastery is untouched, the answer key is not revealed and the child's words
+     * are not stored.
+     */
+    private AdaptiveAnswerResponse respondToBlockedInput(AdaptiveQuizSession session, Question question,
+                                                         AdaptiveServedQuestion servedRecord,
+                                                         AiGuardrailService.GuardrailCheckResult screen) {
+        String category = ChildSafetyService.categoryForGuardrailReason(screen.reasonCode());
+        if (category != null) {
+            recordSafetyEvent(session, category);
+        }
+        if (servedRecord != null) {
+            servedRecord.setAnsweredAt(LocalDateTime.now());
+            servedRepository.save(servedRecord);
+        }
+        boolean done = false;
+        if (screen.pauseSession()) {
+            session.setStatus(STATUS_PAUSED);
+            sessionRepository.save(session);
+        } else {
+            done = session.getQuestionsServed() >= session.getTargetLength();
+            if (done) finalizeSessionAndAttempt(session); else sessionRepository.save(session);
+        }
+
+        AdaptiveAnswerResponse res = new AdaptiveAnswerResponse();
+        res.setQuestionId(question.getId());
+        res.setEvaluationStatus("NOT_EVALUATED");
+        res.setGuardrailBlocked(true);
+        res.setGuardrailReason(screen.reasonCode());
+        res.setGentleHint(screen.safeMessage());
+        res.setSessionPaused(screen.pauseSession());
+        res.setSessionCompleted(done);
+        res.setRemediationMode(Boolean.TRUE.equals(session.getRemediationMode()));
+        res.setConsecutiveMisses(session.getConsecutiveMisses());
+        return res;
+    }
+
+    private void recordSafetyEvent(AdaptiveQuizSession session, String category) {
+        if (childSafetyService != null && session.getChildProfile() != null) {
+            childSafetyService.record(session.getChildProfile(), session, category);
+        }
+    }
+
+    /** Names to keep out of AI prompts: the child's nickname, or a legacy student's name. */
+    private static List<String> knownNamesFor(AdaptiveQuizSession session, User student) {
+        if (session.getChildProfile() != null && session.getChildProfile().getNickname() != null) {
+            return List.of(session.getChildProfile().getNickname());
+        }
+        return (student != null && student.getName() != null && !student.getName().isBlank())
+                ? List.of(student.getName()) : List.of();
+    }
+
+    private static String ageBandFor(AdaptiveQuizSession session) {
+        return session.getChildProfile() != null
+                ? AiGuardrailService.normalizeAgeBand(session.getChildProfile().getAgeBand())
+                : AiGuardrailService.DEFAULT_AGE_BAND;
+    }
+
+    static Integer sanitizeResponseSeconds(Integer seconds) {
+        return (seconds != null && seconds >= 0 && seconds <= MAX_RESPONSE_SECONDS) ? seconds : null;
     }
 
     private Integer getLastDominantSubtopicId(List<AdaptiveServedQuestion> history) {

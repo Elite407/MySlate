@@ -27,7 +27,7 @@ from instructor_ai import (
     suggest_quiz_questions,
     summarize_performance_trends,
 )
-from guardrails import assert_secure_startup, verify_service_token, sanitize_and_guard_input
+from guardrails import assert_secure_startup, normalize_age_band, verify_service_token, sanitize_and_guard_input
 from k3_diagnostics import ROUTING_TELEMETRY
 
 logging.basicConfig(level=logging.INFO)
@@ -47,7 +47,10 @@ def authenticate_internal_service():
     if request.path == "/health":
         return None
     token = request.headers.get("X-AI-Service-Token")
-    ok, reason = verify_service_token(token, request.method, request.path, remote_addr=request.remote_addr)
+    # The v2 token is bound to the exact body bytes. get_data(cache=True) keeps them for JSON and
+    # form parsing afterwards, and still honours MAX_CONTENT_LENGTH (413).
+    body = request.get_data(cache=True)
+    ok, reason = verify_service_token(token, request.method, request.path, body=body, remote_addr=request.remote_addr)
     if not ok:
         return jsonify({"error": "Unauthorized AI service request", "reasonCode": reason}), 401
     return None
@@ -190,6 +193,9 @@ def adaptive_auto_tag():
     available = data.get("availableSubtopics") or []
     if not question_text:
         return jsonify({"error": "Missing required field: questionText"}), 400
+    guard = sanitize_and_guard_input(question_text, child_scope=False, check_distress=False)
+    if guard["blocked"]:
+        return jsonify({"status": "GUARDRAIL_BLOCKED", "reasonCode": guard["reasonCode"], "suggestions": []}), 422
     suggestions = auto_tag_question(question_text, available)
     return jsonify({"suggestions": suggestions}), 200
 
@@ -225,7 +231,7 @@ def adaptive_diagnose_mistake():
         submitted_answer=str(data.get("submittedAnswer") or ""),
         correct_answer=str(data.get("correctAnswer") or ""),
         skill_name=str(data.get("skillName") or data.get("subtopicName") or ""),
-        age_band=str(data.get("ageBand") or "6-8"),
+        age_band=normalize_age_band(data.get("ageBand")),
         known_names=data.get("knownNames") if isinstance(data.get("knownNames"), list) else None,
     )
     if res.get("status") == "GUARDRAIL_BLOCKED":
@@ -245,7 +251,7 @@ def tutor_hint():
         submitted_answer=str(data.get("submittedAnswer") or ""),
         correct_answer=str(data.get("correctAnswer") or ""),
         skill_name=str(data.get("skillName") or data.get("subtopicName") or ""),
-        age_band=str(data.get("ageBand") or "6-8"),
+        age_band=normalize_age_band(data.get("ageBand")),
         known_names=data.get("knownNames") if isinstance(data.get("knownNames"), list) else None,
     )
     if res.get("status") == "GUARDRAIL_BLOCKED":
@@ -256,9 +262,13 @@ def tutor_hint():
 @app.route("/adaptive/generate-question", methods=["POST"])
 def adaptive_generate_question():
     data = request.get_json(force=True, silent=True) or {}
-    target_subtopics = data.get("targetSubtopics") or []
+    target_subtopics = [str(t) for t in (data.get("targetSubtopics") or []) if t is not None]
     course_title = data.get("courseTitle") or "Course"
     difficulty = data.get("difficulty") or "MEDIUM"
+    for field in [course_title, *target_subtopics]:
+        guard = sanitize_and_guard_input(str(field), child_scope=False, check_distress=False)
+        if guard["blocked"]:
+            return jsonify({"status": "GUARDRAIL_BLOCKED", "reasonCode": guard["reasonCode"]}), 422
     generated = generate_adaptive_question(target_subtopics, course_title, difficulty)
     return jsonify(generated), 200
 

@@ -150,10 +150,7 @@ public class LlmOrchestrationService {
         // Attempt 1: Connect to running Python AI microservice
         String synthesizeUrl = buildEndpointUrl("/synthesize");
         try {
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            guardrail().applyServiceAuthHeader(headers, "POST", "/synthesize");
-            HttpEntity<Map<String, Object>> entity = new HttpEntity<>(pyramid, headers);
+            HttpEntity<byte[]> entity = guardrail().signedJson("/synthesize", pyramid, objectMapper);
             ResponseEntity<String> response = restTemplate.postForEntity(synthesizeUrl, entity, String.class);
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
                 log.info("Successfully received AI synthesis from Python microservice at {}", synthesizeUrl);
@@ -341,16 +338,13 @@ public class LlmOrchestrationService {
         try {
             String assistantUrl = buildEndpointUrl("/assistant");
 
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            guardrail().applyServiceAuthHeader(headers, "POST", "/assistant");
             Map<String, Object> reqPayload = new HashMap<>();
             reqPayload.put("prompt", scrubbedPrompt);
             reqPayload.put("courseTitle", safeCourse);
             reqPayload.put("contextTitle", safeContextTitle);
             reqPayload.put("contextSnippet", scrubbedSnippet);
 
-            HttpEntity<Map<String, Object>> entity = new HttpEntity<>(reqPayload, headers);
+            HttpEntity<byte[]> entity = guardrail().signedJson("/assistant", reqPayload, objectMapper);
             ResponseEntity<JsonNode> response = restTemplate.postForEntity(assistantUrl, entity, JsonNode.class);
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
                 JsonNode body = response.getBody();
@@ -474,10 +468,6 @@ public class LlmOrchestrationService {
         try {
             String ragUrl = buildEndpointUrl("/assistant/ask-with-pdf");
 
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.MULTIPART_FORM_DATA);
-            guardrail().applyServiceAuthHeader(headers, "POST", "/assistant/ask-with-pdf");
-
             MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
             body.add("question", scrubbedQuestion);
             body.add("courseTitle", safeCourse);
@@ -498,7 +488,8 @@ public class LlmOrchestrationService {
                 body.add("file", fileResource);
             }
 
-            HttpEntity<MultiValueMap<String, Object>> entity = new HttpEntity<>(body, headers);
+            // Rendered to bytes first so the token signs the exact multipart body (fixed boundary).
+            HttpEntity<byte[]> entity = guardrail().signedMultipart("/assistant/ask-with-pdf", body);
             ResponseEntity<JsonNode> response = restTemplate.postForEntity(ragUrl, entity, JsonNode.class);
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
                 JsonNode resNode = response.getBody();
@@ -538,14 +529,11 @@ public class LlmOrchestrationService {
         try {
             String url = buildEndpointUrl("/adaptive/auto-tag");
 
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            guardrail().applyServiceAuthHeader(headers, "POST", "/adaptive/auto-tag");
             Map<String, Object> payload = new HashMap<>();
-            payload.put("questionText", questionText != null ? guardrail().guardAndScrubInput(questionText, null, false).sanitizedText() : "");
+            payload.put("questionText", questionText != null ? guardrail().guardAndScrubInput(questionText, null, false, false).sanitizedText() : "");
             payload.put("availableSubtopics", availableSubtopics != null ? availableSubtopics : List.of());
 
-            ResponseEntity<JsonNode> response = restTemplate.postForEntity(url, new HttpEntity<>(payload, headers), JsonNode.class);
+            ResponseEntity<JsonNode> response = restTemplate.postForEntity(url, guardrail().signedJson("/adaptive/auto-tag", payload, objectMapper), JsonNode.class);
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
                 return objectMapper.convertValue(response.getBody().path("suggestions"), new TypeReference<List<Map<String, Object>>>() {});
             }
@@ -559,17 +547,14 @@ public class LlmOrchestrationService {
         try {
             String url = buildEndpointUrl("/adaptive/explain-mistake");
 
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            guardrail().applyServiceAuthHeader(headers, "POST", "/adaptive/explain-mistake");
             Map<String, Object> payload = new HashMap<>();
-            payload.put("questionText", questionText != null ? guardrail().guardAndScrubInput(questionText, null, false).sanitizedText() : "");
+            payload.put("questionText", questionText != null ? guardrail().guardAndScrubInput(questionText, null, false, false).sanitizedText() : "");
             payload.put("submittedAnswer", submittedAnswer != null ? guardrail().guardAndScrubInput(submittedAnswer, null, false).sanitizedText() : "");
-            payload.put("correctAnswer", correctAnswer != null ? correctAnswer : "");
+            payload.put("correctAnswer", guardrail().promptSafe(correctAnswer, null));
             if (videoId != null) payload.put("videoId", videoId);
             if (lectureTitle != null) payload.put("lectureTitle", lectureTitle);
 
-            ResponseEntity<JsonNode> response = restTemplate.postForEntity(url, new HttpEntity<>(payload, headers), JsonNode.class);
+            ResponseEntity<JsonNode> response = restTemplate.postForEntity(url, guardrail().signedJson("/adaptive/explain-mistake", payload, objectMapper), JsonNode.class);
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
                 String explanation = response.getBody().path("explanation").asText("");
                 if (!explanation.isBlank()) return explanation;
@@ -580,6 +565,15 @@ public class LlmOrchestrationService {
         return "Your submitted answer '" + submittedAnswer + "' did not match the expected answer '" + correctAnswer + "'.";
     }
 
+    /**
+     * Diagnoses a wrong answer. Screening order matters: the child's answer is checked for distress before
+     * anything else, and a distress signal is returned as a blocked result with {@code pauseSession=true}.
+     *
+     * <p>Names are scrubbed at egress only. Local classification sees the answer as written; everything sent
+     * to ai-service has the child's nickname removed (unless it is the item's own vocabulary) and every
+     * prompt field (answer key and skill included) is PII-scrubbed and delimiter-escaped. The nickname itself
+     * is never sent.</p>
+     */
     public DiagnosticResult diagnoseAdaptiveMistake(
             String questionText,
             String submittedAnswer,
@@ -588,59 +582,67 @@ public class LlmOrchestrationService {
             String ageBand,
             List<String> knownNames) {
         AiGuardrailService g = guardrail();
-        AiGuardrailService.GuardrailCheckResult qGuard = g.guardAndScrubInput(questionText, knownNames, true);
+        String safeAge = AiGuardrailService.normalizeAgeBand(ageBand);
+        String safeSkill = skillName != null ? skillName.trim() : "";
+
+        // Authored curriculum text: no distress screening, no name scrubbing.
+        AiGuardrailService.GuardrailCheckResult qGuard =
+                g.guardAndScrubInput(questionText, null, true, false, questionText, correctAnswer);
         if (qGuard.blocked()) {
-            return DiagnosticResult.blocked(qGuard.reasonCode(), qGuard.safeMessage(), skillName);
+            return DiagnosticResult.blocked(qGuard, safeSkill);
         }
-        AiGuardrailService.GuardrailCheckResult aGuard = g.guardAndScrubInput(submittedAnswer, knownNames, true);
+        // The child's words: distress first. Names are kept for local analysis.
+        AiGuardrailService.GuardrailCheckResult aGuard =
+                g.guardAndScrubInput(submittedAnswer, null, true, true, questionText, correctAnswer);
         if (aGuard.blocked()) {
-            return DiagnosticResult.blocked(aGuard.reasonCode(), aGuard.safeMessage(), skillName);
+            return DiagnosticResult.blocked(aGuard, safeSkill);
         }
 
-        String safeQ = qGuard.sanitizedText();
-        String safeSub = aGuard.sanitizedText();
+        String localQ = qGuard.sanitizedText();
+        String localSub = aGuard.sanitizedText();
         String safeCorr = correctAnswer != null ? correctAnswer.trim() : "";
-        String safeSkill = skillName != null ? skillName.trim() : "";
-        String safeAge = (ageBand != null && !ageBand.isBlank()) ? ageBand.trim() : "6-8";
 
         String fallbackReason = "EMPTY_RESPONSE";
         Object fallbackDetail = "non-2xx or empty body";
         try {
             String url = buildEndpointUrl("/adaptive/diagnose-mistake");
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            g.applyServiceAuthHeader(headers, "POST", "/adaptive/diagnose-mistake");
 
             Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("questionText", safeQ);
-            payload.put("submittedAnswer", safeSub);
-            payload.put("correctAnswer", safeCorr);
-            payload.put("skillName", safeSkill);
+            payload.put("questionText", g.promptSafe(localQ, knownNames, questionText, correctAnswer));
+            payload.put("submittedAnswer", g.promptSafe(localSub, knownNames, questionText, correctAnswer));
+            payload.put("correctAnswer", g.promptSafe(safeCorr, knownNames, questionText, correctAnswer));
+            payload.put("skillName", g.promptSafe(safeSkill, knownNames, questionText, correctAnswer));
             payload.put("ageBand", safeAge);
 
-            ResponseEntity<JsonNode> response = restTemplate.postForEntity(url, new HttpEntity<>(payload, headers), JsonNode.class);
+            ResponseEntity<JsonNode> response = restTemplate.postForEntity(
+                    url, g.signedJson("/adaptive/diagnose-mistake", payload, objectMapper), JsonNode.class);
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
                 JsonNode body = response.getBody();
                 if ("GUARDRAIL_BLOCKED".equalsIgnoreCase(body.path("status").asText())) {
-                    return DiagnosticResult.blocked(body.path("reasonCode").asText("GUARDRAIL_BLOCKED"),
-                            body.path("gentleHint").asText("Let's stick to our learning step together!"), safeSkill);
+                    return blockedFromAiService(body, safeSkill);
                 }
-                String safeHint = g.enforceChildSafeOutput(body.path("gentleHint").asText(""), true, safeCorr, safeAge);
+                String tier = body.path("tier").asText("PYTHON_AI");
+                // Model output is held to the band's reading level; curated hints are not rewritten.
+                String safeHint = g.enforceChildSafeOutput(body.path("gentleHint").asText(""), true, safeCorr, safeAge,
+                        "TIER_1_GEMINI".equals(tier));
+                String microSkill = body.path("isolatedMicroSkill").asText(safeSkill);
+                if (AiGuardrailService.answerLeaks(microSkill, safeCorr)) {
+                    microSkill = safeSkill; // shown to the child
+                }
                 return new DiagnosticResult(
                         false,
                         null,
                         body.path("misconceptionTag").asText("CONCEPT_PRACTICE_NEEDED"),
                         body.path("whyItHappened").asText(""),
-                        body.path("isolatedMicroSkill").asText(safeSkill),
+                        microSkill,
                         safeHint,
-                        body.path("tier").asText("PYTHON_AI"),
+                        tier,
                         body.path("llmCalled").asBoolean(false)
                 );
             }
         } catch (HttpStatusCodeException ex) {
             if (ex.getStatusCode().value() == 422) {
-                return DiagnosticResult.blocked("GUARDRAIL_BLOCKED",
-                        "Let's stick to reading, writing, and math practice on MySlate!", safeSkill);
+                return blockedFromAiService(readJson(ex.getResponseBodyAsString()), safeSkill);
             }
             fallbackReason = fallbackReason(ex);
             fallbackDetail = ex.getStatusCode();
@@ -650,7 +652,25 @@ public class LlmOrchestrationService {
         }
 
         recordFallback("adaptive/diagnose-mistake", fallbackReason, fallbackDetail);
-        return diagnoseLocallyDeterministic(safeQ, safeSub, safeCorr, safeSkill, safeAge, g);
+        return diagnoseLocallyDeterministic(localQ, localSub, safeCorr, safeSkill, safeAge, g);
+    }
+
+    private JsonNode readJson(String raw) {
+        try {
+            return raw == null || raw.isBlank() ? objectMapper.createObjectNode() : objectMapper.readTree(raw);
+        } catch (Exception e) {
+            return objectMapper.createObjectNode();
+        }
+    }
+
+    /** A block decided by ai-service (422 or status GUARDRAIL_BLOCKED), preserving distress escalation. */
+    private DiagnosticResult blockedFromAiService(JsonNode body, String skillName) {
+        String reason = body.path("reasonCode").asText("GUARDRAIL_BLOCKED");
+        if (AiGuardrailService.REASON_CHILD_DISTRESS.equals(reason) || body.path("pauseSession").asBoolean(false)) {
+            return DiagnosticResult.blocked(AiGuardrailService.GuardrailCheckResult.distress(), skillName);
+        }
+        String message = body.path("gentleHint").asText("Let's stick to reading, writing, and math practice on MySlate!");
+        return DiagnosticResult.blocked(AiGuardrailService.GuardrailCheckResult.blocked(reason, message), skillName);
     }
 
     DiagnosticResult diagnoseLocallyDeterministic(
@@ -687,14 +707,14 @@ public class LlmOrchestrationService {
                     if (subNum == smallerFromLarger) {
                         return new DiagnosticResult(false, null, "SUBTRACTION_SMALLER_FROM_LARGER",
                                 "In " + left + " - " + right + ", the ones digit " + lOnes + " was subtracted from " + rOnes + " instead of borrowing 1 ten.",
-                                !skillName.isBlank() ? skillName : "2-Digit Subtraction with Regrouping",
+                                skillName != null && !skillName.isBlank() ? skillName : "2-Digit Subtraction with Regrouping",
                                 g.enforceChildSafeOutput("Look at the ones place first! Trade 1 ten from the tens column before subtracting.", true, correctAnswer, ageBand),
                                 "JAVA_DETERMINISTIC", false);
                     }
                     if (subNum == forgotDecrement) {
                         return new DiagnosticResult(false, null, "SUBTRACTION_FORGOT_BORROW",
                                 "Borrowed 1 ten for the ones column, but forgot to decrease the tens digit by 1.",
-                                !skillName.isBlank() ? skillName : "2-Digit Subtraction with Regrouping",
+                                skillName != null && !skillName.isBlank() ? skillName : "2-Digit Subtraction with Regrouping",
                                 g.enforceChildSafeOutput("Nice job trading for the ones! Remember to count 1 less ten in the tens column.", true, correctAnswer, ageBand),
                                 "JAVA_DETERMINISTIC", false);
                     }
@@ -706,7 +726,7 @@ public class LlmOrchestrationService {
                 if (lOnes + rOnes >= 10 && subNum == (lTens + rTens) * 10 + ((lOnes + rOnes) % 10)) {
                     return new DiagnosticResult(false, null, "ADDITION_FORGOT_CARRY",
                             "In " + left + " + " + right + ", " + lOnes + " + " + rOnes + " makes a ten that was not carried.",
-                            !skillName.isBlank() ? skillName : "2-Digit Addition with Regrouping",
+                            skillName != null && !skillName.isBlank() ? skillName : "2-Digit Addition with Regrouping",
                             g.enforceChildSafeOutput("Add the ones first! When they make 10 or more, carry 1 ten to the tens column.", true, correctAnswer, ageBand),
                             "JAVA_DETERMINISTIC", false);
                 }
@@ -742,7 +762,7 @@ public class LlmOrchestrationService {
                 if (bdSwaps > 0 && otherDiffs == 0) {
                     return new DiagnosticResult(false, null, "LETTER_REVERSAL_BD",
                             "Reversed 'b' and 'd' in '" + subWord + "'.",
-                            !skillName.isBlank() ? skillName : "Letter Discrimination b vs d",
+                            skillName != null && !skillName.isBlank() ? skillName : "Letter Discrimination b vs d",
                             g.enforceChildSafeOutput("Check the circle and stick! Remember 'bed': 'b' faces right, 'd' faces left.", true, correctAnswer, ageBand),
                             "JAVA_DETERMINISTIC", false);
                 }
@@ -750,7 +770,7 @@ public class LlmOrchestrationService {
             if (corrWord.endsWith("e") && corrWord.length() >= 4 && subWord.equals(corrWord.substring(0, corrWord.length() - 1))) {
                 return new DiagnosticResult(false, null, "SILENT_E_OMISSION",
                         "Dropped the silent 'e' at the end of the word.",
-                        !skillName.isBlank() ? skillName : "Magic Silent-E Long Vowels",
+                        skillName != null && !skillName.isBlank() ? skillName : "Magic Silent-E Long Vowels",
                         g.enforceChildSafeOutput("Listen to the vowel sound in the middle! What quiet helper letter sits at the end?", true, correctAnswer, ageBand),
                         "JAVA_DETERMINISTIC", false);
             }
@@ -779,6 +799,10 @@ public class LlmOrchestrationService {
         }
     }
 
+    /**
+     * @param whyItHappened parent-facing explanation; it may name the target word, so it is never sent to the child
+     * @param pauseSession  true for child distress: the session must stop and the parent be alerted
+     */
     public record DiagnosticResult(
             boolean blocked,
             String reasonCode,
@@ -787,10 +811,26 @@ public class LlmOrchestrationService {
             String isolatedMicroSkill,
             String gentleHint,
             String tier,
-            boolean llmCalled) {
+            boolean llmCalled,
+            boolean pauseSession) {
+
+        public DiagnosticResult(boolean blocked, String reasonCode, String misconceptionTag, String whyItHappened,
+                                String isolatedMicroSkill, String gentleHint, String tier, boolean llmCalled) {
+            this(blocked, reasonCode, misconceptionTag, whyItHappened, isolatedMicroSkill, gentleHint, tier, llmCalled, false);
+        }
+
         public static DiagnosticResult blocked(String reasonCode, String safeMessage, String skillName) {
-            return new DiagnosticResult(true, reasonCode, "GUARDRAIL_BLOCKED", reasonCode,
-                    skillName != null ? skillName : "Focused Practice", safeMessage, "GUARDRAIL_BLOCKED", false);
+            return blocked(AiGuardrailService.GuardrailCheckResult.blocked(reasonCode, safeMessage), skillName);
+        }
+
+        public static DiagnosticResult blocked(AiGuardrailService.GuardrailCheckResult guard, String skillName) {
+            String skill = skillName != null && skillName != null && !skillName.isBlank() ? skillName : "Focused Practice";
+            return new DiagnosticResult(true, guard.reasonCode(), "GUARDRAIL_BLOCKED", guard.reasonCode(),
+                    skill, guard.safeMessage(), "GUARDRAIL_BLOCKED", false, guard.pauseSession());
+        }
+
+        public boolean childDistress() {
+            return AiGuardrailService.REASON_CHILD_DISTRESS.equals(reasonCode);
         }
     }
 }

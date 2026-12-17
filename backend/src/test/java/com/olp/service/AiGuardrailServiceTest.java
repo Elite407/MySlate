@@ -3,8 +3,6 @@ package com.olp.service;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,25 +11,41 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AiGuardrailServiceTest {
 
+    /**
+     * Golden vectors produced by ai-service/guardrails.compute_service_token. Java must sign byte-for-byte
+     * identically or every backend -> ai-service call is rejected.
+     */
     @Test
-    void testHmacServiceTokenGenerationAndHeader() throws Exception {
-        String secret = "super-secret-k3-key";
-        AiGuardrailService service = new AiGuardrailService(secret);
+    void testServiceTokenV2MatchesPythonGoldenVectors() {
+        AiGuardrailService service = new AiGuardrailService("golden-vector-secret-k3");
 
-        String token = service.buildServiceToken("POST", "/adaptive/diagnose-mistake", 1700000000L);
-        assertNotNull(token);
-        assertTrue(token.startsWith("v1.1700000000."));
+        byte[] body = "{\"questionText\":\"42 - 17\",\"submittedAnswer\":\"35\"}".getBytes(StandardCharsets.UTF_8);
+        assertEquals("v2.1700000000.0123456789abcdef0123456789abcdef."
+                        + "e00fee3d6a8b9ad9f05c880355f76133f00bb65163fdfb8c9c8992c55aef543f",
+                service.buildServiceToken("POST", "/adaptive/diagnose-mistake", body, 1700000000L,
+                        "0123456789abcdef0123456789abcdef"));
 
-        Mac mac = Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-        byte[] digest = mac.doFinal("1700000000.POST./adaptive/diagnose-mistake".getBytes(StandardCharsets.UTF_8));
-        StringBuilder hex = new StringBuilder();
-        for (byte b : digest) hex.append(String.format("%02x", b));
-        assertEquals("v1.1700000000." + hex, token);
+        assertEquals("v2.1700000000.fedcba9876543210fedcba9876543210."
+                        + "b553384ee65c1db5dc67e5fcbe69ab86d56d72dcda3107c20814db4793921b64",
+                service.buildServiceToken("GET", "/metrics/routing", new byte[0], 1700000000L,
+                        "fedcba9876543210fedcba9876543210"));
+    }
+
+    @Test
+    void testFreshTokensUseUniqueNoncesAndNoSecretMeansNoHeader() {
+        AiGuardrailService service = new AiGuardrailService("super-secret-k3-key");
+        String a = service.buildServiceToken("POST", "/x", new byte[0]);
+        String b = service.buildServiceToken("POST", "/x", new byte[0]);
+        assertTrue(a.startsWith("v2."));
+        assertNotEquals(a.split("\\.")[2], b.split("\\.")[2], "each request carries a fresh nonce");
 
         HttpHeaders headers = new HttpHeaders();
-        service.applyServiceAuthHeader(headers, "POST", "/adaptive/diagnose-mistake");
+        service.applyServiceAuthHeader(headers, "POST", "/x", new byte[0]);
         assertTrue(headers.containsKey(AiGuardrailService.AI_TOKEN_HEADER));
+
+        HttpHeaders none = new HttpHeaders();
+        new AiGuardrailService("").applyServiceAuthHeader(none, "POST", "/x", new byte[0]);
+        assertFalse(none.containsKey(AiGuardrailService.AI_TOKEN_HEADER));
     }
 
     @Test

@@ -118,6 +118,9 @@ class NfrSecurityAndComplianceTest {
     @Test
     void nfr15_jwtGenerationAndValidationWithinBudget() {
         JwtUtil jwtUtil = new JwtUtil("test-jwt-secret-key-at-least-256-bits-long-for-nfr-checks", 3600000L);
+        // Warm-up: the first call in a fresh JVM pays one-off class loading (jjwt, Jackson, JCA providers),
+        // which is not per-request cost and made this assertion flaky on a loaded machine.
+        jwtUtil.validateToken(jwtUtil.generateToken(2, "student"));
         long start = System.nanoTime();
         String token = jwtUtil.generateToken(1, "student");
         assertTrue(jwtUtil.validateToken(token));

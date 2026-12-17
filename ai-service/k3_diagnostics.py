@@ -12,7 +12,14 @@ from threading import Lock
 from typing import Any, Dict, List, Optional, Tuple
 
 from gemini_rotator import GeminiKeyRotator
-from guardrails import sanitize_and_guard_input, validate_child_output
+from guardrails import (
+    DEFAULT_AGE_BAND,
+    answer_leaks,
+    normalize_age_band,
+    prompt_safe,
+    sanitize_and_guard_input,
+    validate_child_output,
+)
 
 
 _BINARY_ARITH_RE = re.compile(r"(-?\d+)\s*([+\-xX*÷/])\s*(-?\d+)")
@@ -56,13 +63,17 @@ class RoutingTelemetry:
             }
 
 
+# Bump whenever classifier rules, hint copy or output guardrails change, so cached results
+# produced under older rules are never served again.
+RULES_VERSION = "k3-diag-2026.12-v2"
+
 _CACHE_LOCK = Lock()
-_DIAGNOSIS_CACHE: "OrderedDict[Tuple[str, str, str, str, str], Dict[str, Any]]" = OrderedDict()
+_DIAGNOSIS_CACHE: "OrderedDict[Tuple[str, ...], Dict[str, Any]]" = OrderedDict()
 _MAX_CACHE_SIZE = 512
 ROUTING_TELEMETRY = RoutingTelemetry()
 
 
-def _cache_get(key: Tuple[str, str, str, str, str]) -> Optional[Dict[str, Any]]:
+def _cache_get(key: Tuple[str, ...]) -> Optional[Dict[str, Any]]:
     with _CACHE_LOCK:
         val = _DIAGNOSIS_CACHE.get(key)
         if val is not None:
@@ -71,7 +82,7 @@ def _cache_get(key: Tuple[str, str, str, str, str]) -> Optional[Dict[str, Any]]:
         return None
 
 
-def _cache_put(key: Tuple[str, str, str, str, str], value: Dict[str, Any]) -> None:
+def _cache_put(key: Tuple[str, ...], value: Dict[str, Any]) -> None:
     with _CACHE_LOCK:
         _DIAGNOSIS_CACHE[key] = dict(value)
         _DIAGNOSIS_CACHE.move_to_end(key)
@@ -326,57 +337,66 @@ def _diagnose_literacy(
     return None
 
 
+def _blocked_result(guard: Dict[str, Any], skill_name: str) -> Dict[str, Any]:
+    ROUTING_TELEMETRY.record("GUARDRAIL_BLOCKED")
+    return {
+        "status": "GUARDRAIL_BLOCKED",
+        "reasonCode": guard["reasonCode"],
+        "misconceptionTag": "GUARDRAIL_BLOCKED",
+        "whyItHappened": guard["reasonCode"],
+        "isolatedMicroSkill": skill_name or "Focused Practice",
+        "gentleHint": guard["safeMessage"],
+        "escalation": guard.get("escalation"),
+        "pauseSession": bool(guard.get("pauseSession")),
+        "tier": "GUARDRAIL_BLOCKED",
+        "llmCalled": False,
+    }
+
+
 def diagnose_k3_mistake(
     question_text: str,
     submitted_answer: str,
     correct_answer: str,
     skill_name: str = "",
-    age_band: str = "6-8",
+    age_band: str = DEFAULT_AGE_BAND,
     known_names: Optional[List[str]] = None,
     rotator: Optional[GeminiKeyRotator] = None,
 ) -> Dict[str, Any]:
     """
     3-Stage K-3 Misconception Diagnosis with ~80% zero-LLM deterministic + cache routing.
-    """
-    q_guard = sanitize_and_guard_input(question_text, known_names=known_names, child_scope=True)
-    if q_guard["blocked"]:
-        ROUTING_TELEMETRY.record("GUARDRAIL_BLOCKED")
-        return {
-            "status": "GUARDRAIL_BLOCKED",
-            "reasonCode": q_guard["reasonCode"],
-            "misconceptionTag": "GUARDRAIL_BLOCKED",
-            "whyItHappened": q_guard["reasonCode"],
-            "isolatedMicroSkill": skill_name or "Focused Practice",
-            "gentleHint": q_guard["safeMessage"],
-            "tier": "GUARDRAIL_BLOCKED",
-            "llmCalled": False,
-        }
 
-    a_guard = sanitize_and_guard_input(submitted_answer, known_names=known_names, child_scope=True)
+    The child's answer is screened for distress first; question text and the answer key are
+    authored curriculum and are not.
+
+    Names are scrubbed at egress, not before analysis: local classification sees the child's answer
+    as written (a child called "Kit" writing "kit" for "kite" is still a silent-e omission), and the
+    child's name is removed only from fields placed in an LLM prompt.
+    """
+    age_band = normalize_age_band(age_band)
+    authored = (question_text, correct_answer)
+
+    q_guard = sanitize_and_guard_input(
+        question_text, known_names=None, child_scope=True, check_distress=False, authored_texts=authored)
+    if q_guard["blocked"]:
+        return _blocked_result(q_guard, skill_name)
+
+    a_guard = sanitize_and_guard_input(
+        submitted_answer, known_names=None, child_scope=True, check_distress=True, authored_texts=authored)
     if a_guard["blocked"]:
-        ROUTING_TELEMETRY.record("GUARDRAIL_BLOCKED")
-        return {
-            "status": "GUARDRAIL_BLOCKED",
-            "reasonCode": a_guard["reasonCode"],
-            "misconceptionTag": "GUARDRAIL_BLOCKED",
-            "whyItHappened": a_guard["reasonCode"],
-            "isolatedMicroSkill": skill_name or "Focused Practice",
-            "gentleHint": a_guard["safeMessage"],
-            "tier": "GUARDRAIL_BLOCKED",
-            "llmCalled": False,
-        }
+        return _blocked_result(a_guard, skill_name)
 
     safe_q = q_guard["sanitizedText"]
     safe_sub = a_guard["sanitizedText"]
-    safe_corr = (correct_answer or "").strip()
+    safe_corr = (correct_answer or "").strip()  # local only: grading and spoiler checks need the real key
     safe_skill = (skill_name or "").strip()
 
     cache_key = (
+        RULES_VERSION,
         safe_skill.lower(),
         safe_q.lower(),
         safe_sub.lower(),
         safe_corr.lower(),
-        str(age_band),
+        age_band,
     )
     cached = _cache_get(cache_key)
     if cached is not None:
@@ -414,14 +434,20 @@ def diagnose_k3_mistake(
     # Tier 1 Gemini fallback ONLY for novel errors when configured
     active_rotator = rotator or GeminiKeyRotator()
     if active_rotator.is_configured():
+        # Egress boundary: every field that leaves the process is PII-scrubbed and delimiter-escaped.
+        prompt_skill = prompt_safe(safe_skill, known_names, authored) or "Early Learning"
+        prompt_corr = prompt_safe(safe_corr, known_names, authored)
+        prompt_q = prompt_safe(safe_q, known_names, authored)
+        prompt_sub = prompt_safe(safe_sub, known_names, authored)
         prompt = (
             f"You are a warm, patient 1-on-1 tutor for a child aged {age_band}.\n"
             "Analyze the child's mistake and give ONE short, encouraging hint WITHOUT revealing the final answer.\n"
+            "Use short sentences and simple words a young child can read.\n"
             'Return ONLY JSON: {"misconceptionTag":"SHORT_CODE","whyItHappened":"1 sentence for parent","isolatedMicroSkill":"skill","gentleHint":"1-2 short sentences for child"}\n\n'
-            f"Skill: {safe_skill or 'Early Learning'}\n"
-            f"Question: {safe_q}\n"
-            f"Child Answer: {safe_sub}\n"
-            f"Target Answer (DO NOT REVEAL): {safe_corr}\n"
+            f"Skill: {prompt_skill}\n"
+            f"Question: {prompt_q}\n"
+            f"Child Answer: {prompt_sub}\n"
+            f"Target Answer (DO NOT REVEAL): {prompt_corr}\n"
         )
         try:
             raw = active_rotator.generate_content(prompt)
@@ -433,12 +459,16 @@ def diagnose_k3_mistake(
                     mode="HINT",
                     correct_answer=safe_corr,
                     age_band=age_band,
+                    enforce_reading_level=True,  # model output is held to the band's reading level
                 )
+                micro_skill = str(parsed.get("isolatedMicroSkill") or safe_skill or "Core Skill")[:120]
+                if answer_leaks(micro_skill, safe_corr):
+                    micro_skill = safe_skill or "Core Skill"  # shown to the child: must not carry the answer
                 result = {
                     "status": "OK",
                     "misconceptionTag": str(parsed.get("misconceptionTag") or "NOVEL_CONCEPT_GAP")[:80],
                     "whyItHappened": str(parsed.get("whyItHappened") or "Needs guided practice on this concept."),
-                    "isolatedMicroSkill": str(parsed.get("isolatedMicroSkill") or safe_skill or "Core Skill")[:120],
+                    "isolatedMicroSkill": micro_skill,
                     "gentleHint": checked_hint["text"],
                     "confidence": 0.80,
                     "tier": "TIER_1_GEMINI",
