@@ -1,0 +1,31 @@
+"""
+Gunicorn settings for the ai-service container.
+
+`on_starting` runs once in the master before any worker boots, so a missing
+AI_SERVICE_SECRET fails the deploy immediately instead of starting a service
+that answers every request with 401.
+"""
+
+import os
+
+bind = f"0.0.0.0:{os.environ.get('PORT', '8000')}"
+
+# Two workers fit Render's free 512 MB instance with headroom; gthread lets a
+# worker keep serving while another request waits on Gemini.
+workers = int(os.environ.get("WEB_CONCURRENCY", "2"))
+worker_class = "gthread"
+threads = int(os.environ.get("GUNICORN_THREADS", "4"))
+
+# Above the 3500 ms Gemini budget, below anything that would hang a worker indefinitely.
+timeout = 30
+graceful_timeout = 20
+keepalive = 5
+
+accesslog = "-"
+errorlog = "-"
+
+
+def on_starting(server):
+    from guardrails import assert_secure_startup
+
+    assert_secure_startup()

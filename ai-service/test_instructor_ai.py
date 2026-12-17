@@ -5,6 +5,7 @@ import unittest
 
 os.environ["AI_MOCK_ONLY"] = "1"
 
+os.environ.setdefault("AI_SERVICE_ALLOW_INSECURE_LOCAL", "1")  # route tests run as local dev (loopback client)
 from instructor_ai import (  # noqa: E402
     ALLOWED_QUESTION_TYPES,
     suggest_quiz_questions,

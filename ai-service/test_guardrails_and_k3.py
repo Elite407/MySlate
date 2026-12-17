@@ -8,6 +8,7 @@ import time
 import unittest
 from unittest.mock import patch
 
+os.environ.setdefault("AI_SERVICE_ALLOW_INSECURE_LOCAL", "1")  # route tests run as local dev (loopback client)
 from app import app
 from gemini_rotator import GeminiKeyRotator, resolve_configured_models
 from guardrails import (

@@ -2,6 +2,8 @@
 
 import time
 import unittest
+import os
+os.environ.setdefault("AI_SERVICE_ALLOW_INSECURE_LOCAL", "1")  # route tests run as local dev (loopback client)
 from app import app
 
 

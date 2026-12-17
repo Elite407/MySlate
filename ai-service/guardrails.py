@@ -85,51 +85,78 @@ def compute_hmac_token(secret: str, method: str, path: str, timestamp: Optional[
     return f"v1.{ts}.{digest}"
 
 
+_TRUTHY = ("1", "true", "yes")
+_LOOPBACK_ADDRS = frozenset({"127.0.0.1", "::1", "localhost"})
+
+
+def insecure_local_mode_enabled() -> bool:
+    """Explicit opt-in for unauthenticated local development. Never set this on a deployed service."""
+    return os.environ.get("AI_SERVICE_ALLOW_INSECURE_LOCAL", "").strip().lower() in _TRUTHY
+
+
+def configured_service_secret() -> str:
+    return os.environ.get("AI_SERVICE_SECRET", "").strip()
+
+
+def assert_secure_startup() -> None:
+    """
+    Refuses to start a server process that would reject every request (no secret) unless
+    local-dev mode was explicitly requested. Makes a mis-wired AI_SERVICE_SECRET fail the
+    deploy loudly instead of surfacing later as a stream of 401s.
+    """
+    if not configured_service_secret() and not insecure_local_mode_enabled():
+        raise RuntimeError(
+            "AI_SERVICE_SECRET is not set. Set it to the same value as the backend's "
+            "AI_SERVICE_SECRET, or set AI_SERVICE_ALLOW_INSECURE_LOCAL=true for local development only."
+        )
+
+
 def verify_service_token(
     token: Optional[str],
     method: str,
     path: str,
     secret: Optional[str] = None,
     max_skew_seconds: int = 300,
+    remote_addr: Optional[str] = None,
 ) -> Tuple[bool, str]:
     """
-    Verifies X-AI-Service-Token.
-    If AI_SERVICE_SECRET is unset and AI_SERVICE_REQUIRE_AUTH is not enabled, permits local dev/test traffic.
+    Verifies X-AI-Service-Token (`v1.<epoch>.<hex hmac-sha256>`).
+
+    Fails closed: with no AI_SERVICE_SECRET configured every request is rejected, except when
+    AI_SERVICE_ALLOW_INSECURE_LOCAL is set *and* the caller is on loopback. Behind Render's proxy
+    the remote address is never loopback, so the dev flag cannot open a deployed service.
     """
-    configured_secret = (secret if secret is not None else os.environ.get("AI_SERVICE_SECRET", "")).strip()
-    require_auth = os.environ.get("AI_SERVICE_REQUIRE_AUTH", "").strip().lower() in ("1", "true", "yes")
+    configured_secret = (secret if secret is not None else configured_service_secret()).strip()
 
     if not configured_secret:
-        if require_auth:
-            return False, "AI_SERVICE_SECRET_MISSING"
-        return True, "AUTH_NOT_CONFIGURED"
+        if insecure_local_mode_enabled() and remote_addr in _LOOPBACK_ADDRS:
+            return True, "INSECURE_LOCAL_DEV"
+        return False, "AI_SERVICE_SECRET_MISSING"
 
     if not token or not token.strip():
         return False, "MISSING_TOKEN"
 
     candidate = token.strip()
-    if candidate.startswith("v1."):
-        parts = candidate.split(".", 2)
-        if len(parts) != 3:
-            return False, "MALFORMED_HMAC_TOKEN"
-        _, ts_raw, provided_sig = parts
-        try:
-            ts = int(ts_raw)
-        except ValueError:
-            return False, "INVALID_TIMESTAMP"
+    if not candidate.startswith("v1."):
+        # Raw shared-secret bearer tokens are not accepted: they carry no timestamp and replay forever.
+        return False, "INVALID_TOKEN"
 
-        if abs(int(time.time()) - ts) > max_skew_seconds:
-            return False, "EXPIRED_TOKEN"
+    parts = candidate.split(".", 2)
+    if len(parts) != 3:
+        return False, "MALFORMED_HMAC_TOKEN"
+    _, ts_raw, provided_sig = parts
+    try:
+        ts = int(ts_raw)
+    except ValueError:
+        return False, "INVALID_TIMESTAMP"
 
-        expected = compute_hmac_token(configured_secret, method, path, timestamp=ts).split(".", 2)[2]
-        if hmac.compare_digest(provided_sig.lower(), expected.lower()):
-            return True, "HMAC_VERIFIED"
-        return False, "INVALID_HMAC_SIGNATURE"
+    if abs(int(time.time()) - ts) > max_skew_seconds:
+        return False, "EXPIRED_TOKEN"
 
-    if hmac.compare_digest(candidate, configured_secret):
-        return True, "STATIC_SECRET_VERIFIED"
-
-    return False, "INVALID_TOKEN"
+    expected = compute_hmac_token(configured_secret, method, path, timestamp=ts).split(".", 2)[2]
+    if hmac.compare_digest(provided_sig.lower(), expected.lower()):
+        return True, "HMAC_VERIFIED"
+    return False, "INVALID_HMAC_SIGNATURE"
 
 
 def scrub_pii(text: Optional[str], known_names: Optional[List[str]] = None) -> Tuple[str, List[str]]:

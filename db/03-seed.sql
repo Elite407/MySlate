@@ -261,5 +261,8 @@ INSERT INTO course_announcements (id, course_id, instructor_id, title, content, 
     (1, 1, 2, 'Welcome to Web Development Fundamentals!', 'Welcome all students to this course! Please make sure to check out Section 1 and post any questions in the discussions tab.', TRUE, NOW())
 ON CONFLICT (id) DO NOTHING;
 
-
-
+-- V19: Peer leaderboards stay off for child learners (COPPA); per-course toggles cannot override it.
+INSERT INTO platform_settings (setting_key, setting_value, category, description)
+VALUES ('gamification.leaderboard_enabled', 'false', 'PLATFORM',
+        'Peer leaderboards. Off for child learners (COPPA); per-course toggles cannot override it.')
+ON CONFLICT (setting_key) DO NOTHING;

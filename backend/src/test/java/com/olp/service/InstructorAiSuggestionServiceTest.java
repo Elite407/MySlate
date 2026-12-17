@@ -278,6 +278,10 @@ class InstructorAiSuggestionServiceTest {
         FlaskInstructorAiClient configured = new FlaskInstructorAiClient(new ObjectMapper(), "http://localhost:8000", 9000, 12000);
         assertTrue(configured.getConnectTimeoutMs() <= 5000);
         assertTrue(configured.getReadTimeoutMs() <= 5000);
+        // The 5-second NFR-04 budget is end to end: connect and read together, not each phase.
+        assertTrue(configured.getConnectTimeoutMs() + configured.getReadTimeoutMs() <= FlaskInstructorAiClient.MAX_TIMEOUT_MS,
+                "connect + read must fit the total budget");
+        assertTrue(configured.getReadTimeoutMs() >= 1000, "read window must stay usable after clamping");
 
         RestTemplate mockRest = mock(RestTemplate.class);
         when(mockRest.postForEntity(anyString(), any(), eq(String.class)))

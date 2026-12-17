@@ -28,6 +28,10 @@ public class Subtopic {
     @Column(nullable = false, length = 120)
     private String slug;
 
+    /** Developmental band this skill is taught at ("4-5", "6-7", "8-9"); null for legacy LMS skills (V19). */
+    @Column(length = 3)
+    private String band;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -55,6 +59,8 @@ public class Subtopic {
     public void setName(String name) { this.name = name; }
     public String getSlug() { return slug; }
     public void setSlug(String slug) { this.slug = slug; }
+    public String getBand() { return band; }
+    public void setBand(String band) { this.band = band; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 }

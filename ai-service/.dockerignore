@@ -1,0 +1,30 @@
+# ──────────────────────────────────────────────────────────────
+# .dockerignore  –  ai-service/
+# Keeps secrets, caches and tests out of the build context.
+# ──────────────────────────────────────────────────────────────
+
+# Local environment / secrets  ← most important
+.env
+.env.*
+!.env.example
+*.env
+
+# Python caches and virtualenvs
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Tests are run in CI, not shipped in the runtime image
+test_*.py
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Docker files themselves
+Dockerfile*
+.dockerignore

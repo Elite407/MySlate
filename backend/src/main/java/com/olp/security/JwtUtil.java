@@ -8,9 +8,21 @@ import org.springframework.stereotype.Component;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.Optional;
 
 @Component
 public class JwtUtil {
+
+    /** {@code purpose} claim of a child learning-session token. */
+    public static final String PURPOSE_CHILD_SESSION = "CHILD_SESSION";
+    /**
+     * Child tokens use a non-numeric subject so that any code path which reads a subject as a user id
+     * ({@link #getUserIdFromToken}) fails instead of treating child 5 as user 5.
+     */
+    static final String CHILD_SUBJECT_PREFIX = "child:";
+
+    /** Claims of a verified child-session token. */
+    public record ChildSessionClaims(Integer childProfileId, Integer parentId, String ageBand, Date issuedAt, Date expiresAt) {}
 
     private final SecretKey signingKey;
     private final long expirationMs;
@@ -81,6 +93,46 @@ public class JwtUtil {
                 .parseSignedClaims(token)
                 .getPayload();
         return claims.get("role", String.class);
+    }
+
+    /**
+     * Issues a short-lived token for a child learning session, minted for an authenticated parent.
+     * The token carries no personal data: profile id, parent id and age band only.
+     */
+    public String generateChildSessionToken(Integer childProfileId, Integer parentId, String ageBand, long ttlMs) {
+        Date now = new Date();
+        return Jwts.builder()
+                .subject(CHILD_SUBJECT_PREFIX + childProfileId)
+                .claim("purpose", PURPOSE_CHILD_SESSION)
+                .claim("parentId", parentId)
+                .claim("ageBand", ageBand)
+                .issuedAt(now)
+                .expiration(new Date(now.getTime() + ttlMs))
+                .signWith(signingKey)
+                .compact();
+    }
+
+    /** Parses a child-session token; empty if the token is invalid, expired or of another purpose. */
+    public Optional<ChildSessionClaims> parseChildSessionToken(String token) {
+        try {
+            Claims claims = Jwts.parser().verifyWith(signingKey).build().parseSignedClaims(token).getPayload();
+            if (!PURPOSE_CHILD_SESSION.equals(claims.get("purpose", String.class))) {
+                return Optional.empty();
+            }
+            String subject = claims.getSubject();
+            if (subject == null || !subject.startsWith(CHILD_SUBJECT_PREFIX)) {
+                return Optional.empty();
+            }
+            Integer childId = Integer.valueOf(subject.substring(CHILD_SUBJECT_PREFIX.length()));
+            Integer parentId = claims.get("parentId", Integer.class);
+            if (parentId == null) {
+                return Optional.empty();
+            }
+            return Optional.of(new ChildSessionClaims(childId, parentId, claims.get("ageBand", String.class),
+                    claims.getIssuedAt(), claims.getExpiration()));
+        } catch (JwtException | IllegalArgumentException e) {
+            return Optional.empty();
+        }
     }
 
     /**

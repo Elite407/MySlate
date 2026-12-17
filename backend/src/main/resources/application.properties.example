@@ -109,3 +109,9 @@ app.auth.trusted-proxy=${AUTH_TRUSTED_PROXY:}
 # Python AI Microservice (Base URL without /synthesize + HMAC shared secret)
 app.ai.service-url=${APP_AI_SERVICE_URL:http://localhost:8000}
 app.ai.service-secret=${AI_SERVICE_SECRET:}
+
+# Option B child learners (V19)
+# Lifetime of a child learning-session token minted by a parent (clamped to 5-240 minutes).
+app.child-session.ttl-minutes=${CHILD_SESSION_TTL_MINUTES:90}
+# Fail startup if the users.role CHECK constraint rejects a role the code writes (PostgreSQL only).
+app.schema.role-guard.enabled=${SCHEMA_ROLE_GUARD_ENABLED:true}

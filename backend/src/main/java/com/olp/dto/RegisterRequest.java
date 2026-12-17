@@ -23,7 +23,7 @@ public class RegisterRequest {
     private String password;
 
     @NotBlank(message = "Role is required")
-    @Pattern(regexp = "^(student|instructor)$", message = "Role must be 'student' or 'instructor'")
+    @Pattern(regexp = "^(student|instructor|parent)$", message = "Role must be 'student', 'instructor' or 'parent'")
     private String role;
 
     // Fields for instructor registration (FR-I01)

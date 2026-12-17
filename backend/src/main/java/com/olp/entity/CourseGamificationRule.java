@@ -82,7 +82,8 @@ public class CourseGamificationRule {
 
     // FR-I52: Leaderboards & Challenges toggles + privacy alias controls
     @Column(name = "leaderboard_enabled", nullable = false)
-    private Boolean leaderboardEnabled = Boolean.TRUE;
+    // Off by default: a course must opt in, and the platform kill switch must also be on (V19).
+    private Boolean leaderboardEnabled = Boolean.FALSE;
 
     @Column(name = "challenges_enabled", nullable = false)
     private Boolean challengesEnabled = Boolean.TRUE;

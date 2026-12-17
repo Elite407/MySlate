@@ -298,7 +298,7 @@ public class AuthService {
             if ("admin".equals(requestedRole) || "sub_admin".equals(requestedRole)) {
                 throw new IllegalArgumentException("Cannot self-register as an administrator");
             }
-            if (!"student".equals(requestedRole) && !"instructor".equals(requestedRole)) {
+            if (!com.olp.security.UserRoles.SELF_REGISTERABLE.contains(requestedRole)) {
                 throw new IllegalArgumentException("Invalid role specified for Google sign-in");
             }
 
@@ -328,12 +328,16 @@ public class AuthService {
                         pendingResp);
             }
 
-            // Auto-provision a new student account verified by Google
+            // Auto-provision a new student or parent account verified by Google.
+            // Parents are active immediately, like students; only instructors need approval.
+            String provisionedRole = com.olp.security.UserRoles.PARENT.equals(requestedRole)
+                    ? com.olp.security.UserRoles.PARENT
+                    : com.olp.security.UserRoles.STUDENT;
             user = new User(
                     name,
                     cleanEmail,
                     passwordEncoder.encode(UUID.randomUUID().toString()),
-                    "student",
+                    provisionedRole,
                     "active");
             user.setEmailVerified(true);
             user = userRepository.save(user);

@@ -2,7 +2,12 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
 import { AuthProvider } from './context/AuthContext.jsx'
+import { warmBackend } from './services/warmBackend.js'
 import './index.css'
+
+if (import.meta.env.PROD) {
+  warmBackend()
+}
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
