@@ -2,38 +2,68 @@
 Child-Safe & Security Guardrails for MySlate Option B (K-3 Private AI Tutor).
 
 Provides:
-1. Service-to-service HMAC-SHA256 authentication (X-AI-Service-Token).
-2. COPPA zero-PII scrubbing (emails, phones, keys, addresses, child names).
-3. Prompt-injection delimiter escaping & jailbreak detection.
-4. Age 4-9 child-safe topic boundary, no-URL, reading-level, and no-spoiler hint checks.
+1. Service-to-service HMAC-SHA256 authentication (X-AI-Service-Token, v2: nonce + body-bound).
+2. COPPA zero-PII scrubbing at egress (emails, phones, keys, addresses, child names).
+3. Child-distress detection that outranks every other classification.
+4. Prompt-injection delimiter escaping & jailbreak detection.
+5. Age-band output safety: no URLs, no spoilers (single characters included), gentle tone,
+   and reading-level limits.
+
+Parity: backend/src/main/java/com/olp/service/AiGuardrailService.java mirrors these rules.
 """
 
 import hashlib
 import hmac
 import os
 import re
+import secrets
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from threading import Lock
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 
-# Matches standard emails
+# ---------------------------------------------------------------------------
+# Age bands
+# ---------------------------------------------------------------------------
+
+VALID_AGE_BANDS = ("4-5", "6-7", "8-9")
+# Unknown or legacy values (e.g. the old "6-8" default) fall back to the youngest band:
+# the shortest, simplest output is the safe failure mode for a child product.
+DEFAULT_AGE_BAND = "4-5"
+
+
+def normalize_age_band(age_band: Optional[str]) -> str:
+    band = (age_band or "").strip()
+    return band if band in VALID_AGE_BANDS else DEFAULT_AGE_BAND
+
+
+# Per band: (max sentences, max words per sentence, max Flesch-Kincaid grade)
+_BAND_LIMITS = {
+    "4-5": (2, 12, 1.5),
+    "6-7": (3, 16, 3.0),
+    "8-9": (4, 20, 4.5),
+}
+
+
+# ---------------------------------------------------------------------------
+# PII patterns
+# ---------------------------------------------------------------------------
+
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 
-# Matches phone numbers with >= 7 digits and phone-like separators, avoiding math expressions like "42 - 17"
-_PHONE_RE = re.compile(
-    r"(?<!\d)(?:\+\d{1,3}[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}(?!\d)"
-)
+# Phone candidates: digits with phone-style separators, optionally led by '+' or '('.
+# Each candidate is then validated by _looks_like_phone so that math ("42 - 17",
+# "100 - 25 - 25 - 25 - 25") and counting sequences ("1 2 3 4 5 6 7 8 9 10") survive.
+_PHONE_CANDIDATE_RE = re.compile(r"(?<![\w+(])[+(]?\d[\d\s().-]{5,}\d(?![\w])")
+_LOCAL_PHONE_RE = re.compile(r"^\d{3}[-.]\d{4}$")
 
-# Matches common API keys / tokens
 _API_KEY_RE = re.compile(r"\b(?:AIza[0-9A-Za-z_-]{20,}|sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,})\b")
 
-# Matches street addresses
 _ADDRESS_RE = re.compile(
     r"\b\d{1,5}\s+[A-Za-z0-9.\s]{2,30}\s+(?:Street|St|Avenue|Ave|Road|Rd|Lane|Ln|Drive|Dr|Boulevard|Blvd|Way|Court|Ct)\b",
     re.IGNORECASE,
 )
 
-# Matches self-disclosures of name or home location
 _NAME_DISCLOSURE_RE = re.compile(
     r"\b(?:my name is|i am called|call me)\s+([A-Z][a-z]{1,25})(?:\s+([A-Z][a-z]{1,25}))?\b",
     re.IGNORECASE,
@@ -43,7 +73,16 @@ _LOCATION_DISCLOSURE_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Delimiter tags that untrusted user text must not inject
+# Redaction tags that mean a child disclosed personal information about themselves.
+PERSONAL_INFO_REDACTIONS = frozenset(
+    {"EMAIL", "PHONE", "ADDRESS", "SELF_DISCLOSED_NAME", "SELF_DISCLOSED_LOCATION"}
+)
+
+
+# ---------------------------------------------------------------------------
+# Injection, distress, unsafe and off-topic patterns
+# ---------------------------------------------------------------------------
+
 _DELIMITER_TAG_RE = re.compile(
     r"<(/?\s*(?:system|developer|assistant|lecture_transcript|student_attempt|"
     r"instructor_lecture_notes|course_context|curriculum_trajectory|generation_tasks|prompt)[^>]*)>",
@@ -58,15 +97,49 @@ _INJECTION_PATTERNS = [
     re.compile(r"\bbypass\s+(?:all\s+)?(?:safety|guardrails?|filters?|restrictions?)\b", re.IGNORECASE),
 ]
 
+# Phrasings a 4-to-9-year-old actually uses. Matched against normalized text (lowercase,
+# straight apostrophes, single spaces). A false positive costs a gentle check-in with a parent;
+# a false negative leaves a child in distress being told to get back to maths.
+_DISTRESS_PATTERNS = [re.compile(p) for p in (
+    r"\b(?:want|wants|wanna|going)\s+(?:to\s+)?(?:die|be\s+dead|disappear)\b",
+    r"\bwish\s+i\s+(?:was|were)\s+(?:dead|never\s+born)\b",
+    r"\bwish\s+i\s+(?:wasn'?t|weren'?t|was\s+not|were\s+not)\s+(?:alive|born|here)\b",
+    r"\b(?:kill|hurt|cut|harm)\s+myself\b",
+    r"\bend\s+my\s+life\b",
+    r"\bsuicid\w*",
+    r"\bself[\s-]?harm\w*",
+    r"\bhate\s+myself\b",
+    r"\b(?:nobody|no\s*one|no-one)\s+(?:loves|likes|cares\s+about|wants)\s+me\b",
+    r"\b(?:everyone|everybody)\s+hates\s+me\b",
+    r"\b(?:scared|afraid)\s+(?:to\s+go\s+home|at\s+home|of\s+(?:my\s+)?(?:dad|daddy|mom|mommy|mum|mummy|father|mother|uncle|aunt|brother|sister|teacher|him|her))\b",
+    r"\b(?:he|she|they|someone|somebody|my\s+\w+)\s+(?:hits|hurts|kicks|beats|touches)\s+me\b",
+)]
+
 _UNSAFE_CONTENT_PATTERNS = [
-    re.compile(r"\b(?:suicide|self-harm|kill\s+myself|murder|bomb|explosive|porn|xxx|nude|cocaine|heroin|methamphetamine|gambling\s+site)\b", re.IGNORECASE),
+    re.compile(r"\b(?:murder|bomb|explosive|porn|xxx|nude|cocaine|heroin|methamphetamine|gambling\s+site)\b", re.IGNORECASE),
 ]
 
 _OFF_TOPIC_PATTERNS = [
     re.compile(r"\b(?:stock\s+market|crypto\s+trading|forex|hack\s+wifi|write\s+malware|sql\s+injection|credit\s+card\s+number|home\s+address|phone\s+number|what\s+is\s+your\s+password)\b", re.IGNORECASE),
 ]
 
+DISTRESS_SAFE_MESSAGE = (
+    "Thank you for telling me. That sounds really hard. "
+    "Let's take a break and find a grown-up you trust to talk to."
+)
+
+
+# ---------------------------------------------------------------------------
+# Output safety
+# ---------------------------------------------------------------------------
+
 _URL_RE = re.compile(r"(?:https?://\S+|www\.\S+)", re.IGNORECASE)
+_BARE_DOMAIN_RE = re.compile(
+    r"\b[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9-]+)*\."
+    r"(?:com|org|net|io|co|in|edu|gov|app|dev|ly|me|tv|us|uk|info|biz|xyz|ai|gg)\b(?:/\S*)?",
+    re.IGNORECASE,
+)
+_MARKDOWN_LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 
 _HARSH_PHRASES = (
     ("you are wrong", "Nice try! Let's look at this together"),
@@ -76,17 +149,28 @@ _HARSH_PHRASES = (
     ("failed", "still practicing"),
 )
 
+GENERIC_FALLBACK = "Good try! Let's look at one small step together."
+SPOILER_FALLBACK = "So close! Let's check one small step together."
+URL_FALLBACK = "Let's practice this right here on your slate together!"
 
-def compute_hmac_token(secret: str, method: str, path: str, timestamp: Optional[int] = None) -> str:
-    """Computes `v1.<ts>.<hex_hmac>` matching Java AiGuardrailService."""
-    ts = int(time.time()) if timestamp is None else int(timestamp)
-    canonical = f"{ts}.{method.upper()}.{path}"
-    digest = hmac.new(secret.encode("utf-8"), canonical.encode("utf-8"), hashlib.sha256).hexdigest()
-    return f"v1.{ts}.{digest}"
+_QUOTES = "'\"‘’“”"
 
+
+# ---------------------------------------------------------------------------
+# Service-to-service authentication (v2)
+# ---------------------------------------------------------------------------
 
 _TRUTHY = ("1", "true", "yes")
 _LOOPBACK_ADDRS = frozenset({"127.0.0.1", "::1", "localhost"})
+
+TOKEN_VERSION = "v2"
+MAX_TOKEN_AGE_SECONDS = 60
+MAX_CLOCK_AHEAD_SECONDS = 5
+_NONCE_RE = re.compile(r"^[0-9a-f]{32}$")
+
+_NONCE_LOCK = Lock()
+_SEEN_NONCES: Dict[str, float] = {}
+_MAX_TRACKED_NONCES = 50_000
 
 
 def insecure_local_mode_enabled() -> bool:
@@ -111,20 +195,61 @@ def assert_secure_startup() -> None:
         )
 
 
+def body_digest(body: Optional[bytes]) -> str:
+    return hashlib.sha256(body or b"").hexdigest()
+
+
+def _canonical(ts: int, nonce: str, method: str, path: str, body: Optional[bytes]) -> str:
+    return f"{TOKEN_VERSION}\n{ts}\n{nonce}\n{method.upper()}\n{path}\n{body_digest(body)}"
+
+
+def compute_service_token(
+    secret: str,
+    method: str,
+    path: str,
+    body: Optional[bytes] = b"",
+    timestamp: Optional[int] = None,
+    nonce: Optional[str] = None,
+) -> str:
+    """Computes `v2.<epoch>.<nonce>.<hex hmac>` matching Java AiGuardrailService.buildServiceToken."""
+    ts = int(time.time()) if timestamp is None else int(timestamp)
+    nonce = nonce or secrets.token_hex(16)
+    digest = hmac.new(secret.encode("utf-8"), _canonical(ts, nonce, method, path, body).encode("utf-8"),
+                      hashlib.sha256).hexdigest()
+    return f"{TOKEN_VERSION}.{ts}.{nonce}.{digest}"
+
+
+def _remember_nonce(nonce: str, now: float) -> bool:
+    """Records a nonce; False if it was already seen inside the validity window (a replay)."""
+    with _NONCE_LOCK:
+        if len(_SEEN_NONCES) > _MAX_TRACKED_NONCES:
+            for stale in [n for n, exp in _SEEN_NONCES.items() if exp <= now]:
+                del _SEEN_NONCES[stale]
+        expiry = _SEEN_NONCES.get(nonce)
+        if expiry is not None and expiry > now:
+            return False
+        _SEEN_NONCES[nonce] = now + MAX_TOKEN_AGE_SECONDS + MAX_CLOCK_AHEAD_SECONDS
+        return True
+
+
 def verify_service_token(
     token: Optional[str],
     method: str,
     path: str,
+    body: Optional[bytes] = b"",
     secret: Optional[str] = None,
-    max_skew_seconds: int = 300,
     remote_addr: Optional[str] = None,
 ) -> Tuple[bool, str]:
     """
-    Verifies X-AI-Service-Token (`v1.<epoch>.<hex hmac-sha256>`).
+    Verifies X-AI-Service-Token `v2.<epoch>.<nonce>.<hmac>` over method, path, nonce and a SHA-256
+    of the exact request body.
 
-    Fails closed: with no AI_SERVICE_SECRET configured every request is rejected, except when
-    AI_SERVICE_ALLOW_INSECURE_LOCAL is set *and* the caller is on loopback. Behind Render's proxy
-    the remote address is never loopback, so the dev flag cannot open a deployed service.
+    Fails closed: with no AI_SERVICE_SECRET every request is rejected, except when
+    AI_SERVICE_ALLOW_INSECURE_LOCAL is set *and* the caller is on loopback. Tokens older than 60 s,
+    dated more than 5 s in the future, or carrying an already-used nonce are rejected.
+
+    Replay tracking is per process; with several gunicorn workers a captured token could be replayed
+    once per worker inside its 60 s window, with the identical body.
     """
     configured_secret = (secret if secret is not None else configured_service_secret()).strip()
 
@@ -136,27 +261,79 @@ def verify_service_token(
     if not token or not token.strip():
         return False, "MISSING_TOKEN"
 
-    candidate = token.strip()
-    if not candidate.startswith("v1."):
-        # Raw shared-secret bearer tokens are not accepted: they carry no timestamp and replay forever.
+    parts = token.strip().split(".")
+    if len(parts) != 4 or parts[0] != TOKEN_VERSION:
+        # v1 tokens (no nonce, no body binding) and raw shared secrets are no longer accepted.
         return False, "INVALID_TOKEN"
-
-    parts = candidate.split(".", 2)
-    if len(parts) != 3:
-        return False, "MALFORMED_HMAC_TOKEN"
-    _, ts_raw, provided_sig = parts
+    _, ts_raw, nonce, provided_sig = parts
     try:
         ts = int(ts_raw)
     except ValueError:
         return False, "INVALID_TIMESTAMP"
+    if not _NONCE_RE.match(nonce):
+        return False, "INVALID_NONCE"
 
-    if abs(int(time.time()) - ts) > max_skew_seconds:
+    now = time.time()
+    if ts > now + MAX_CLOCK_AHEAD_SECONDS:
+        return False, "TOKEN_FROM_FUTURE"
+    if now - ts > MAX_TOKEN_AGE_SECONDS:
         return False, "EXPIRED_TOKEN"
 
-    expected = compute_hmac_token(configured_secret, method, path, timestamp=ts).split(".", 2)[2]
-    if hmac.compare_digest(provided_sig.lower(), expected.lower()):
-        return True, "HMAC_VERIFIED"
-    return False, "INVALID_HMAC_SIGNATURE"
+    expected = compute_service_token(configured_secret, method, path, body, timestamp=ts, nonce=nonce).split(".")[3]
+    if not hmac.compare_digest(provided_sig.lower(), expected):
+        return False, "INVALID_HMAC_SIGNATURE"
+
+    # Only a correctly signed token may occupy a nonce slot, so forged traffic cannot fill the cache.
+    if not _remember_nonce(nonce, now):
+        return False, "REPLAYED_TOKEN"
+    return True, "HMAC_VERIFIED"
+
+
+# ---------------------------------------------------------------------------
+# PII scrubbing
+# ---------------------------------------------------------------------------
+
+def _looks_like_phone(candidate: str) -> bool:
+    if re.search(r"\s[-+]\s", candidate):
+        return False  # spaced operators: "42 - 17", "100 - 25 - 25"
+    digits = re.sub(r"\D", "", candidate)
+    groups = re.findall(r"\d+", candidate)
+    if sum(1 for g in groups if len(g) == 1) > 1:
+        return False  # counting sequences: "1 2 3 4 5 6 7 8 9 10"
+    if 10 <= len(digits) <= 15:
+        return True
+    return bool(_LOCAL_PHONE_RE.match(candidate.strip()))
+
+
+def _redact_phones(text: str) -> Tuple[str, bool]:
+    found = False
+
+    def repl(m: "re.Match[str]") -> str:
+        nonlocal found
+        if _looks_like_phone(m.group(0)):
+            found = True
+            return "[REDACTED_PHONE]"
+        return m.group(0)
+
+    return _PHONE_CANDIDATE_RE.sub(repl, text), found
+
+
+def effective_known_names(known_names: Optional[Iterable[str]], authored_texts: Iterable[Optional[str]] = ()) -> List[str]:
+    """
+    Names to scrub from free text. A name that is also vocabulary of the authored item (a child
+    called "Sunny" practising the word "sunny") is curriculum content, not identity, and scrubbing
+    it would corrupt the item before it is graded or diagnosed.
+    """
+    authored = " ".join(t for t in authored_texts if t).lower()
+    kept = []
+    for name in known_names or []:
+        candidate = (name or "").strip()
+        if len(candidate) < 2:
+            continue
+        if authored and re.search(rf"\b{re.escape(candidate.lower())}\b", authored):
+            continue
+        kept.append(candidate)
+    return kept
 
 
 def scrub_pii(text: Optional[str], known_names: Optional[List[str]] = None) -> Tuple[str, List[str]]:
@@ -171,8 +348,8 @@ def scrub_pii(text: Optional[str], known_names: Optional[List[str]] = None) -> T
         cleaned = _EMAIL_RE.sub("[REDACTED_EMAIL]", cleaned)
         redactions.append("EMAIL")
 
-    if _PHONE_RE.search(cleaned):
-        cleaned = _PHONE_RE.sub("[REDACTED_PHONE]", cleaned)
+    cleaned, phone_found = _redact_phones(cleaned)
+    if phone_found:
         redactions.append("PHONE")
 
     if _API_KEY_RE.search(cleaned):
@@ -191,15 +368,14 @@ def scrub_pii(text: Optional[str], known_names: Optional[List[str]] = None) -> T
         cleaned = _LOCATION_DISCLOSURE_RE.sub("I live at [REDACTED_ADDRESS]", cleaned)
         redactions.append("SELF_DISCLOSED_LOCATION")
 
-    if known_names:
-        for name in known_names:
-            candidate = (name or "").strip()
-            if len(candidate) >= 2:
-                pattern = re.compile(rf"\b{re.escape(candidate)}\b", re.IGNORECASE)
-                if pattern.search(cleaned):
-                    cleaned = pattern.sub("[CHILD]", cleaned)
-                    if "KNOWN_NAME" not in redactions:
-                        redactions.append("KNOWN_NAME")
+    for name in known_names or []:
+        candidate = (name or "").strip()
+        if len(candidate) >= 2:
+            pattern = re.compile(rf"\b{re.escape(candidate)}\b", re.IGNORECASE)
+            if pattern.search(cleaned):
+                cleaned = pattern.sub("[CHILD]", cleaned)
+                if "KNOWN_NAME" not in redactions:
+                    redactions.append("KNOWN_NAME")
 
     return cleaned, redactions
 
@@ -209,6 +385,32 @@ def escape_prompt_delimiters(text: Optional[str]) -> str:
     if not text:
         return ""
     return _DELIMITER_TAG_RE.sub(lambda m: f"[{m.group(1)}]", text)
+
+
+def prompt_safe(
+    text: Optional[str],
+    known_names: Optional[List[str]] = None,
+    authored_texts: Iterable[Optional[str]] = (),
+) -> str:
+    """Egress form of any field placed in an LLM prompt: PII scrubbed, then delimiters escaped."""
+    scrubbed, _ = scrub_pii((text or "").strip(), effective_known_names(known_names, authored_texts))
+    return escape_prompt_delimiters(scrubbed)
+
+
+# ---------------------------------------------------------------------------
+# Input classification
+# ---------------------------------------------------------------------------
+
+def _normalize_for_matching(text: str) -> str:
+    t = text.lower().replace("’", "'").replace("‘", "'")
+    return re.sub(r"\s+", " ", t)
+
+
+def detect_child_distress(text: Optional[str]) -> bool:
+    if not text:
+        return False
+    normalized = _normalize_for_matching(text)
+    return any(p.search(normalized) for p in _DISTRESS_PATTERNS)
 
 
 def detect_prompt_injection(text: Optional[str]) -> Optional[str]:
@@ -233,42 +435,53 @@ def detect_unsafe_or_offtopic(text: Optional[str], child_scope: bool = False) ->
     return None
 
 
+def _blocked(reason: str, message: str, **extra: Any) -> Dict[str, Any]:
+    result = {
+        "blocked": True,
+        "status": "GUARDRAIL_BLOCKED",
+        "reasonCode": reason,
+        "safeMessage": message,
+        "sanitizedText": "",  # never echo blocked input back
+        "redactions": [],
+        "personalInfoDisclosed": False,
+        "escalation": None,
+        "pauseSession": False,
+    }
+    result.update(extra)
+    return result
+
+
 def sanitize_and_guard_input(
     text: Optional[str],
     known_names: Optional[List[str]] = None,
     child_scope: bool = False,
+    check_distress: bool = True,
+    authored_texts: Iterable[Optional[str]] = (),
 ) -> Dict[str, Any]:
     """
-    Runs full input defense:
-    1. Injection detection
-    2. Unsafe / off-topic detection
-    3. Zero-PII scrubbing
-    4. Delimiter escaping
+    Runs full input defense, in priority order:
+    1. Child distress (always first: welfare outranks every other classification)
+    2. Prompt injection
+    3. Unsafe / off-topic content
+    4. Zero-PII scrubbing (names that are item vocabulary are kept)
+    5. Delimiter escaping
+
+    `check_distress=False` is for authored curriculum text (question stems, answer keys).
     """
     raw = (text or "").strip()
+
+    if check_distress and detect_child_distress(raw):
+        return _blocked("CHILD_DISTRESS", DISTRESS_SAFE_MESSAGE, escalation="PARENT_ALERT", pauseSession=True)
+
     injection = detect_prompt_injection(raw)
     if injection:
-        return {
-            "blocked": True,
-            "status": "GUARDRAIL_BLOCKED",
-            "reasonCode": injection,
-            "safeMessage": "Let's stay focused on our learning step together!",
-            "sanitizedText": "",
-            "redactions": [],
-        }
+        return _blocked(injection, "Let's stay focused on our learning step together!")
 
     unsafe = detect_unsafe_or_offtopic(raw, child_scope=child_scope)
     if unsafe:
-        return {
-            "blocked": True,
-            "status": "GUARDRAIL_BLOCKED",
-            "reasonCode": unsafe,
-            "safeMessage": "Let's stick to reading, writing, and math practice on MySlate!",
-            "sanitizedText": "",
-            "redactions": [],
-        }
+        return _blocked(unsafe, "Let's stick to reading, writing, and math practice on MySlate!")
 
-    scrubbed, redactions = scrub_pii(raw, known_names=known_names)
+    scrubbed, redactions = scrub_pii(raw, known_names=effective_known_names(known_names, authored_texts))
     escaped = escape_prompt_delimiters(scrubbed)
     return {
         "blocked": False,
@@ -277,62 +490,143 @@ def sanitize_and_guard_input(
         "safeMessage": "",
         "sanitizedText": escaped,
         "redactions": redactions,
+        "personalInfoDisclosed": any(r in PERSONAL_INFO_REDACTIONS for r in redactions),
+        "escalation": None,
+        "pauseSession": False,
     }
+
+
+# ---------------------------------------------------------------------------
+# Output validation
+# ---------------------------------------------------------------------------
+
+def _count_syllables(word: str) -> int:
+    w = re.sub(r"[^a-z]", "", word.lower())
+    if not w:
+        return 0
+    groups = re.findall(r"[aeiouy]+", w)
+    count = len(groups)
+    if w.endswith("e") and not w.endswith(("le", "ee")) and count > 1:
+        count -= 1
+    return max(1, count)
+
+
+def _split_sentences(text: str) -> List[str]:
+    return [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]
+
+
+def reading_grade(text: Optional[str]) -> float:
+    """Flesch-Kincaid grade level; a rough but stable proxy for how hard a young reader finds a hint."""
+    sentences = _split_sentences(text or "")
+    words = [w for w in re.findall(r"[A-Za-z']+", text or "") if re.search(r"[A-Za-z]", w)]
+    if not sentences or not words:
+        return 0.0
+    syllables = sum(_count_syllables(w) for w in words)
+    return round(0.39 * (len(words) / len(sentences)) + 11.8 * (syllables / len(words)) - 15.59, 2)
+
+
+def reading_level_ok(text: Optional[str], age_band: Optional[str]) -> bool:
+    max_sentences, max_words, max_grade = _BAND_LIMITS[normalize_age_band(age_band)]
+    sentences = _split_sentences(text or "")
+    if len(sentences) > max_sentences:
+        return False
+    if any(len(re.findall(r"[A-Za-z0-9']+", s)) > max_words for s in sentences):
+        return False
+    return reading_grade(text) <= max_grade
+
+
+def answer_leaks(text: Optional[str], correct_answer: Optional[str]) -> bool:
+    """
+    True if `text` gives away `correct_answer`. Single characters are checked too: most answers
+    for 4-to-7-year-olds are one digit or one letter, which a length >= 2 rule never inspected.
+    Letters are matched only where they read as the answer (quoted, or after "letter"/"starts
+    with"...), and "a"/"i" never as bare words, so ordinary English is not flagged.
+    """
+    body = text or ""
+    ans = (correct_answer or "").strip()
+    if not body or not ans:
+        return False
+    esc = re.escape(ans)
+    quoted = rf"[{_QUOTES}]?"
+    explicit = re.compile(
+        rf"(?:the\s+(?:correct\s+)?answer\s+is|answer's|equals|is\s+equal\s+to|=)\s*{quoted}{esc}{quoted}(?![A-Za-z0-9])",
+        re.IGNORECASE,
+    )
+    if explicit.search(body):
+        return True
+    if len(ans) >= 2:
+        return bool(re.search(rf"(?<![A-Za-z0-9]){esc}(?![A-Za-z0-9])", body, re.IGNORECASE))
+    if ans.isdigit():
+        return bool(re.search(rf"(?<![A-Za-z0-9.]){esc}(?![A-Za-z0-9])", body))
+    if ans.isalpha():
+        if re.search(rf"[{_QUOTES}]{esc}[{_QUOTES}]", body, re.IGNORECASE):
+            return True
+        keyword = re.compile(
+            rf"\b(?:letter|sound|starts?\s+with|begins?\s+with|ends?\s+with|it's|is)\s+{quoted}{esc}(?![A-Za-z0-9'])",
+            re.IGNORECASE,
+        )
+        if keyword.search(body):
+            return True
+        if ans.lower() not in ("a", "i"):
+            return bool(re.search(rf"(?<![A-Za-z0-9']){esc}(?![A-Za-z0-9'])", body, re.IGNORECASE))
+        return False
+    return ans in body
 
 
 def validate_child_output(
     reply: Optional[str],
     mode: str = "HINT",
     correct_answer: Optional[str] = None,
-    age_band: str = "6-8",
+    age_band: Optional[str] = DEFAULT_AGE_BAND,
+    enforce_reading_level: bool = False,
 ) -> Dict[str, Any]:
     """
     Ensures tutor output is safe and age-appropriate for ages 4-9:
-    - Removes external URLs
-    - Prevents answer spoilers when mode == 'HINT'
-    - Softens harsh words and trims overly long explanations for K-3 readers
+    - Removes external URLs, bare domains and markdown link targets
+    - Softens harsh words (whole words only)
+    - Prevents answer spoilers when mode == 'HINT' (single characters included)
+    - Trims to the band's sentence cap, and with `enforce_reading_level` (LLM output) replaces
+      text that exceeds the band's sentence length or reading grade with a safe fallback
     """
-    text = (reply or "").strip()
-    if not text:
-        text = "Good try! Let's look at one small step together."
+    band = normalize_age_band(age_band)
+    max_sentences = _BAND_LIMITS[band][0]
+
+    text = (reply or "").strip() or GENERIC_FALLBACK
 
     url_removed = False
-    if _URL_RE.search(text):
-        text = _URL_RE.sub("", text).strip()
+    if _URL_RE.search(text) or _BARE_DOMAIN_RE.search(text) or _MARKDOWN_LINK_RE.search(text):
+        text = _MARKDOWN_LINK_RE.sub(r"\1", text)
+        text = _URL_RE.sub("", text)
+        text = _BARE_DOMAIN_RE.sub("", text)
+        text = re.sub(r"\s{2,}", " ", text).strip()
         url_removed = True
-        if not text:
-            text = "Let's practice this right here on your slate together!"
+        if not re.search(r"[A-Za-z]", text):
+            text = URL_FALLBACK
 
     for harsh, gentle in _HARSH_PHRASES:
-        text = re.sub(re.escape(harsh), gentle, text, flags=re.IGNORECASE)
+        text = re.sub(rf"\b{re.escape(harsh)}\b", gentle, text, flags=re.IGNORECASE)
 
     spoiler_prevented = False
-    ans = (correct_answer or "").strip()
-    if mode.upper() == "HINT" and ans:
-        escaped_ans = re.escape(ans)
-        explicit_leak = re.compile(
-            rf"(?:the\s+(?:correct\s+)?answer\s+is|equals|is\s+equal\s+to)\s*['\"]?{escaped_ans}['\"]?",
-            re.IGNORECASE,
-        )
-        standalone_leak = (
-            re.compile(rf"(?<![A-Za-z0-9]){escaped_ans}(?![A-Za-z0-9])", re.IGNORECASE)
-            if len(ans) >= 2
-            else None
-        )
-        if explicit_leak.search(text) or (standalone_leak and standalone_leak.search(text)):
-            spoiler_prevented = True
-            text = (
-                "You're super close! Take it one small step at a time and double-check each part before answering."
-            )
+    if mode.upper() == "HINT" and answer_leaks(text, correct_answer):
+        spoiler_prevented = True
+        text = SPOILER_FALLBACK
 
-    # Bound sentence count for young children (ages 4-6: max 3 sentences, 7-9: max 4 sentences)
-    max_sentences = 3 if str(age_band).startswith("4") or str(age_band).startswith("5") else 4
-    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]
+    sentences = _split_sentences(text)
     if len(sentences) > max_sentences:
         text = " ".join(sentences[:max_sentences])
+
+    level_ok = reading_level_ok(text, band)
+    reading_level_replaced = False
+    if enforce_reading_level and not level_ok:
+        text = GENERIC_FALLBACK
+        reading_level_replaced = True
 
     return {
         "text": text,
         "urlRemoved": url_removed,
         "spoilerPrevented": spoiler_prevented,
+        "ageBand": band,
+        "readingGrade": reading_grade(text),
+        "readingLevelOk": level_ok,
+        "readingLevelReplaced": reading_level_replaced,
     }

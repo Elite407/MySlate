@@ -14,7 +14,7 @@ from unittest.mock import patch
 os.environ.setdefault("AI_SERVICE_ALLOW_INSECURE_LOCAL", "1")  # route tests run as local dev (loopback client)
 from app import app  # noqa: E402
 from gemini_rotator import GeminiKeyRotator, MIN_ATTEMPT_MS  # noqa: E402
-from guardrails import assert_secure_startup, compute_hmac_token, verify_service_token  # noqa: E402
+from guardrails import assert_secure_startup, compute_service_token, verify_service_token  # noqa: E402
 
 
 _AUTH_ENV_KEYS = ("AI_SERVICE_SECRET", "AI_SERVICE_ALLOW_INSECURE_LOCAL", "AI_SERVICE_REQUIRE_AUTH")
@@ -89,7 +89,7 @@ class TestFailClosedAuth(unittest.TestCase):
             # With a secret configured, loopback + dev flag does not bypass the token check.
             self.assertEqual(self.client.get("/metrics/routing").status_code, 401)
 
-            token = compute_hmac_token(secret, "GET", "/metrics/routing", timestamp=int(time.time()))
+            token = compute_service_token(secret, "GET", "/metrics/routing")
             resp = self.client.get("/metrics/routing", headers={"X-AI-Service-Token": token})
             self.assertEqual(resp.status_code, 200)
         finally:

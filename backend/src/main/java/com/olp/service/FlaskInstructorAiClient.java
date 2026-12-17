@@ -97,12 +97,7 @@ public class FlaskInstructorAiClient implements InstructorAiProvider {
         payload.put("difficulty", command.difficulty());
 
         try {
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            if (aiGuardrailService != null) {
-                aiGuardrailService.applyServiceAuthHeader(headers, "POST", "/instructor/suggest-questions");
-            }
-            HttpEntity<Map<String, Object>> entity = new HttpEntity<>(payload, headers);
+            HttpEntity<byte[]> entity = signedJson("/instructor/suggest-questions", payload);
 
             ResponseEntity<String> response = restTemplate.postForEntity(
                     aiServiceBaseUrl + "/instructor/suggest-questions",
@@ -145,12 +140,7 @@ public class FlaskInstructorAiClient implements InstructorAiProvider {
         payload.put("aggregatedMetrics", command.anonymizedMetrics());
 
         try {
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            if (aiGuardrailService != null) {
-                aiGuardrailService.applyServiceAuthHeader(headers, "POST", "/instructor/performance-summary");
-            }
-            HttpEntity<Map<String, Object>> entity = new HttpEntity<>(payload, headers);
+            HttpEntity<byte[]> entity = signedJson("/instructor/performance-summary", payload);
 
             ResponseEntity<String> response = restTemplate.postForEntity(
                     aiServiceBaseUrl + "/instructor/performance-summary",
@@ -197,6 +187,12 @@ public class FlaskInstructorAiClient implements InstructorAiProvider {
                     "Could not parse AI provider summary; generated an anonymized fallback summary."
             );
         }
+    }
+
+    /** Serializes once and signs those exact bytes (the v2 token is bound to the request body). */
+    private HttpEntity<byte[]> signedJson(String path, Map<String, Object> payload) {
+        AiGuardrailService guard = aiGuardrailService != null ? aiGuardrailService : new AiGuardrailService();
+        return guard.signedJson(path, payload, objectMapper);
     }
 
     private List<AiQuestionDraftDto> parseDraftQuestions(Object rawQuestions, String defaultDifficulty) {

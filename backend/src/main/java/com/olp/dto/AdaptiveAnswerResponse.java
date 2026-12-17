@@ -11,12 +11,16 @@ public class AdaptiveAnswerResponse {
     private String feedback;
     private boolean sessionCompleted;
     private String misconceptionTag;
-    private String diagnosedReason;
     private String isolatedConcept;
     private String gentleHint;
     private boolean remediationMode;
     private Integer consecutiveMisses;
     private boolean guardrailBlocked;
+    /** Why the input was not graded (e.g. CHILD_DISTRESS). Never the child's words. */
+    private String guardrailReason;
+    /** True when the session stopped for the child's wellbeing; the studio shows a calm break screen. */
+    private boolean sessionPaused;
+    // No diagnosedReason here: it can name the target word and is parent-facing only (stored on the served item).
 
     public Integer getQuestionId() { return questionId; }
     public void setQuestionId(Integer questionId) { this.questionId = questionId; }
@@ -34,8 +38,6 @@ public class AdaptiveAnswerResponse {
     public void setSessionCompleted(boolean sessionCompleted) { this.sessionCompleted = sessionCompleted; }
     public String getMisconceptionTag() { return misconceptionTag; }
     public void setMisconceptionTag(String misconceptionTag) { this.misconceptionTag = misconceptionTag; }
-    public String getDiagnosedReason() { return diagnosedReason; }
-    public void setDiagnosedReason(String diagnosedReason) { this.diagnosedReason = diagnosedReason; }
     public String getIsolatedConcept() { return isolatedConcept; }
     public void setIsolatedConcept(String isolatedConcept) { this.isolatedConcept = isolatedConcept; }
     public String getGentleHint() { return gentleHint; }
@@ -46,4 +48,8 @@ public class AdaptiveAnswerResponse {
     public void setConsecutiveMisses(Integer consecutiveMisses) { this.consecutiveMisses = consecutiveMisses; }
     public boolean isGuardrailBlocked() { return guardrailBlocked; }
     public void setGuardrailBlocked(boolean guardrailBlocked) { this.guardrailBlocked = guardrailBlocked; }
+    public String getGuardrailReason() { return guardrailReason; }
+    public void setGuardrailReason(String guardrailReason) { this.guardrailReason = guardrailReason; }
+    public boolean isSessionPaused() { return sessionPaused; }
+    public void setSessionPaused(boolean sessionPaused) { this.sessionPaused = sessionPaused; }
 }

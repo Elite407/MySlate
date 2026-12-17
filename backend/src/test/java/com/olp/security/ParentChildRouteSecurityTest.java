@@ -3,13 +3,16 @@ package com.olp.security;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.olp.controller.ParentController;
+import com.olp.controller.ParentSafetyController;
 import com.olp.controller.SlateController;
 import com.olp.entity.AgeBand;
 import com.olp.entity.ChildProfile;
 import com.olp.entity.User;
 import com.olp.repository.ChildProfileRepository;
+import com.olp.repository.ChildSafetyEventRepository;
 import com.olp.repository.UserRepository;
 import com.olp.service.ChildProfileService;
+import com.olp.service.ChildSafetyService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -50,7 +53,7 @@ class ParentChildRouteSecurityTest {
 
     @Configuration
     @EnableWebMvc
-    @Import({SecurityConfig.class, ParentController.class, SlateController.class})
+    @Import({SecurityConfig.class, ParentController.class, ParentSafetyController.class, SlateController.class})
     static class Config {
         @Bean TraceIdFilter traceIdFilter() { return new TraceIdFilter(); }
         @Bean CustomAccessDeniedHandler customAccessDeniedHandler() { return new CustomAccessDeniedHandler(); }
@@ -64,6 +67,8 @@ class ParentChildRouteSecurityTest {
             filter.setChildProfileRepository(children);
             return filter;
         }
+        @Bean ChildSafetyEventRepository childSafetyEventRepository() { return mock(ChildSafetyEventRepository.class); }
+        @Bean ChildSafetyService childSafetyService(ChildSafetyEventRepository events) { return new ChildSafetyService(events); }
         @Bean ChildProfileService childProfileService(ChildProfileRepository children, JwtUtil jwtUtil) {
             return new ChildProfileService(children, new BCryptPasswordEncoder(4), jwtUtil, 90);
         }
@@ -212,5 +217,15 @@ class ParentChildRouteSecurityTest {
         mvc.perform(get("/api/slate/me").header("Authorization", bearer(childToken())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ageBand").value("8-9"));
+    }
+
+    @Test
+    void parentReadsSafetyFeedButChildTokenCannot() throws Exception {
+        mvc.perform(get("/api/parent/safety-events").header("Authorization", bearer(parentToken())))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/parent/safety-events").header("Authorization", bearer(childToken())))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/parent/safety-events").header("Authorization", bearer(studentToken())))
+                .andExpect(status().isForbidden());
     }
 }

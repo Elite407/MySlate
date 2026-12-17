@@ -13,7 +13,7 @@ from collections import Counter
 from typing import List, Dict, Optional
 
 from gemini_rotator import GeminiKeyRotator
-from guardrails import sanitize_and_guard_input, validate_child_output
+from guardrails import DEFAULT_AGE_BAND, normalize_age_band, prompt_safe, sanitize_and_guard_input, validate_child_output
 from k3_diagnostics import diagnose_k3_mistake
 from transcript_loader import fetch_youtube_transcript, group_transcript_chunks
 from embeddings_rag import semantic_search_chunks
@@ -34,11 +34,12 @@ def auto_tag_question(
 
     active_rotator = rotator or GeminiKeyRotator()
     if active_rotator.is_configured():
+        safe_subtopics = [prompt_safe(str(s)) for s in available_subtopics]
         prompt = f"""Assign 1 to 3 relevant subtopics with weights (0.1 to 1.0) for this quiz question.
 Return ONLY a valid JSON array like: [{{"name": "<subtopic>", "weight": 0.70, "source": "AI_SUGGESTED"}}]
 
-Available Subtopics: {json.dumps(available_subtopics)}
-Question: "{question_text}"
+Available Subtopics: {json.dumps(safe_subtopics)}
+Question: "{prompt_safe(question_text)}"
 """
         try:
             raw = active_rotator.generate_content(prompt)
@@ -141,7 +142,7 @@ def diagnose_adaptive_mistake(
     submitted_answer: str,
     correct_answer: str,
     skill_name: str = "",
-    age_band: str = "6-8",
+    age_band: str = DEFAULT_AGE_BAND,
     known_names: Optional[List[str]] = None,
     rotator: Optional[GeminiKeyRotator] = None,
 ) -> Dict:
@@ -162,7 +163,7 @@ def generate_child_tutor_hint(
     submitted_answer: str = "",
     correct_answer: str = "",
     skill_name: str = "",
-    age_band: str = "6-8",
+    age_band: str = DEFAULT_AGE_BAND,
     known_names: Optional[List[str]] = None,
     rotator: Optional[GeminiKeyRotator] = None,
 ) -> Dict:
@@ -180,11 +181,13 @@ def generate_child_tutor_hint(
         diag.get("gentleHint", ""),
         mode="HINT",
         correct_answer=correct_answer,
-        age_band=age_band,
+        age_band=normalize_age_band(age_band),
     )
     return {
         "status": diag.get("status", "OK"),
         "reasonCode": diag.get("reasonCode"),
+        "escalation": diag.get("escalation"),
+        "pauseSession": bool(diag.get("pauseSession")),
         "hint": checked["text"],
         "misconceptionTag": diag.get("misconceptionTag"),
         "isolatedMicroSkill": diag.get("isolatedMicroSkill"),
@@ -202,9 +205,12 @@ def generate_adaptive_question(
     topics = target_subtopics or ["Core Fundamentals"]
     active_rotator = rotator or GeminiKeyRotator()
     if active_rotator.is_configured():
-        prompt = f"""Generate 1 {difficulty} difficulty multiple-choice practice question for "{course_title}" covering {json.dumps(topics)}.
+        safe_topics = [prompt_safe(str(t)) for t in topics]
+        safe_title = prompt_safe(course_title)
+        safe_difficulty = difficulty if str(difficulty).upper() in ("EASY", "MEDIUM", "HARD") else "MEDIUM"
+        prompt = f"""Generate 1 {safe_difficulty} difficulty multiple-choice practice question for "{safe_title}" covering {json.dumps(safe_topics)}.
 Return ONLY valid JSON:
-{{"questionText": "...", "options": ["A", "B", "C", "D"], "correctAnswer": "A", "explanation": "...", "difficulty": "{difficulty}", "subtopics": {json.dumps(topics)}, "origin": "AI_GENERATED"}}
+{{"questionText": "...", "options": ["A", "B", "C", "D"], "correctAnswer": "A", "explanation": "...", "difficulty": "{safe_difficulty}", "subtopics": {json.dumps(safe_topics)}, "origin": "AI_GENERATED"}}
 """
         try:
             raw = active_rotator.generate_content(prompt)

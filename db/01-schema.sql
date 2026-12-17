@@ -1683,7 +1683,8 @@ CREATE TABLE IF NOT EXISTS adaptive_quiz_sessions (
     CONSTRAINT fk_adaptive_sessions_student FOREIGN KEY (student_id) REFERENCES users(id)         ON DELETE CASCADE,
     CONSTRAINT fk_adaptive_sessions_course  FOREIGN KEY (course_id)  REFERENCES courses(id)       ON DELETE CASCADE,
     CONSTRAINT uq_adaptive_sessions_attempt UNIQUE (attempt_id),
-    CONSTRAINT chk_adaptive_sessions_status CHECK (status IN ('IN_PROGRESS', 'COMPLETED', 'ABANDONED', 'EXPIRED')),
+    -- V20: PAUSED = stopped for the child's wellbeing
+    CONSTRAINT chk_adaptive_sessions_status CHECK (status IN ('IN_PROGRESS', 'COMPLETED', 'ABANDONED', 'EXPIRED', 'PAUSED')),
     CONSTRAINT chk_adaptive_sessions_length CHECK (target_length >= 1),
     CONSTRAINT chk_adaptive_sessions_one_learner CHECK (num_nonnulls(student_id, child_profile_id) = 1),
     CONSTRAINT chk_adaptive_sessions_remediation_level CHECK (remediation_level BETWEEN 0 AND 3)
