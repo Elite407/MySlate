@@ -36,6 +36,11 @@ public class AdminPlatformConfigService {
     private static final String KEY_CERT_ISSUER = "certificate.issuer_name";
     private static final String KEY_AI_ENABLED = "ai_assistant.enabled";
     private static final String KEY_GAMIFICATION_ENABLED = "gamification.enabled";
+    /**
+     * Option B child safety: peer leaderboards are off unless an admin explicitly turns them on.
+     * The fallback is "false", so a missing row keeps them off.
+     */
+    static final String KEY_LEADERBOARD_ENABLED = "gamification.leaderboard_enabled";
 
     private static final String KEY_RET_USER_DAYS = "retention.user_account_days";
     private static final String KEY_RET_PURGE_DAYS = "retention.deleted_user_purge_days";
@@ -114,6 +119,17 @@ public class AdminPlatformConfigService {
     @Transactional(readOnly = true)
     public boolean isGamificationEnabled() {
         return Boolean.parseBoolean(readPlatformSettingValue(KEY_GAMIFICATION_ENABLED, "true"));
+    }
+
+    /**
+     * Platform-wide leaderboard kill switch. Leaderboards require gamification to be on <em>and</em> this
+     * flag to be explicitly enabled; it defaults to off because learners are children (COPPA / no public
+     * peer ranking). Per-course instructor toggles can only narrow this further, never widen it.
+     */
+    @Transactional(readOnly = true)
+    public boolean isLeaderboardEnabled() {
+        return isGamificationEnabled()
+                && Boolean.parseBoolean(readPlatformSettingValue(KEY_LEADERBOARD_ENABLED, "false"));
     }
 
     @Transactional(readOnly = true)

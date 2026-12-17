@@ -7,7 +7,10 @@ import java.time.LocalDateTime;
 @Entity
 @Table(
     name = "adaptive_served_questions",
-    uniqueConstraints = @UniqueConstraint(name = "uq_adaptive_served_session_question", columnNames = {"session_id", "question_id"})
+    uniqueConstraints = {
+        @UniqueConstraint(name = "uq_adaptive_served_session_question", columnNames = {"session_id", "question_id"}),
+        @UniqueConstraint(name = "uq_adaptive_served_session_order", columnNames = {"session_id", "order_index"})
+    }
 )
 public class AdaptiveServedQuestion {
 
@@ -53,6 +56,19 @@ public class AdaptiveServedQuestion {
     @Column(name = "gentle_hint", columnDefinition = "TEXT")
     private String gentleHint;
 
+    /** Per-answer evidence (V19). Response time drives rapid-guess and fatigue detection. */
+    @Column(name = "submitted_answer", columnDefinition = "TEXT")
+    private String submittedAnswer;
+
+    @Column(name = "outcome_fraction", precision = 5, scale = 4)
+    private BigDecimal outcomeFraction;
+
+    @Column(name = "response_seconds")
+    private Integer responseSeconds;
+
+    @Column(name = "answered_at")
+    private LocalDateTime answeredAt;
+
     @Column(name = "served_at", nullable = false, updatable = false)
     private LocalDateTime servedAt;
 
@@ -92,4 +108,12 @@ public class AdaptiveServedQuestion {
     public void setGentleHint(String gentleHint) { this.gentleHint = gentleHint; }
     public LocalDateTime getServedAt() { return servedAt; }
     public void setServedAt(LocalDateTime servedAt) { this.servedAt = servedAt; }
+    public String getSubmittedAnswer() { return submittedAnswer; }
+    public void setSubmittedAnswer(String submittedAnswer) { this.submittedAnswer = submittedAnswer; }
+    public BigDecimal getOutcomeFraction() { return outcomeFraction; }
+    public void setOutcomeFraction(BigDecimal outcomeFraction) { this.outcomeFraction = outcomeFraction; }
+    public Integer getResponseSeconds() { return responseSeconds; }
+    public void setResponseSeconds(Integer responseSeconds) { this.responseSeconds = responseSeconds; }
+    public LocalDateTime getAnsweredAt() { return answeredAt; }
+    public void setAnsweredAt(LocalDateTime answeredAt) { this.answeredAt = answeredAt; }
 }

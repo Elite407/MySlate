@@ -53,7 +53,8 @@ CREATE TABLE users (
 
     -- Enforce that role is one of the allowed values
     -- ADM-027 (FR-A04): Include sub_admin for delegated permission-scoped administration
-    CONSTRAINT chk_users_role CHECK (role IN ('student', 'instructor', 'admin', 'sub_admin')),
+    -- V19: 'parent' is the paying adult who owns zero-PII child_profiles (children are not users)
+    CONSTRAINT chk_users_role CHECK (role IN ('student', 'instructor', 'admin', 'sub_admin', 'parent')),
 
     -- Enforce account lifecycle status
     CONSTRAINT chk_users_account_status CHECK (account_status IN ('active', 'pending', 'suspended', 'rejected', 'deleted'))
@@ -1534,6 +1535,50 @@ CREATE TABLE IF NOT EXISTS admin_role_assignments (
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- =========================
+-- V19: Parent/child identity & family billing (Option B K-3 tutor)
+-- A child is a first-class learner, never a users row: no email, password, phone or birthdate.
+-- =========================
+CREATE TABLE IF NOT EXISTS child_profiles (
+    id                   SERIAL PRIMARY KEY,
+    parent_id            INTEGER     NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    nickname             VARCHAR(24) NOT NULL,
+    age_band             VARCHAR(3)  NOT NULL,
+    avatar_key           VARCHAR(32) NOT NULL DEFAULT 'owl',
+    quick_pin_hash       VARCHAR(100),
+    pin_failed_attempts  INTEGER     NOT NULL DEFAULT 0,
+    pin_locked_until     TIMESTAMP,
+    daily_goal_minutes   INTEGER     NOT NULL DEFAULT 10,
+    is_active            BOOLEAN     NOT NULL DEFAULT TRUE,
+    created_at           TIMESTAMP   NOT NULL DEFAULT NOW(),
+    updated_at           TIMESTAMP   NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_child_profiles_age_band CHECK (age_band IN ('4-5', '6-7', '8-9')),
+    CONSTRAINT chk_child_profiles_nickname CHECK (nickname ~ '^[[:alpha:]][[:alpha:] ''-]{0,23}$'),
+    CONSTRAINT chk_child_profiles_goal     CHECK (daily_goal_minutes BETWEEN 5 AND 60),
+    CONSTRAINT chk_child_profiles_pin_fail CHECK (pin_failed_attempts >= 0)
+);
+
+CREATE TABLE IF NOT EXISTS family_subscriptions (
+    id                       SERIAL PRIMARY KEY,
+    parent_id                INTEGER       NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    plan_code                VARCHAR(40)   NOT NULL DEFAULT 'FAMILY_MONTHLY',
+    status                   VARCHAR(20)   NOT NULL DEFAULT 'TRIALING',
+    price_amount             NUMERIC(10,2) NOT NULL,
+    currency                 VARCHAR(3)    NOT NULL DEFAULT 'INR',
+    provider                 VARCHAR(20)   NOT NULL DEFAULT 'SIMULATED',
+    provider_subscription_id VARCHAR(100),
+    current_period_start     TIMESTAMP     NOT NULL DEFAULT NOW(),
+    current_period_end       TIMESTAMP     NOT NULL,
+    cancel_at_period_end     BOOLEAN       NOT NULL DEFAULT FALSE,
+    cancelled_at             TIMESTAMP,
+    created_at               TIMESTAMP     NOT NULL DEFAULT NOW(),
+    updated_at               TIMESTAMP     NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_family_sub_status   CHECK (status IN ('TRIALING', 'ACTIVE', 'PAST_DUE', 'CANCELLED', 'EXPIRED')),
+    CONSTRAINT chk_family_sub_provider CHECK (provider IN ('SIMULATED', 'RAZORPAY', 'STRIPE')),
+    CONSTRAINT chk_family_sub_price    CHECK (price_amount >= 0),
+    CONSTRAINT chk_family_sub_period   CHECK (current_period_end > current_period_start)
+);
+
 -- Adaptive AI Quiz Schema & Indexes
 
 CREATE TABLE IF NOT EXISTS subtopics (
@@ -1547,6 +1592,10 @@ CREATE TABLE IF NOT EXISTS subtopics (
     CONSTRAINT fk_subtopics_parent  FOREIGN KEY (parent_id) REFERENCES subtopics(id) ON DELETE SET NULL,
     CONSTRAINT uq_subtopics_course_slug UNIQUE (course_id, slug)
 );
+-- V19: developmental band of each skill (drives age-conditioned priors)
+ALTER TABLE subtopics ADD COLUMN IF NOT EXISTS band VARCHAR(3);
+ALTER TABLE subtopics DROP CONSTRAINT IF EXISTS chk_subtopics_band;
+ALTER TABLE subtopics ADD CONSTRAINT chk_subtopics_band CHECK (band IS NULL OR band IN ('4-5', '6-7', '8-9'));
 
 CREATE TABLE IF NOT EXISTS question_subtopics (
     id          SERIAL PRIMARY KEY,
@@ -1563,19 +1612,27 @@ CREATE TABLE IF NOT EXISTS question_subtopics (
 );
 
 CREATE TABLE IF NOT EXISTS student_subtopic_mastery (
-    id              SERIAL PRIMARY KEY,
-    student_id      INTEGER      NOT NULL,
-    subtopic_id     INTEGER      NOT NULL,
-    theta           NUMERIC(6,3) NOT NULL DEFAULT 0.000,
-    attempts        INTEGER      NOT NULL DEFAULT 0,
-    correct_count   INTEGER      NOT NULL DEFAULT 0,
-    half_life_days  NUMERIC(7,3) NOT NULL DEFAULT 1.000,
-    last_seen_at    TIMESTAMP,
-    last_correct_at TIMESTAMP,
-    updated_at      TIMESTAMP    NOT NULL DEFAULT NOW(),
+    id                     SERIAL PRIMARY KEY,
+    -- Exactly one learner: a legacy LMS student OR a child profile (V19)
+    student_id             INTEGER,
+    child_profile_id       INTEGER      REFERENCES child_profiles(id) ON DELETE CASCADE,
+    subtopic_id            INTEGER      NOT NULL,
+    theta                  NUMERIC(6,3) NOT NULL DEFAULT 0.000,
+    attempts               INTEGER      NOT NULL DEFAULT 0,
+    correct_count          INTEGER      NOT NULL DEFAULT 0,
+    half_life_days         NUMERIC(7,3) NOT NULL DEFAULT 1.000,
+    last_seen_at           TIMESTAMP,
+    last_correct_at        TIMESTAMP,
+    consecutive_misses     INTEGER      NOT NULL DEFAULT 0,
+    consecutive_correct    INTEGER      NOT NULL DEFAULT 0,
+    last_misconception_tag VARCHAR(80),
+    last_response_seconds  INTEGER,
+    updated_at             TIMESTAMP    NOT NULL DEFAULT NOW(),
     CONSTRAINT fk_mastery_student  FOREIGN KEY (student_id)  REFERENCES users(id)     ON DELETE CASCADE,
     CONSTRAINT fk_mastery_subtopic FOREIGN KEY (subtopic_id) REFERENCES subtopics(id) ON DELETE CASCADE,
     CONSTRAINT uq_mastery_student_subtopic UNIQUE (student_id, subtopic_id),
+    CONSTRAINT uq_mastery_child_subtopic UNIQUE (child_profile_id, subtopic_id),
+    CONSTRAINT chk_mastery_one_learner CHECK (num_nonnulls(student_id, child_profile_id) = 1),
     CONSTRAINT chk_mastery_half_life CHECK (half_life_days > 0)
 );
 
@@ -1603,8 +1660,11 @@ CREATE TABLE IF NOT EXISTS subtopic_cooccurrence (
 
 CREATE TABLE IF NOT EXISTS adaptive_quiz_sessions (
     id                   SERIAL PRIMARY KEY,
-    attempt_id           INTEGER     NOT NULL,
-    student_id           INTEGER     NOT NULL,
+    -- Child-owned sessions (V19) do not create LMS quiz_attempts rows
+    attempt_id           INTEGER,
+    -- Exactly one learner: a legacy LMS student OR a child profile (V19)
+    student_id           INTEGER,
+    child_profile_id     INTEGER     REFERENCES child_profiles(id) ON DELETE CASCADE,
     course_id            INTEGER     NOT NULL,
     target_length        INTEGER     NOT NULL DEFAULT 10,
     questions_served     INTEGER     NOT NULL DEFAULT 0,
@@ -1614,6 +1674,9 @@ CREATE TABLE IF NOT EXISTS adaptive_quiz_sessions (
     isolated_concept     VARCHAR(120),
     isolated_subtopic_id INTEGER REFERENCES subtopics(id) ON DELETE SET NULL,
     consecutive_misses   INTEGER     NOT NULL DEFAULT 0,
+    remediation_level    INTEGER     NOT NULL DEFAULT 0,
+    isolation_miss_count INTEGER     NOT NULL DEFAULT 0,
+    version              BIGINT      NOT NULL DEFAULT 0,
     created_at           TIMESTAMP   NOT NULL DEFAULT NOW(),
     updated_at           TIMESTAMP   NOT NULL DEFAULT NOW(),
     CONSTRAINT fk_adaptive_sessions_attempt FOREIGN KEY (attempt_id) REFERENCES quiz_attempts(id) ON DELETE CASCADE,
@@ -1621,7 +1684,9 @@ CREATE TABLE IF NOT EXISTS adaptive_quiz_sessions (
     CONSTRAINT fk_adaptive_sessions_course  FOREIGN KEY (course_id)  REFERENCES courses(id)       ON DELETE CASCADE,
     CONSTRAINT uq_adaptive_sessions_attempt UNIQUE (attempt_id),
     CONSTRAINT chk_adaptive_sessions_status CHECK (status IN ('IN_PROGRESS', 'COMPLETED', 'ABANDONED', 'EXPIRED')),
-    CONSTRAINT chk_adaptive_sessions_length CHECK (target_length >= 1)
+    CONSTRAINT chk_adaptive_sessions_length CHECK (target_length >= 1),
+    CONSTRAINT chk_adaptive_sessions_one_learner CHECK (num_nonnulls(student_id, child_profile_id) = 1),
+    CONSTRAINT chk_adaptive_sessions_remediation_level CHECK (remediation_level BETWEEN 0 AND 3)
 );
 
 CREATE TABLE IF NOT EXISTS adaptive_served_questions (
@@ -1638,10 +1703,30 @@ CREATE TABLE IF NOT EXISTS adaptive_served_questions (
     isolated_concept    VARCHAR(120),
     remediation_mode    BOOLEAN      NOT NULL DEFAULT FALSE,
     gentle_hint         TEXT,
+    -- V19: per-answer evidence (latency drives guess/fatigue detection)
+    submitted_answer    TEXT,
+    outcome_fraction    NUMERIC(5,4),
+    response_seconds    INTEGER,
+    answered_at         TIMESTAMP,
     served_at           TIMESTAMP    NOT NULL DEFAULT NOW(),
     CONSTRAINT fk_adaptive_served_session  FOREIGN KEY (session_id)  REFERENCES adaptive_quiz_sessions(id) ON DELETE CASCADE,
     CONSTRAINT fk_adaptive_served_question FOREIGN KEY (question_id) REFERENCES questions(id)              ON DELETE CASCADE,
-    CONSTRAINT uq_adaptive_served_session_question UNIQUE (session_id, question_id)
+    CONSTRAINT uq_adaptive_served_session_question UNIQUE (session_id, question_id),
+    CONSTRAINT uq_adaptive_served_session_order UNIQUE (session_id, order_index)
+);
+
+-- V19: child-safety events for the parent dashboard. Category only, never the child's raw text.
+CREATE TABLE IF NOT EXISTS child_safety_events (
+    id               SERIAL PRIMARY KEY,
+    child_profile_id INTEGER     NOT NULL REFERENCES child_profiles(id) ON DELETE CASCADE,
+    session_id       INTEGER     REFERENCES adaptive_quiz_sessions(id) ON DELETE SET NULL,
+    category         VARCHAR(30) NOT NULL,
+    source           VARCHAR(30) NOT NULL DEFAULT 'TUTOR_INPUT',
+    created_at       TIMESTAMP   NOT NULL DEFAULT NOW(),
+    acknowledged_at  TIMESTAMP,
+    acknowledged_by  INTEGER     REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT chk_child_safety_category CHECK (category IN ('CHILD_DISTRESS', 'UNSAFE_CONTENT', 'PERSONAL_INFO', 'PROMPT_INJECTION')),
+    CONSTRAINT chk_child_safety_source   CHECK (source IN ('TUTOR_INPUT', 'VOICE_INPUT', 'WRITING_INPUT'))
 );
 
 -- =========================
@@ -1921,7 +2006,7 @@ CREATE TABLE IF NOT EXISTS course_gamification_rules (
     quiz_badge_min_passes       INTEGER   NOT NULL DEFAULT 1,
     badge_points_threshold      INTEGER   NOT NULL DEFAULT 100,
     badge_criteria_json         TEXT,
-    leaderboard_enabled         BOOLEAN   NOT NULL DEFAULT TRUE,
+    leaderboard_enabled         BOOLEAN   NOT NULL DEFAULT FALSE,  -- V19: off for child learners
     challenges_enabled          BOOLEAN   NOT NULL DEFAULT TRUE,
     leaderboard_alias_allowed   BOOLEAN   NOT NULL DEFAULT TRUE,
     leaderboard_force_alias     BOOLEAN   NOT NULL DEFAULT FALSE,

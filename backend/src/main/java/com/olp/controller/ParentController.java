@@ -1,0 +1,58 @@
+package com.olp.controller;
+
+import com.olp.dto.ChildProfileRequest;
+import com.olp.dto.ChildProfileResponse;
+import com.olp.dto.ChildSessionRequest;
+import com.olp.dto.ChildSessionResponse;
+import com.olp.entity.User;
+import com.olp.service.ChildProfileService;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+/** Option B: a parent manages their family's zero-PII child profiles and unlocks learning sessions. */
+@RestController
+@RequestMapping("/api/parent/children")
+public class ParentController {
+
+    private final ChildProfileService childProfileService;
+
+    public ParentController(ChildProfileService childProfileService) {
+        this.childProfileService = childProfileService;
+    }
+
+    @GetMapping
+    public List<ChildProfileResponse> listChildren(@AuthenticationPrincipal User parent) {
+        return childProfileService.listChildren(parent);
+    }
+
+    @PostMapping
+    public ResponseEntity<ChildProfileResponse> createChild(@AuthenticationPrincipal User parent,
+                                                            @RequestBody ChildProfileRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(childProfileService.createChild(parent, request));
+    }
+
+    @PatchMapping("/{childId}")
+    public ChildProfileResponse updateChild(@AuthenticationPrincipal User parent,
+                                            @PathVariable Integer childId,
+                                            @RequestBody ChildProfileRequest request) {
+        return childProfileService.updateChild(parent, childId, request);
+    }
+
+    @DeleteMapping("/{childId}")
+    public ResponseEntity<Void> archiveChild(@AuthenticationPrincipal User parent, @PathVariable Integer childId) {
+        childProfileService.archiveChild(parent, childId);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Issues a short-lived token valid only on /api/slate/** for this child. */
+    @PostMapping("/{childId}/session")
+    public ChildSessionResponse startChildSession(@AuthenticationPrincipal User parent,
+                                                  @PathVariable Integer childId,
+                                                  @RequestBody(required = false) ChildSessionRequest request) {
+        return childProfileService.startChildSession(parent, childId, request != null ? request.pin() : null);
+    }
+}

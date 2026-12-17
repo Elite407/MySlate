@@ -60,6 +60,9 @@ class StudentGamificationServiceTest {
     @Mock
     private CourseRepository courseRepository;
 
+    @Mock
+    private AdminPlatformConfigService platformConfigService;
+
     @InjectMocks
     private StudentGamificationService gamificationService;
 
@@ -79,6 +82,45 @@ class StudentGamificationServiceTest {
         profile.setLongestStreakDays(5);
         profile.setLastActivityDate(LocalDate.now());
         profile.setLevel(2);
+
+        // These tests describe leaderboard behaviour once an admin has opted in. The off-by-default
+        // platform behaviour is covered by the leaderboardKillSwitch* tests below.
+        // @InjectMocks uses constructor injection here, which skips field injection, so wire it explicitly.
+        org.springframework.test.util.ReflectionTestUtils.setField(gamificationService, "platformConfigService", platformConfigService);
+        lenient().when(platformConfigService.isGamificationEnabled()).thenReturn(true);
+        lenient().when(platformConfigService.isLeaderboardEnabled()).thenReturn(true);
+    }
+
+    @Test
+    void leaderboardKillSwitch_platformFlagOffHidesEveryLeaderboardPath() {
+        when(platformConfigService.isLeaderboardEnabled()).thenReturn(false);
+        CourseGamificationRule rule = new CourseGamificationRule();
+        rule.setLeaderboardEnabled(true); // an instructor opting in cannot override the platform switch
+        lenient().when(courseRuleRepository.findByCourseId(40)).thenReturn(Optional.of(rule));
+
+        assertTrue(gamificationService.getLeaderboard(student, 10).isEmpty(), "global board");
+        assertTrue(gamificationService.getLeaderboard(student, 40, 10).isEmpty(), "course board");
+
+        Map<String, Object> meta = gamificationService.getCourseLeaderboardWithMeta(student, 40, 10);
+        assertEquals(false, meta.get("leaderboardEnabled"));
+        assertTrue(((List<?>) meta.get("entries")).isEmpty());
+
+        verify(gamificationRepository, never()).findLeaderboard(any(Pageable.class));
+        verify(gamificationRepository, never()).findLeaderboardByStudentIds(any(), any(Pageable.class));
+    }
+
+    @Test
+    void leaderboardKillSwitch_failsSafeWithoutPlatformConfig() {
+        org.springframework.test.util.ReflectionTestUtils.setField(gamificationService, "platformConfigService", null);
+
+        assertTrue(gamificationService.getLeaderboard(student, 10).isEmpty());
+        assertEquals(false, gamificationService.getCourseLeaderboardWithMeta(student, 40, 10).get("leaderboardEnabled"));
+        verify(gamificationRepository, never()).findLeaderboard(any(Pageable.class));
+    }
+
+    @Test
+    void leaderboardKillSwitch_newCourseRulesDefaultToLeaderboardOff() {
+        assertEquals(Boolean.FALSE, new CourseGamificationRule().getLeaderboardEnabled());
     }
 
     @Test

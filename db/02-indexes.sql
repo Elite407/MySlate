@@ -296,6 +296,16 @@ CREATE INDEX IF NOT EXISTS idx_adaptive_sessions_student     ON adaptive_quiz_se
 CREATE INDEX IF NOT EXISTS idx_adaptive_served_session_order ON adaptive_served_questions(session_id, order_index);
 CREATE INDEX IF NOT EXISTS idx_adaptive_served_misconception ON adaptive_served_questions(session_id, misconception_tag);
 
+-- V19: Parent/child learners, family billing & child-safety events
+CREATE INDEX IF NOT EXISTS idx_child_profiles_parent_active ON child_profiles(parent_id) WHERE is_active;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_family_sub_one_live_per_parent
+    ON family_subscriptions(parent_id) WHERE status IN ('TRIALING', 'ACTIVE', 'PAST_DUE');
+CREATE INDEX IF NOT EXISTS idx_mastery_child ON student_subtopic_mastery(child_profile_id) WHERE child_profile_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_adaptive_sessions_child
+    ON adaptive_quiz_sessions(child_profile_id, course_id, status) WHERE child_profile_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_child_safety_open
+    ON child_safety_events(child_profile_id, created_at DESC) WHERE acknowledged_at IS NULL;
+
 -- Two-Factor Tokens & Study Sessions Indexes (FR-A06, FR-S52)
 CREATE INDEX IF NOT EXISTS idx_two_factor_tokens_user_id ON two_factor_tokens(user_id);
 CREATE INDEX IF NOT EXISTS idx_student_study_sessions_student_start ON student_study_sessions(student_id, starts_at_utc);

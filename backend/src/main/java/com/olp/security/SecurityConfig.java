@@ -102,6 +102,11 @@ public class SecurityConfig {
                         // Student endpoints require student role
                         .requestMatchers("/api/student/**", "/api/students/**").hasRole("student")
 
+                        // Option B: parents manage their family; child learning sessions live under /api/slate.
+                        // JwtAuthenticationFilter additionally refuses child tokens on every other path.
+                        .requestMatchers("/api/parent/**").hasRole(UserRoles.PARENT)
+                        .requestMatchers("/api/slate/**").hasRole(ChildPrincipal.ROLE)
+
                         // Everything else requires authentication
                         .anyRequest().authenticated())
 

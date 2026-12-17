@@ -2,8 +2,10 @@ package com.olp.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.olp.dto.ErrorResponse;
+import com.olp.entity.ChildProfile;
 import com.olp.entity.User;
 import com.olp.exception.AccountStatusException;
+import com.olp.repository.ChildProfileRepository;
 import com.olp.repository.UserRepository;
 import com.olp.entity.AdminRoleAssignment;
 import com.olp.repository.AdminRoleAssignmentRepository;
@@ -41,6 +43,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     /** ADM-027 (FR-A04): Optional repository to load granular PERM_* authorities for sub_admin accounts. */
     @Autowired(required = false)
     private com.olp.repository.UserAdminPermissionRepository userAdminPermissionRepository;
+
+    /** Option B: resolves child learning-session tokens. Without it, child tokens are rejected. */
+    private ChildProfileRepository childProfileRepository;
+
+    /** The only path prefix a child learning-session token may reach. */
+    static final String CHILD_PATH_PREFIX = "/api/slate/";
+
+    @Autowired(required = false)
+    public void setChildProfileRepository(ChildProfileRepository childProfileRepository) {
+        this.childProfileRepository = childProfileRepository;
+    }
 
     @Autowired
     public JwtAuthenticationFilter(
@@ -101,6 +114,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
+        // 2c. Option B: child learning-session tokens never resolve to a User and are handled separately.
+        if (JwtUtil.PURPOSE_CHILD_SESSION.equals(jwtUtil.getPurposeFromToken(token))) {
+            authenticateChildSession(token, request, response, filterChain);
+            return;
+        }
+
         // 3. Extract user info from the token
         Integer userId;
         String role;
@@ -117,8 +136,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         String purpose = jwtUtil.getPurposeFromToken(token);
-        // ADM-027 (FR-A04): Allow sub_admin alongside student, instructor, and admin
-        if (!"ACCESS".equals(purpose) || !java.util.Set.of("student", "instructor", "admin", "sub_admin").contains(role)) {
+        // ADM-027 (FR-A04) / V19: any persisted application role, including parent
+        if (!"ACCESS".equals(purpose) || !UserRoles.ALL.contains(role)) {
             SecurityContextHolder.clearContext();
             writeUnauthorized(response, "A login token is required");
             return;
@@ -192,6 +211,66 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 authorities);
         SecurityContextHolder.getContext().setAuthentication(authentication);
         // 6. Continue the filter chain
+        filterChain.doFilter(request, response);
+    }
+
+    /**
+     * Authenticates a child learning session as a {@link ChildPrincipal} with {@code ROLE_child}.
+     *
+     * <p>Child tokens are confined to {@link #CHILD_PATH_PREFIX}: everywhere else they are refused here,
+     * before {@code anyRequest().authenticated()} could admit them to payments, media or controllers that
+     * expect a {@link User} principal. The profile and its parent are re-checked on every request, so
+     * archiving a child, suspending the parent or a parent password reset ends the session immediately
+     * rather than at token expiry.</p>
+     */
+    private void authenticateChildSession(String token, HttpServletRequest request, HttpServletResponse response,
+                                          FilterChain filterChain) throws IOException, ServletException {
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        if (!path.startsWith(CHILD_PATH_PREFIX)) {
+            SecurityContextHolder.clearContext();
+            writeForbidden(response, "Child sessions can only use the learning studio");
+            return;
+        }
+
+        JwtUtil.ChildSessionClaims claims = jwtUtil.parseChildSessionToken(token).orElse(null);
+        if (claims == null) {
+            SecurityContextHolder.clearContext();
+            writeUnauthorized(response, "This learning session is not valid");
+            return;
+        }
+        if (tokenBlacklistService != null && tokenBlacklistService.isUserTokenRevoked(claims.parentId(), claims.issuedAt())) {
+            SecurityContextHolder.clearContext();
+            writeUnauthorized(response, "This learning session has ended");
+            return;
+        }
+
+        ChildProfile child = childProfileRepository == null
+                ? null
+                : childProfileRepository.findByIdWithParent(claims.childProfileId()).orElse(null);
+        User parent = child != null ? child.getParent() : null;
+        boolean valid = child != null
+                && Boolean.TRUE.equals(child.getActive())
+                && parent != null
+                && java.util.Objects.equals(parent.getId(), claims.parentId())
+                && UserRoles.PARENT.equals(parent.getRole());
+        if (valid) {
+            try {
+                assertAccountActive(parent);
+            } catch (AccountStatusException ex) {
+                valid = false;
+            }
+        }
+        if (!valid) {
+            SecurityContextHolder.clearContext();
+            writeUnauthorized(response, "This learning session has ended");
+            return;
+        }
+
+        // Age band comes from the database, not the token, so a parent's edit applies immediately.
+        ChildPrincipal principal = new ChildPrincipal(child.getId(), parent.getId(), child.getAgeBand());
+        UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
+                principal, null, List.of(new SimpleGrantedAuthority("ROLE_" + ChildPrincipal.ROLE)));
+        SecurityContextHolder.getContext().setAuthentication(authentication);
         filterChain.doFilter(request, response);
     }
 

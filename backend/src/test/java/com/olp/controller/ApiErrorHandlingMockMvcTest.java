@@ -119,7 +119,7 @@ class ApiErrorHandlingMockMvcTest {
 
         mockMvc.perform(postJson("/api/auth/register", body))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("role: Role must be 'student' or 'instructor'"));
+                .andExpect(jsonPath("$.message").value("role: Role must be 'student', 'instructor' or 'parent'"));
 
         verifyNoInteractions(authService);
     }

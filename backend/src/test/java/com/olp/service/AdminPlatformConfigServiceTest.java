@@ -225,4 +225,22 @@ class AdminPlatformConfigServiceTest {
                 settingRepository, integrationRepository, userRepository, null, null, null, null);
         assertThrows(IllegalStateException.class, () -> noAdmin.anonymizeUserForCompliance(admin, 5));
     }
+    @Test
+    void leaderboardIsOffWhenNoSettingRowExists() {
+        when(settingRepository.findBySettingKey(anyString())).thenReturn(Optional.empty());
+        assertTrue(service.isGamificationEnabled(), "gamification itself still defaults on");
+        assertFalse(service.isLeaderboardEnabled(), "child-safety default: no row means no leaderboard");
+    }
+
+    @Test
+    void leaderboardRequiresExplicitOptInAndGamification() {
+        when(settingRepository.findBySettingKey(AdminPlatformConfigService.KEY_LEADERBOARD_ENABLED))
+                .thenReturn(Optional.of(new PlatformSetting(AdminPlatformConfigService.KEY_LEADERBOARD_ENABLED, "true", "PLATFORM", null, admin)));
+        when(settingRepository.findBySettingKey("gamification.enabled")).thenReturn(Optional.empty());
+        assertTrue(service.isLeaderboardEnabled());
+
+        when(settingRepository.findBySettingKey("gamification.enabled"))
+                .thenReturn(Optional.of(new PlatformSetting("gamification.enabled", "false", "PLATFORM", null, admin)));
+        assertFalse(service.isLeaderboardEnabled(), "turning gamification off also hides leaderboards");
+    }
 }

@@ -14,13 +14,20 @@ public class AdaptiveQuizSession {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
+    /** LMS quiz attempt; null for child-owned sessions, which record answers on the served items (V19). */
     @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "attempt_id", nullable = false)
+    @JoinColumn(name = "attempt_id")
     private QuizAttempt attempt;
 
+    /** Legacy LMS learner. Exactly one of {@code student} / {@code childProfile} is set (V19 CHECK). */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "student_id", nullable = false)
+    @JoinColumn(name = "student_id")
     private User student;
+
+    /** Option B child learner. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "child_profile_id")
+    private ChildProfile childProfile;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "course_id", nullable = false)
@@ -50,6 +57,17 @@ public class AdaptiveQuizSession {
     @Column(name = "consecutive_misses", nullable = false)
     private Integer consecutiveMisses = 0;
 
+    /** Remediation ladder: 0 frontier, 1 isolate skill, 2 step down to prerequisite, 3 concrete scaffold. */
+    @Column(name = "remediation_level", nullable = false)
+    private Integer remediationLevel = 0;
+
+    @Column(name = "isolation_miss_count", nullable = false)
+    private Integer isolationMissCount = 0;
+
+    /** Backing column for optimistic locking; promoted to {@code @Version} with conflict handling in Step 3.7. */
+    @Column(name = "version", nullable = false)
+    private Long version = 0L;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -69,6 +87,9 @@ public class AdaptiveQuizSession {
         if (this.status == null) this.status = "IN_PROGRESS";
         if (this.remediationMode == null) this.remediationMode = Boolean.FALSE;
         if (this.consecutiveMisses == null) this.consecutiveMisses = 0;
+        if (this.remediationLevel == null) this.remediationLevel = 0;
+        if (this.isolationMissCount == null) this.isolationMissCount = 0;
+        if (this.version == null) this.version = 0L;
     }
 
     @PreUpdate
@@ -104,4 +125,12 @@ public class AdaptiveQuizSession {
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
+    public ChildProfile getChildProfile() { return childProfile; }
+    public void setChildProfile(ChildProfile childProfile) { this.childProfile = childProfile; }
+    public Integer getRemediationLevel() { return remediationLevel; }
+    public void setRemediationLevel(Integer remediationLevel) { this.remediationLevel = remediationLevel; }
+    public Integer getIsolationMissCount() { return isolationMissCount; }
+    public void setIsolationMissCount(Integer isolationMissCount) { this.isolationMissCount = isolationMissCount; }
+    public Long getVersion() { return version; }
+    public void setVersion(Long version) { this.version = version; }
 }

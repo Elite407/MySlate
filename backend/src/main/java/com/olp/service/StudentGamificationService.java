@@ -218,6 +218,14 @@ public class StudentGamificationService {
         }).collect(Collectors.toList());
     }
 
+    /**
+     * Fails safe: with no platform configuration available, leaderboards are treated as off.
+     * Unlike other gamification features, a peer ranking of children must be opted into.
+     */
+    private boolean isPlatformLeaderboardEnabled() {
+        return platformConfigService != null && platformConfigService.isLeaderboardEnabled();
+    }
+
     @Transactional(readOnly = true)
     public List<LeaderboardEntryDto> getLeaderboard(User student, Integer limit) {
         return getLeaderboard(student, null, limit);
@@ -229,6 +237,11 @@ public class StudentGamificationService {
      */
     @Transactional(readOnly = true)
     public List<LeaderboardEntryDto> getLeaderboard(User student, Integer courseId, Integer limit) {
+        // Every leaderboard route passes through here, including the no-course global board that
+        // previously checked no platform flag at all and returned real names platform-wide.
+        if (!isPlatformLeaderboardEnabled()) {
+            return List.of();
+        }
         CourseGamificationRule courseRule = loadCourseRuleIfPresent(courseId);
         if (courseRule != null
                 && (!Boolean.TRUE.equals(courseRule.getGamificationEnabled())
@@ -304,7 +317,8 @@ public class StudentGamificationService {
         CourseGamificationRule rule = loadCourseRuleIfPresent(courseId);
         boolean globalEnabled = platformConfigService == null || platformConfigService.isGamificationEnabled();
         boolean gamificationEnabled = globalEnabled && (rule == null || Boolean.TRUE.equals(rule.getGamificationEnabled()));
-        boolean leaderboardEnabled = gamificationEnabled && (rule == null || Boolean.TRUE.equals(rule.getLeaderboardEnabled()));
+        boolean leaderboardEnabled = gamificationEnabled && isPlatformLeaderboardEnabled()
+                && (rule == null || Boolean.TRUE.equals(rule.getLeaderboardEnabled()));
         boolean aliasAllowed = rule == null || Boolean.TRUE.equals(rule.getLeaderboardAliasAllowed());
         boolean forceAlias = rule != null && Boolean.TRUE.equals(rule.getLeaderboardForceAlias());
         int topLimit = rule != null && rule.getLeaderboardTopLimit() != null ? rule.getLeaderboardTopLimit() : 20;
@@ -398,7 +412,8 @@ public class StudentGamificationService {
         result.put("gamificationEnabled", masterEnabled);
         result.put("streakEnabled", masterEnabled && Boolean.TRUE.equals(rule.getStreakEnabled()));
         result.put("badgesEnabled", masterEnabled && Boolean.TRUE.equals(rule.getBadgesEnabled()));
-        result.put("leaderboardEnabled", masterEnabled && Boolean.TRUE.equals(rule.getLeaderboardEnabled()));
+        result.put("leaderboardEnabled", masterEnabled && isPlatformLeaderboardEnabled()
+                && Boolean.TRUE.equals(rule.getLeaderboardEnabled()));
         result.put("challengesEnabled", masterEnabled && Boolean.TRUE.equals(rule.getChallengesEnabled()));
         result.put("leaderboardAliasAllowed", Boolean.TRUE.equals(rule.getLeaderboardAliasAllowed()));
         result.put("leaderboardForceAlias", Boolean.TRUE.equals(rule.getLeaderboardForceAlias()));

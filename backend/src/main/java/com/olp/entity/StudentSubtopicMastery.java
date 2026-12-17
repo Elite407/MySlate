@@ -7,7 +7,10 @@ import java.time.LocalDateTime;
 @Entity
 @Table(
     name = "student_subtopic_mastery",
-    uniqueConstraints = @UniqueConstraint(name = "uq_mastery_student_subtopic", columnNames = {"student_id", "subtopic_id"})
+    uniqueConstraints = {
+        @UniqueConstraint(name = "uq_mastery_student_subtopic", columnNames = {"student_id", "subtopic_id"}),
+        @UniqueConstraint(name = "uq_mastery_child_subtopic", columnNames = {"child_profile_id", "subtopic_id"})
+    }
 )
 public class StudentSubtopicMastery {
 
@@ -15,9 +18,15 @@ public class StudentSubtopicMastery {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
+    /** Legacy LMS learner. Exactly one of {@code student} / {@code childProfile} is set (V19 CHECK). */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "student_id", nullable = false)
+    @JoinColumn(name = "student_id")
     private User student;
+
+    /** Option B child learner. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "child_profile_id")
+    private ChildProfile childProfile;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "subtopic_id", nullable = false)
@@ -41,6 +50,20 @@ public class StudentSubtopicMastery {
     @Column(name = "last_correct_at")
     private LocalDateTime lastCorrectAt;
 
+    /** Per-skill streaks: isolation triggers and exits are judged per skill, not per session (V19). */
+    @Column(name = "consecutive_misses", nullable = false)
+    private Integer consecutiveMisses = 0;
+
+    @Column(name = "consecutive_correct", nullable = false)
+    private Integer consecutiveCorrect = 0;
+
+    /** A repeated misconception on the same skill is stronger evidence than two unrelated misses. */
+    @Column(name = "last_misconception_tag", length = 80)
+    private String lastMisconceptionTag;
+
+    @Column(name = "last_response_seconds")
+    private Integer lastResponseSeconds;
+
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
@@ -51,6 +74,13 @@ public class StudentSubtopicMastery {
         this.subtopic = subtopic;
     }
 
+    public static StudentSubtopicMastery forChild(ChildProfile child, Subtopic subtopic) {
+        StudentSubtopicMastery m = new StudentSubtopicMastery();
+        m.childProfile = child;
+        m.subtopic = subtopic;
+        return m;
+    }
+
     @PrePersist
     @PreUpdate
     protected void onSave() {
@@ -59,6 +89,8 @@ public class StudentSubtopicMastery {
         if (this.attempts == null) this.attempts = 0;
         if (this.correctCount == null) this.correctCount = 0;
         if (this.halfLifeDays == null) this.halfLifeDays = BigDecimal.ONE;
+        if (this.consecutiveMisses == null) this.consecutiveMisses = 0;
+        if (this.consecutiveCorrect == null) this.consecutiveCorrect = 0;
     }
 
     public Integer getId() { return id; }
@@ -81,4 +113,14 @@ public class StudentSubtopicMastery {
     public void setLastCorrectAt(LocalDateTime lastCorrectAt) { this.lastCorrectAt = lastCorrectAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
+    public ChildProfile getChildProfile() { return childProfile; }
+    public void setChildProfile(ChildProfile childProfile) { this.childProfile = childProfile; }
+    public Integer getConsecutiveMisses() { return consecutiveMisses; }
+    public void setConsecutiveMisses(Integer consecutiveMisses) { this.consecutiveMisses = consecutiveMisses; }
+    public Integer getConsecutiveCorrect() { return consecutiveCorrect; }
+    public void setConsecutiveCorrect(Integer consecutiveCorrect) { this.consecutiveCorrect = consecutiveCorrect; }
+    public String getLastMisconceptionTag() { return lastMisconceptionTag; }
+    public void setLastMisconceptionTag(String lastMisconceptionTag) { this.lastMisconceptionTag = lastMisconceptionTag; }
+    public Integer getLastResponseSeconds() { return lastResponseSeconds; }
+    public void setLastResponseSeconds(Integer lastResponseSeconds) { this.lastResponseSeconds = lastResponseSeconds; }
 }
