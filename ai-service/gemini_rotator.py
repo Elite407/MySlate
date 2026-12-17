@@ -1,12 +1,17 @@
 """
 Multi-account Gemini API key rotator with configurable GEMINI_MODELS fallback
-and strict wall-clock retry budget matching Spring Boot's <=5s timeout.
+and a strict wall-clock budget that fits inside Spring Boot's read timeout.
+
+Budget contract: every attempt is given only the time remaining on the shared
+deadline, so the whole call (all keys, all models, all retries) finishes within
+`timeout_ms` plus a small scheduling margin. The Java callers allow 1000 ms connect
++ 4000 ms read, so the default budget here is 3500 ms.
 """
 
 import itertools
 import os
 import time
-from typing import List, Optional
+from typing import Dict, List, Optional
 from google import genai
 from google.genai import types
 from google.genai.errors import APIError
@@ -17,6 +22,12 @@ DEFAULT_GEMINI_MODELS = [
     "gemini-2.5-flash-lite",
     "gemini-2.0-flash",
 ]
+
+DEFAULT_BUDGET_MS = 3500
+
+# An attempt with less than this left cannot realistically complete a Gemini round trip,
+# so it is skipped rather than started (starting it would overrun the deadline).
+MIN_ATTEMPT_MS = 800
 
 
 def resolve_configured_models(explicit_models: Optional[List[str]] = None) -> List[str]:
@@ -44,7 +55,7 @@ class GeminiKeyRotator:
     def __init__(
         self,
         api_keys: Optional[List[str]] = None,
-        timeout_ms: int = 4500,
+        timeout_ms: int = DEFAULT_BUDGET_MS,
         retry_delay_s: float = 0.15,
     ):
         if api_keys is None:
@@ -55,13 +66,32 @@ class GeminiKeyRotator:
         self.key_cycle = itertools.cycle(self.api_keys) if self.api_keys else None
         self.timeout_ms = max(500, int(timeout_ms))
         self.retry_delay_s = max(0.0, float(retry_delay_s))
-        self.http_options = types.HttpOptions(
-            timeout=self.timeout_ms,
-            retry_options=types.HttpRetryOptions(attempts=1),
-        )
+        # One client per key, built lazily and reused across attempts and calls.
+        self._clients: Dict[str, "genai.Client"] = {}
 
     def is_configured(self) -> bool:
         return bool(self.api_keys) and "AI_MOCK_ONLY" not in os.environ
+
+    def _client_for(self, key: str) -> "genai.Client":
+        client = self._clients.get(key)
+        if client is None:
+            client = genai.Client(api_key=key)
+            self._clients[key] = client
+        return client
+
+    @staticmethod
+    def _request_config(remaining_ms: int) -> types.GenerateContentConfig:
+        return types.GenerateContentConfig(
+            http_options=types.HttpOptions(
+                timeout=remaining_ms,
+                retry_options=types.HttpRetryOptions(attempts=1),
+            )
+        )
+
+    def _sleep_within(self, deadline: float) -> None:
+        sleep_for = min(self.retry_delay_s, max(0.0, deadline - time.monotonic()))
+        if sleep_for > 0:
+            time.sleep(sleep_for)
 
     def generate_content(self, prompt: str, models: Optional[List[str]] = None) -> str:
         if not self.api_keys:
@@ -69,20 +99,29 @@ class GeminiKeyRotator:
 
         model_list = resolve_configured_models(models)
         deadline = time.monotonic() + (self.timeout_ms / 1000.0)
-        last_error = None
+        dead_keys: set = set()
+        last_error: Optional[BaseException] = None
 
         for model_name in model_list:
             for _ in range(len(self.api_keys)):
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    raise TimeoutError(f"Gemini retry budget ({self.timeout_ms}ms) exhausted. Last error: {last_error}")
+                if len(dead_keys) == len(self.api_keys):
+                    raise RuntimeError(f"Every Gemini key was rejected. Last error: {last_error}")
+
+                remaining_ms = int((deadline - time.monotonic()) * 1000)
+                if remaining_ms < MIN_ATTEMPT_MS:
+                    raise TimeoutError(
+                        f"Gemini budget ({self.timeout_ms}ms) exhausted. Last error: {last_error}"
+                    )
 
                 key = next(self.key_cycle)
+                if key in dead_keys:
+                    continue
+
                 try:
-                    client = genai.Client(api_key=key, http_options=self.http_options)
-                    response = client.models.generate_content(
+                    response = self._client_for(key).models.generate_content(
                         model=model_name,
                         contents=prompt,
+                        config=self._request_config(remaining_ms),
                     )
                     if response and response.text:
                         return response.text
@@ -90,18 +129,17 @@ class GeminiKeyRotator:
                     last_error = e
                     err_msg = str(e)
                     if "404" in err_msg or "NOT_FOUND" in err_msg:
-                        break
+                        break  # model unavailable: move on to the next fallback model
                     if any(code in err_msg for code in self.RETRYABLE_CODES):
-                        sleep_for = min(self.retry_delay_s, max(0.0, deadline - time.monotonic()))
-                        if sleep_for > 0:
-                            time.sleep(sleep_for)
+                        self._sleep_within(deadline)
                         continue
-                    raise e
+                    # Non-retryable for this key (e.g. 400/401/403 invalid or revoked key):
+                    # stop using it for this request, but keep rotating through the others.
+                    dead_keys.add(key)
+                    continue
                 except Exception as e:
                     last_error = e
-                    sleep_for = min(self.retry_delay_s, max(0.0, deadline - time.monotonic()))
-                    if sleep_for > 0:
-                        time.sleep(sleep_for)
+                    self._sleep_within(deadline)
                     continue
 
         raise RuntimeError(f"All Gemini keys and fallback models failed. Last error: {last_error}")

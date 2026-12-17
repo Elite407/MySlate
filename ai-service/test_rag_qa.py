@@ -3,6 +3,8 @@ import unittest
 from unittest.mock import patch
 from pypdf import PdfWriter
 
+import os
+os.environ.setdefault("AI_SERVICE_ALLOW_INSECURE_LOCAL", "1")  # route tests run as local dev (loopback client)
 from app import app
 from gemini_rotator import GeminiKeyRotator
 from transcript_loader import format_timestamp, group_transcript_chunks

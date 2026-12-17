@@ -2,7 +2,7 @@
 Instructor AI Copilot helpers (Steps 67-69: FR-I53, FR-I54, FR-I55).
 
 Reuses:
-- GeminiKeyRotator (timeout_ms=4500 for NFR-04 5-second budget)
+- GeminiKeyRotator (timeout_ms=3500, inside the Java 1000 ms connect + 4000 ms read budget)
 - fetch_youtube_transcript & group_transcript_chunks (YouTube transcript grounding)
 - semantic_search_chunks (vector/keyword RAG chunk retrieval)
 - _extract_json_block (resilient JSON extraction from LLM output)
@@ -51,7 +51,7 @@ FORBIDDEN_PII_KEYS = {
     "emails",
 }
 
-DEFAULT_TIMEOUT_MS = 4500
+DEFAULT_TIMEOUT_MS = 3500
 
 
 def _split_text_chunks(transcript_text: Optional[str], lesson_title: str) -> List[Dict[str, Any]]:
@@ -271,7 +271,7 @@ def suggest_quiz_questions(
 ) -> Dict[str, Any]:
     """
     Step 67 / FR-I53: Generates N unsaved draft quiz question suggestions grounded in lecture/lesson content.
-    Uses GeminiKeyRotator(timeout_ms=4500) for NFR-04 compliance with deterministic offline fallback.
+    Uses GeminiKeyRotator(timeout_ms=3500) for NFR-04 compliance with deterministic offline fallback.
     """
     safe_title = (lesson_title or "Course Lesson").strip() or "Course Lesson"
     safe_count = max(1, min(20, int(count or 5)))

@@ -8,6 +8,8 @@ import com.olp.entity.AiLectureSynthesis;
 import com.olp.entity.Lesson;
 import com.olp.repository.AiLectureSynthesisRepository;
 import com.olp.repository.LessonRepository;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,8 +36,12 @@ import java.util.regex.Pattern;
 public class LlmOrchestrationService {
 
     private static final Logger log = LoggerFactory.getLogger(LlmOrchestrationService.class);
-    private static final int DEFAULT_CONNECT_TIMEOUT_MS = 2000;
-    private static final int DEFAULT_READ_TIMEOUT_MS = 4800;
+    // Total budget is connect + read = 5000 ms. The Python side caps its Gemini work at 3500 ms
+    // (gemini_rotator.DEFAULT_BUDGET_MS) so a Tier-1 answer arrives before this read timeout fires;
+    // otherwise the Gemini cost is paid and the answer discarded.
+    static final int DEFAULT_CONNECT_TIMEOUT_MS = 1000;
+    static final int DEFAULT_READ_TIMEOUT_MS = 4000;
+    static final String FALLBACK_METRIC = "ai.service.fallback";
     private static final Pattern BINARY_ARITH_PATTERN = Pattern.compile("(-?\\d+)\\s*([+\\-xX*÷/])\\s*(-?\\d+)");
     private static final Pattern INT_PATTERN = Pattern.compile("-?\\d+");
 
@@ -47,6 +53,8 @@ public class LlmOrchestrationService {
 
     @Autowired(required = false)
     private AiGuardrailService aiGuardrailService;
+
+    private MeterRegistry meterRegistry;
 
     @Value("${app.ai.service-url:http://localhost:8000}")
     private String aiServiceUrl;
@@ -68,6 +76,38 @@ public class LlmOrchestrationService {
     @Autowired(required = false)
     public void setAiGuardrailService(AiGuardrailService aiGuardrailService) {
         this.aiGuardrailService = aiGuardrailService;
+    }
+
+    @Autowired(required = false)
+    public void setMeterRegistry(MeterRegistry meterRegistry) {
+        this.meterRegistry = meterRegistry;
+    }
+
+    /**
+     * Records that a call to the Python ai-service was not used and a local fallback served the
+     * request instead. These used to log at DEBUG, which hid a completely undeployed ai-service:
+     * every child diagnosis silently fell through to the weaker Java classifier.
+     */
+    void recordFallback(String endpoint, String reason, Object detail) {
+        log.warn("ai-service {} fell back to local handling (reason={}): {}", endpoint, reason, detail);
+        if (meterRegistry != null) {
+            Counter.builder(FALLBACK_METRIC)
+                    .description("Requests served locally because the Python ai-service was unavailable or errored")
+                    .tag("endpoint", endpoint)
+                    .tag("reason", reason)
+                    .register(meterRegistry)
+                    .increment();
+        }
+    }
+
+    static String fallbackReason(Exception e) {
+        if (e instanceof HttpStatusCodeException http) {
+            return "HTTP_" + http.getStatusCode().value();
+        }
+        if (e instanceof org.springframework.web.client.ResourceAccessException) {
+            return "UNREACHABLE";
+        }
+        return "ERROR";
     }
 
     private AiGuardrailService guardrail() {
@@ -320,7 +360,7 @@ public class LlmOrchestrationService {
                 }
             }
         } catch (Exception e) {
-            log.debug("Python AI assistant endpoint unreachable ({}). Using dynamic grounded synthesis engine.", e.getMessage());
+            recordFallback("assistant", fallbackReason(e), e.getMessage());
         }
 
         // Attempt 2: Dynamic pedagogical synthesis fallback grounded in course material
@@ -482,7 +522,7 @@ public class LlmOrchestrationService {
                 return rag;
             }
         } catch (Exception e) {
-            log.debug("Python RAG endpoint unreachable ({}). Using fallback reply.", e.getMessage());
+            recordFallback("assistant/ask-with-pdf", fallbackReason(e), e.getMessage());
         }
 
         RagAskResponse fallback = new RagAskResponse();
@@ -510,7 +550,7 @@ public class LlmOrchestrationService {
                 return objectMapper.convertValue(response.getBody().path("suggestions"), new TypeReference<List<Map<String, Object>>>() {});
             }
         } catch (Exception e) {
-            log.debug("Python /adaptive/auto-tag unreachable ({}).", e.getMessage());
+            recordFallback("adaptive/auto-tag", fallbackReason(e), e.getMessage());
         }
         return List.of();
     }
@@ -535,7 +575,7 @@ public class LlmOrchestrationService {
                 if (!explanation.isBlank()) return explanation;
             }
         } catch (Exception e) {
-            log.debug("Python /adaptive/explain-mistake unreachable ({}).", e.getMessage());
+            recordFallback("adaptive/explain-mistake", fallbackReason(e), e.getMessage());
         }
         return "Your submitted answer '" + submittedAnswer + "' did not match the expected answer '" + correctAnswer + "'.";
     }
@@ -563,6 +603,8 @@ public class LlmOrchestrationService {
         String safeSkill = skillName != null ? skillName.trim() : "";
         String safeAge = (ageBand != null && !ageBand.isBlank()) ? ageBand.trim() : "6-8";
 
+        String fallbackReason = "EMPTY_RESPONSE";
+        Object fallbackDetail = "non-2xx or empty body";
         try {
             String url = buildEndpointUrl("/adaptive/diagnose-mistake");
             HttpHeaders headers = new HttpHeaders();
@@ -600,11 +642,14 @@ public class LlmOrchestrationService {
                 return DiagnosticResult.blocked("GUARDRAIL_BLOCKED",
                         "Let's stick to reading, writing, and math practice on MySlate!", safeSkill);
             }
-            log.debug("Python /adaptive/diagnose-mistake HTTP error ({}). Using local deterministic fallback.", ex.getStatusCode());
+            fallbackReason = fallbackReason(ex);
+            fallbackDetail = ex.getStatusCode();
         } catch (Exception e) {
-            log.debug("Python /adaptive/diagnose-mistake unreachable ({}). Using local deterministic fallback.", e.getMessage());
+            fallbackReason = fallbackReason(e);
+            fallbackDetail = e.getMessage();
         }
 
+        recordFallback("adaptive/diagnose-mistake", fallbackReason, fallbackDetail);
         return diagnoseLocallyDeterministic(safeQ, safeSub, safeCorr, safeSkill, safeAge, g);
     }
 

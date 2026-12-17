@@ -5,10 +5,11 @@ Vector Embeddings & Cosine Similarity retrieval using Gemini embedding models
 
 import math
 import re
+import time
 from typing import List, Dict, Optional
-from google import genai
+from google.genai import types
 
-from gemini_rotator import GeminiKeyRotator
+from gemini_rotator import GeminiKeyRotator, MIN_ATTEMPT_MS
 
 
 EMBEDDING_MODELS = ["gemini-embedding-001", "gemini-embedding-2"]
@@ -38,12 +39,25 @@ def embed_texts(texts: List[str], rotator: Optional[GeminiKeyRotator] = None) ->
     if not active_rotator.is_configured() or not texts:
         return None
 
+    deadline = time.monotonic() + (active_rotator.timeout_ms / 1000.0)
     for model_name in EMBEDDING_MODELS:
         for _ in range(len(active_rotator.api_keys)):
+            remaining_ms = int((deadline - time.monotonic()) * 1000)
+            if remaining_ms < MIN_ATTEMPT_MS:
+                return None  # budget spent: callers fall back to keyword overlap
             key = next(active_rotator.key_cycle)
             try:
-                client = genai.Client(api_key=key, http_options=active_rotator.http_options)
-                result = client.models.embed_content(model=model_name, contents=texts)
+                client = active_rotator._client_for(key)
+                result = client.models.embed_content(
+                    model=model_name,
+                    contents=texts,
+                    config=types.EmbedContentConfig(
+                        http_options=types.HttpOptions(
+                            timeout=remaining_ms,
+                            retry_options=types.HttpRetryOptions(attempts=1),
+                        )
+                    ),
+                )
                 if result and getattr(result, "embeddings", None) and len(result.embeddings) == len(texts):
                     return [list(e.values) for e in result.embeddings]
             except Exception:

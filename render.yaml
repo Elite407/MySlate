@@ -57,16 +57,49 @@ services:
       - key: MANAGEMENT_HEALTH_REDIS_ENABLED
         value: "false"
       - key: APP_AI_SERVICE_URL
-        # Base URL without /synthesize, e.g. https://olp-ai-service.onrender.com
+        # Public base URL of olp-ai-service below, without /synthesize,
+        # e.g. https://olp-ai-service.onrender.com
         sync: false
       - key: AI_SERVICE_SECRET
-        sync: false
+        # HMAC key for X-AI-Service-Token. Generated once on olp-ai-service and
+        # read from there, so the two services can never hold different values.
+        fromService:
+          type: web
+          name: olp-ai-service
+          envVarKey: AI_SERVICE_SECRET
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_PUBLISHABLE_KEY
         sync: false
       - key: PORT
         value: "8080"
+
+  # ------------------------------------------------------------
+  # AI Service: Python Flask K-3 diagnostic & guardrail engine
+  # Free plan spins down when idle; keep it warm with an external
+  # uptime monitor on /health (UptimeRobot, 5-minute interval).
+  # ------------------------------------------------------------
+  - type: web
+    name: olp-ai-service
+    runtime: docker
+    rootDir: ai-service
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    envVars:
+      - key: AI_SERVICE_SECRET
+        # Shared with olp-backend via fromService. The service refuses to
+        # start without it (gunicorn.conf.py -> assert_secure_startup).
+        generateValue: true
+      - key: GEMINI_API_KEYS
+        # Comma-separated Google AI Studio keys for quota rotation
+        sync: false
+      - key: GEMINI_MODELS
+        value: "gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash"
+      - key: WEB_CONCURRENCY
+        value: "2"
 
   # ------------------------------------------------------------
   # Frontend: React / Vite SPA Static Site

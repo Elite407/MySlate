@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from flask import Flask, request, jsonify
+from werkzeug.exceptions import HTTPException
 from context_pyramid import ContextPyramid
 from synthesizer import LectureSynthesizer
 from rag_service import extract_text_from_pdf, answer_with_rag
@@ -26,13 +27,16 @@ from instructor_ai import (
     suggest_quiz_questions,
     summarize_performance_trends,
 )
-from guardrails import verify_service_token, sanitize_and_guard_input
+from guardrails import assert_secure_startup, verify_service_token, sanitize_and_guard_input
 from k3_diagnostics import ROUTING_TELEMETRY
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
+# Largest legitimate body is a lecture PDF on /assistant/ask-with-pdf; reject anything bigger with 413
+# before it is buffered into memory.
+app.config["MAX_CONTENT_LENGTH"] = int(os.environ.get("AI_SERVICE_MAX_BODY_BYTES", 10 * 1024 * 1024))
 synthesizer = LectureSynthesizer()
 
 MAX_TOP_K = 50
@@ -43,7 +47,7 @@ def authenticate_internal_service():
     if request.path == "/health":
         return None
     token = request.headers.get("X-AI-Service-Token")
-    ok, reason = verify_service_token(token, request.method, request.path)
+    ok, reason = verify_service_token(token, request.method, request.path, remote_addr=request.remote_addr)
     if not ok:
         return jsonify({"error": "Unauthorized AI service request", "reasonCode": reason}), 401
     return None
@@ -51,6 +55,9 @@ def authenticate_internal_service():
 
 @app.errorhandler(Exception)
 def handle_unexpected_error(err):
+    if isinstance(err, HTTPException):
+        # Keep 404/405/413 etc. as themselves so misrouting stays visible to callers.
+        return jsonify({"error": err.name, "status": err.code}), err.code
     logger.exception("Unhandled error in ai-service: %s", err)
     return jsonify({"error": "Internal AI service error"}), 500
 
@@ -313,5 +320,6 @@ def instructor_performance_summary():
 
 
 if __name__ == "__main__":
+    assert_secure_startup()
     port = int(os.environ.get("PORT", 8000))
     app.run(host="0.0.0.0", port=port)

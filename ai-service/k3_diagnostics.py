@@ -412,7 +412,7 @@ def diagnose_k3_mistake(
         return result
 
     # Tier 1 Gemini fallback ONLY for novel errors when configured
-    active_rotator = rotator or GeminiKeyRotator(timeout_ms=4500)
+    active_rotator = rotator or GeminiKeyRotator()
     if active_rotator.is_configured():
         prompt = (
             f"You are a warm, patient 1-on-1 tutor for a child aged {age_band}.\n"
