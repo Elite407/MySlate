@@ -8,6 +8,9 @@ public class AdaptiveSessionReportResponse {
     private String status;
     private Integer questionsServed;
     private List<SubtopicMasteryDto> masteryMap;
+    private List<String> strengthsSummary;
+    private List<String> focusGapsSummary;
+    private List<String> diagnosedMisconceptions;
 
     public Integer getSessionId() { return sessionId; }
     public void setSessionId(Integer sessionId) { this.sessionId = sessionId; }
@@ -19,4 +22,10 @@ public class AdaptiveSessionReportResponse {
     public void setQuestionsServed(Integer questionsServed) { this.questionsServed = questionsServed; }
     public List<SubtopicMasteryDto> getMasteryMap() { return masteryMap; }
     public void setMasteryMap(List<SubtopicMasteryDto> masteryMap) { this.masteryMap = masteryMap; }
+    public List<String> getStrengthsSummary() { return strengthsSummary; }
+    public void setStrengthsSummary(List<String> strengthsSummary) { this.strengthsSummary = strengthsSummary; }
+    public List<String> getFocusGapsSummary() { return focusGapsSummary; }
+    public void setFocusGapsSummary(List<String> focusGapsSummary) { this.focusGapsSummary = focusGapsSummary; }
+    public List<String> getDiagnosedMisconceptions() { return diagnosedMisconceptions; }
+    public void setDiagnosedMisconceptions(List<String> diagnosedMisconceptions) { this.diagnosedMisconceptions = diagnosedMisconceptions; }
 }

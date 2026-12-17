@@ -1,11 +1,12 @@
 """
-Flask Microservice for Socrates-OS AI Lecture Notes & Transcript Synthesis Engine.
-Provides high-performance REST endpoints for Spring Boot backend integration.
+Flask Microservice for MySlate K-3 Private AI Tutor & Adaptive Diagnostic Engine.
+Provides authenticated REST endpoints for Spring Boot backend integration.
 """
 
+import logging
 import os
-from dotenv import load_dotenv        
-load_dotenv()  
+from dotenv import load_dotenv
+load_dotenv()
 
 from flask import Flask, request, jsonify
 from context_pyramid import ContextPyramid
@@ -16,6 +17,8 @@ from transcript_loader import fetch_youtube_transcript, group_transcript_chunks
 from adaptive_ai import (
     auto_tag_question,
     explain_adaptive_mistake,
+    diagnose_adaptive_mistake,
+    generate_child_tutor_hint,
     generate_adaptive_question,
     compute_tag_cooccurrence,
 )
@@ -23,9 +26,33 @@ from instructor_ai import (
     suggest_quiz_questions,
     summarize_performance_trends,
 )
+from guardrails import verify_service_token, sanitize_and_guard_input
+from k3_diagnostics import ROUTING_TELEMETRY
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
 synthesizer = LectureSynthesizer()
+
+MAX_TOP_K = 50
+
+
+@app.before_request
+def authenticate_internal_service():
+    if request.path == "/health":
+        return None
+    token = request.headers.get("X-AI-Service-Token")
+    ok, reason = verify_service_token(token, request.method, request.path)
+    if not ok:
+        return jsonify({"error": "Unauthorized AI service request", "reasonCode": reason}), 401
+    return None
+
+
+@app.errorhandler(Exception)
+def handle_unexpected_error(err):
+    logger.exception("Unhandled error in ai-service: %s", err)
+    return jsonify({"error": "Internal AI service error"}), 500
 
 
 @app.route("/health", methods=["GET"])
@@ -34,8 +61,14 @@ def health_check():
         "status": "UP",
         "service": "socrates-os-ai-synthesizer",
         "engine": "python-flask",
-        "version": "1.0.0"
+        "version": "2.0.0-option-b",
+        "routing": ROUTING_TELEMETRY.snapshot(),
     }), 200
+
+
+@app.route("/metrics/routing", methods=["GET"])
+def routing_metrics():
+    return jsonify(ROUTING_TELEMETRY.snapshot()), 200
 
 
 @app.route("/synthesize", methods=["POST"])
@@ -48,8 +81,11 @@ def run_synthesis():
         pyramid = ContextPyramid(**data)
         result = synthesizer.synthesize(pyramid)
         return jsonify(result.model_dump()), 200
-    except Exception as e:
-        return jsonify({"error": f"Synthesis failed: {str(e)}"}), 500
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception:
+        logger.exception("Synthesis failed")
+        return jsonify({"error": "Synthesis failed due to an internal error"}), 500
 
 
 @app.route("/assistant", methods=["POST"])
@@ -63,12 +99,22 @@ def run_assistant():
     context_title = data.get("contextTitle", "")
     context_snippet = data.get("contextSnippet", "")
 
+    guard = sanitize_and_guard_input(prompt, child_scope=False)
+    if guard["blocked"]:
+        return jsonify({
+            "status": "GUARDRAIL_BLOCKED",
+            "reasonCode": guard["reasonCode"],
+            "response": guard["safeMessage"],
+            "followUps": [],
+        }), 422
+
     reply = synthesizer.generate_assistant_reply(prompt, course_title, context_title, context_snippet)
     follow_ups = synthesizer.generate_follow_ups(prompt, context_title, context_snippet)
     return jsonify({
         "response": reply,
         "followUps": follow_ups
     }), 200
+
 
 @app.route("/assistant/ask-with-pdf", methods=["POST"])
 def ask_with_pdf():
@@ -99,6 +145,8 @@ def ask_with_pdf():
         transcript_text=transcript_text,
         course_title=course_title,
     )
+    if result.get("mode") == "GUARDRAIL_BLOCKED":
+        return jsonify(result), 422
     return jsonify(result), 200
 
 
@@ -109,13 +157,21 @@ def semantic_lecture_search():
     if not query:
         return jsonify({"error": "Missing required field: query"}), 400
 
+    raw_top_k = data.get("topK", 5)
+    try:
+        top_k = int(5 if raw_top_k is None else raw_top_k)
+    except (TypeError, ValueError):
+        return jsonify({"error": "topK must be an integer between 1 and 50"}), 400
+
+    if top_k < 1 or top_k > MAX_TOP_K:
+        return jsonify({"error": f"topK must be between 1 and {MAX_TOP_K}"}), 400
+
     chunks = data.get("chunks") or []
     video_id = data.get("videoId")
     lecture_title = data.get("lectureTitle") or "Course Lecture"
     if not chunks and video_id:
         chunks = group_transcript_chunks(fetch_youtube_transcript(video_id, lecture_title), window_size=8)
 
-    top_k = int(data.get("topK") or 5)
     results = semantic_search_chunks(query, chunks, top_k=top_k)
     return jsonify({"query": query, "results": results}), 200
 
@@ -145,6 +201,48 @@ def adaptive_explain_mistake():
         lecture_title=data.get("lectureTitle") or "Course Lecture",
         transcript_text=data.get("transcriptText"),
     )
+    if res.get("mode") == "GUARDRAIL_BLOCKED":
+        return jsonify(res), 422
+    return jsonify(res), 200
+
+
+@app.route("/adaptive/diagnose-mistake", methods=["POST"])
+def adaptive_diagnose_mistake():
+    data = request.get_json(force=True, silent=True) or {}
+    question_text = (data.get("questionText") or "").strip()
+    if not question_text:
+        return jsonify({"error": "Missing required field: questionText"}), 400
+
+    res = diagnose_adaptive_mistake(
+        question_text=question_text,
+        submitted_answer=str(data.get("submittedAnswer") or ""),
+        correct_answer=str(data.get("correctAnswer") or ""),
+        skill_name=str(data.get("skillName") or data.get("subtopicName") or ""),
+        age_band=str(data.get("ageBand") or "6-8"),
+        known_names=data.get("knownNames") if isinstance(data.get("knownNames"), list) else None,
+    )
+    if res.get("status") == "GUARDRAIL_BLOCKED":
+        return jsonify(res), 422
+    return jsonify(res), 200
+
+
+@app.route("/tutor/hint", methods=["POST"])
+def tutor_hint():
+    data = request.get_json(force=True, silent=True) or {}
+    question_text = (data.get("questionText") or "").strip()
+    if not question_text:
+        return jsonify({"error": "Missing required field: questionText"}), 400
+
+    res = generate_child_tutor_hint(
+        question_text=question_text,
+        submitted_answer=str(data.get("submittedAnswer") or ""),
+        correct_answer=str(data.get("correctAnswer") or ""),
+        skill_name=str(data.get("skillName") or data.get("subtopicName") or ""),
+        age_band=str(data.get("ageBand") or "6-8"),
+        known_names=data.get("knownNames") if isinstance(data.get("knownNames"), list) else None,
+    )
+    if res.get("status") == "GUARDRAIL_BLOCKED":
+        return jsonify(res), 422
     return jsonify(res), 200
 
 
@@ -188,8 +286,9 @@ def instructor_suggest_questions():
         return jsonify(result), 200
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
-    except Exception as e:
-        return jsonify({"error": f"Question suggestion failed: {str(e)}"}), 500
+    except Exception:
+        logger.exception("Question suggestion failed")
+        return jsonify({"error": "Question suggestion failed due to an internal error"}), 500
 
 
 @app.route("/instructor/performance-summary", methods=["POST"])
@@ -208,8 +307,10 @@ def instructor_performance_summary():
         return jsonify(result), 200
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
-    except Exception as e:
-        return jsonify({"error": f"Performance summary failed: {str(e)}"}), 500
+    except Exception:
+        logger.exception("Performance summary failed")
+        return jsonify({"error": "Performance summary failed due to an internal error"}), 500
+
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))

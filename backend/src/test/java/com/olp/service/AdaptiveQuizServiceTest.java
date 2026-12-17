@@ -319,7 +319,128 @@ class AdaptiveQuizServiceTest {
         assertFalse(ansNotDone.isSessionCompleted());
         assertEquals(BigDecimal.ONE, ansNotDone.getMaxMarks());
         assertEquals(BigDecimal.ZERO, ansNotDone.getAwardedMarks());
-        assertEquals("COMPLETED", "COMPLETED");
         verify(masteryService).recordOutcome(eq(student), eq(untaggedQ), eq(new BigDecimal("0.0000")), eq(5));
+    }
+
+    @Test
+    void testThreeStageMisconceptionDiagnosisAndSubtopicIsolationOverride() {
+        Subtopic subtractionSkill = new Subtopic(course, null, "2-Digit Subtraction", "two-digit-subtraction");
+        subtractionSkill.setId(301);
+        Subtopic readingSkill = new Subtopic(course, null, "Silent E", "silent-e");
+        readingSkill.setId(302);
+
+        Question qMiss1 = new Question();
+        qMiss1.setId(501);
+        qMiss1.setQuestionType(QuestionType.NUMERICAL);
+        qMiss1.setQuestionText("What is 42 - 17?");
+        qMiss1.setCorrectAnswer("25");
+        qMiss1.setSubtopics(List.of(new QuestionSubtopic(qMiss1, subtractionSkill, BigDecimal.ONE, "MANUAL")));
+
+        Question qMiss2 = new Question();
+        qMiss2.setId(502);
+        qMiss2.setQuestionType(QuestionType.NUMERICAL);
+        qMiss2.setQuestionText("What is 53 - 28?");
+        qMiss2.setCorrectAnswer("25");
+        qMiss2.setSubtopics(List.of(new QuestionSubtopic(qMiss2, subtractionSkill, BigDecimal.ONE, "MANUAL")));
+
+        Question qDrillIsolated = new Question();
+        qDrillIsolated.setId(503);
+        qDrillIsolated.setQuestionType(QuestionType.NUMERICAL);
+        qDrillIsolated.setQuestionText("What is 31 - 14?");
+        qDrillIsolated.setCorrectAnswer("17");
+        qDrillIsolated.setSubtopics(List.of(new QuestionSubtopic(qDrillIsolated, subtractionSkill, BigDecimal.ONE, "MANUAL")));
+
+        Question qOther = new Question();
+        qOther.setId(504);
+        qOther.setQuestionType(QuestionType.MULTIPLE_CHOICE);
+        qOther.setQuestionText("Spell cake");
+        qOther.setCorrectAnswer("cake");
+        qOther.setSubtopics(List.of(new QuestionSubtopic(qOther, readingSkill, BigDecimal.ONE, "MANUAL")));
+
+        AdaptiveServedQuestion served1 = new AdaptiveServedQuestion();
+        served1.setSession(session);
+        served1.setQuestion(qMiss1);
+        served1.setOrderIndex(1);
+
+        AdaptiveServedQuestion served2 = new AdaptiveServedQuestion();
+        served2.setSession(session);
+        served2.setQuestion(qMiss2);
+        served2.setOrderIndex(2);
+
+        QuizAttempt attempt = new QuizAttempt();
+        attempt.setId(80);
+        session.setAttempt(attempt);
+        session.setQuestionsServed(1);
+        session.setTargetLength(6);
+
+        when(sessionRepository.findByIdAndStudentId(55, 1)).thenReturn(Optional.of(session));
+        when(servedRepository.findBySessionIdOrderByOrderIndex(55)).thenReturn(List.of(served1), List.of(served1, served2), List.of(served1, served2));
+        when(questionRepository.findById(501)).thenReturn(Optional.of(qMiss1));
+        when(autoGradingService.evaluateQuestion(qMiss1, "35")).thenReturn(
+                new QuestionEvaluationResult(501, QuestionType.NUMERICAL, EvaluationStatus.INCORRECT,
+                        BigDecimal.ZERO, BigDecimal.ONE, "25", "35", null, "Try again", false));
+        when(masteryService.getStudentMasteryForCourse(1, 10)).thenReturn(List.of());
+        when(servedRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(sessionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        // Miss #1 diagnoses SUBTRACTION_SMALLER_FROM_LARGER
+        AdaptiveAnswerRequest req1 = new AdaptiveAnswerRequest();
+        req1.setQuestionId(501);
+        req1.setSubmittedAnswer("35");
+        AdaptiveAnswerResponse resp1 = adaptiveQuizService.submitAnswer(student, 55, req1);
+
+        assertEquals("SUBTRACTION_SMALLER_FROM_LARGER", resp1.getMisconceptionTag());
+        assertFalse(resp1.isRemediationMode());
+        assertEquals(1, resp1.getConsecutiveMisses());
+        assertNotNull(resp1.getGentleHint());
+
+        // Miss #2 triggers Subtopic Isolation Mode (consecutiveMisses >= 2)
+        session.setQuestionsServed(2);
+        when(questionRepository.findById(502)).thenReturn(Optional.of(qMiss2));
+        when(autoGradingService.evaluateQuestion(qMiss2, "35")).thenReturn(
+                new QuestionEvaluationResult(502, QuestionType.NUMERICAL, EvaluationStatus.INCORRECT,
+                        BigDecimal.ZERO, BigDecimal.ONE, "25", "35", null, "Try again", false));
+
+        AdaptiveAnswerRequest req2 = new AdaptiveAnswerRequest();
+        req2.setQuestionId(502);
+        req2.setSubmittedAnswer("35");
+        AdaptiveAnswerResponse resp2 = adaptiveQuizService.submitAnswer(student, 55, req2);
+
+        assertTrue(resp2.isRemediationMode());
+        assertEquals(2, resp2.getConsecutiveMisses());
+        assertEquals(301, session.getIsolatedSubtopicId());
+
+        // Next question overrides diverseCandidates and locks onto isolated subtractionSkill (503) instead of switching to readingSkill (504)
+        when(questionRepository.findAdaptiveEligibleQuestionsByCourseId(10))
+                .thenReturn(List.of(qMiss1, qMiss2, qDrillIsolated, qOther));
+        when(questionStatsRepository.findById(any())).thenReturn(Optional.empty());
+
+        AdaptiveNextQuestionResponse isolatedNext = adaptiveQuizService.getNextQuestion(student, 55);
+        assertEquals(503, isolatedNext.getQuestionId());
+        assertEquals("REMEDIATION_ISOLATION", isolatedNext.getSourceTag());
+        assertTrue(Boolean.TRUE.equals(isolatedNext.getRemediationMode()));
+
+        // Correct answer resets consecutive misses and exits isolation mode
+        session.setQuestionsServed(3);
+        when(questionRepository.findById(503)).thenReturn(Optional.of(qDrillIsolated));
+        when(autoGradingService.evaluateQuestion(qDrillIsolated, "17")).thenReturn(
+                new QuestionEvaluationResult(503, QuestionType.NUMERICAL, EvaluationStatus.CORRECT,
+                        BigDecimal.ONE, BigDecimal.ONE, "17", "17", null, "Great!", false));
+
+        AdaptiveAnswerRequest req3 = new AdaptiveAnswerRequest();
+        req3.setQuestionId(503);
+        req3.setSubmittedAnswer("17");
+        AdaptiveAnswerResponse resp3 = adaptiveQuizService.submitAnswer(student, 55, req3);
+
+        assertFalse(resp3.isRemediationMode());
+        assertEquals(0, resp3.getConsecutiveMisses());
+
+        // Complete session populates Parent summary
+        when(masteryService.summarizeParentMastery(1, 10)).thenReturn(
+                new MasteryService.ParentMasterySummary(List.of("Strong grasp of Silent E"), List.of("Practicing next: 2-Digit Subtraction")));
+        AdaptiveSessionReportResponse report = adaptiveQuizService.completeSession(student, 55);
+        assertEquals(List.of("Strong grasp of Silent E"), report.getStrengthsSummary());
+        assertEquals(List.of("Practicing next: 2-Digit Subtraction"), report.getFocusGapsSummary());
+        assertTrue(report.getDiagnosedMisconceptions().contains("SUBTRACTION_SMALLER_FROM_LARGER"));
     }
 }

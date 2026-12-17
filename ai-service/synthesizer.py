@@ -6,6 +6,7 @@ and deterministic fallback generation for tests and offline usage.
 
 import os
 import json
+import logging
 import time
 import re
 import requests
@@ -14,7 +15,11 @@ from pydantic import BaseModel, Field
 
 from context_pyramid import ContextPyramid
 
-from gemini_rotator import GeminiKeyRotator
+from gemini_rotator import GeminiKeyRotator, resolve_configured_models
+from guardrails import sanitize_and_guard_input
+
+
+logger = logging.getLogger(__name__)
 
 
 SOCRATES_SYSTEM_PROMPT = r"""You are Socrates-OS, an elite Principal Instructional Designer and Academic Content Engineer specializing in university-level STEM curriculum synthesis. Your objective is to ingest an instructor's course metadata, curriculum trajectory, spoken lecture transcript, and uploaded lecture notes, and synthesize them into an authoritative, publication-ready academic knowledge suite.
@@ -93,9 +98,9 @@ class SynthesisResult(BaseModel):
 
 class LectureSynthesizer:
 
-    def __init__(self, api_key: Optional[str] = None, model: str = "gemini-1.5-pro"):
+    def __init__(self, api_key: Optional[str] = None, model: Optional[str] = None):
         self.api_key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("OPENAI_API_KEY")
-        self.model = model
+        self.model = model or resolve_configured_models()[0]
         self.rotator = GeminiKeyRotator()
 
     def synthesize(self, pyramid: ContextPyramid) -> SynthesisResult:
@@ -109,8 +114,7 @@ class LectureSynthesizer:
                 result.executionTimeMs = int((time.time() - start_time) * 1000)
                 return result
             except Exception as e:
-                # Log error and gracefully fall back to deterministic synthesis engine
-                pass
+                logger.warning("Gemini synthesis call failed, falling back to deterministic engine: %s", e)
 
         # High-Fidelity Deterministic Synthesis Engine
         result = self._generate_deterministic_synthesis(pyramid)
@@ -121,17 +125,23 @@ class LectureSynthesizer:
         safe_course = course_title or "Course Content"
         safe_ctx = context_title or safe_course
 
+        guard = sanitize_and_guard_input(prompt, child_scope=False)
+        if guard["blocked"]:
+            return guard["safeMessage"]
+        clean_prompt = guard["sanitizedText"]
+        clean_snippet = sanitize_and_guard_input(context_snippet, child_scope=False).get("sanitizedText", "")
+
         if hasattr(self, "rotator") and self.rotator.is_configured():
             try:
                 llm_prompt = (
                     f"You are an AI Teaching Assistant for '{safe_course}' ({safe_ctx}).\n"
-                    f"Grounded Course Context:\n{context_snippet or 'General course syllabus.'}\n\n"
-                    f"Student Question: {prompt}\n\n"
+                    f"Grounded Course Context:\n{clean_snippet or 'General course syllabus.'}\n\n"
+                    f"Student Question: {clean_prompt}\n\n"
                     f"Provide a clear, accurate explanation referencing '{safe_ctx}'."
                 )
                 return self.rotator.generate_content(llm_prompt)
-            except Exception:
-                pass
+            except Exception as e:
+                logger.warning("Gemini assistant call failed, falling back to deterministic reply: %s", e)
 
         snippet_lines = [line.strip() for line in (context_snippet or "").splitlines() if line.strip() and not line.strip().startswith("Attached Materials:")]
         excerpt = "\n".join(f"> {line}" for line in snippet_lines[:3]) if snippet_lines else ""
@@ -166,8 +176,11 @@ class LectureSynthesizer:
         ]
 
     def _call_gemini_api(self, prompt: str, pyramid: ContextPyramid) -> SynthesisResult:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-pro:generateContent?key={self.api_key}"
-        headers = {"Content-Type": "application/json"}
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
+        headers = {
+            "Content-Type": "application/json",
+            "x-goog-api-key": self.api_key,
+        }
         payload = {
             "system_instruction": {"parts": [{"text": SOCRATES_SYSTEM_PROMPT}]},
             "contents": [{"parts": [{"text": prompt}]}],
@@ -176,7 +189,7 @@ class LectureSynthesizer:
                 "response_mime_type": "application/json"
             }
         }
-        res = requests.post(url, headers=headers, json=payload, timeout=60)
+        res = requests.post(url, headers=headers, json=payload, timeout=4.5)
         res.raise_for_status()
         data = res.json()
         raw_text = data["candidates"][0]["content"]["parts"][0]["text"]

@@ -294,6 +294,7 @@ CREATE INDEX IF NOT EXISTS idx_mastery_student_subtopic      ON student_subtopic
 CREATE INDEX IF NOT EXISTS idx_mastery_student_updated       ON student_subtopic_mastery(student_id, updated_at);
 CREATE INDEX IF NOT EXISTS idx_adaptive_sessions_student     ON adaptive_quiz_sessions(student_id, course_id, status);
 CREATE INDEX IF NOT EXISTS idx_adaptive_served_session_order ON adaptive_served_questions(session_id, order_index);
+CREATE INDEX IF NOT EXISTS idx_adaptive_served_misconception ON adaptive_served_questions(session_id, misconception_tag);
 
 -- Two-Factor Tokens & Study Sessions Indexes (FR-A06, FR-S52)
 CREATE INDEX IF NOT EXISTS idx_two_factor_tokens_user_id ON two_factor_tokens(user_id);

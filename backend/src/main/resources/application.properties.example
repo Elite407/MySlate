@@ -105,3 +105,7 @@ app.storage.s3.path-style-access=${S3_PATH_STYLE_ACCESS:false}
 # Shared OTP request throttling
 spring.data.redis.url=${AUTH_REDIS_URL:redis://localhost:6379}
 app.auth.trusted-proxy=${AUTH_TRUSTED_PROXY:}
+
+# Python AI Microservice (Base URL without /synthesize + HMAC shared secret)
+app.ai.service-url=${APP_AI_SERVICE_URL:http://localhost:8000}
+app.ai.service-secret=${AI_SERVICE_SECRET:}

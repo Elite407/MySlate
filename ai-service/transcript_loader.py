@@ -4,7 +4,11 @@ Supports both youtube-transcript-api v1.x and v0.6.x.
 """
 
 from typing import List, Dict, Optional
-from youtube_transcript_api import YouTubeTranscriptApi
+
+try:
+    from youtube_transcript_api import YouTubeTranscriptApi
+except ImportError:  # Optional legacy dependency; Option B focuses on K-3 multimodal tutoring
+    YouTubeTranscriptApi = None
 
 
 def format_timestamp(seconds: float) -> str:
@@ -19,7 +23,7 @@ def fetch_youtube_transcript(
     lecture_title: str = "Course Lecture",
     languages: Optional[List[str]] = None,
 ) -> List[Dict]:
-    if not video_id or not video_id.strip():
+    if not video_id or not video_id.strip() or YouTubeTranscriptApi is None:
         return []
 
     langs = languages or ["en", "en-US", "en-IN"]

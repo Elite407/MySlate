@@ -38,6 +38,21 @@ public class AdaptiveServedQuestion {
     @Column(name = "source_tag", length = 40)
     private String sourceTag;
 
+    @Column(name = "misconception_tag", length = 80)
+    private String misconceptionTag;
+
+    @Column(name = "diagnosed_reason", columnDefinition = "TEXT")
+    private String diagnosedReason;
+
+    @Column(name = "isolated_concept", length = 120)
+    private String isolatedConcept;
+
+    @Column(name = "remediation_mode", nullable = false)
+    private Boolean remediationMode = Boolean.FALSE;
+
+    @Column(name = "gentle_hint", columnDefinition = "TEXT")
+    private String gentleHint;
+
     @Column(name = "served_at", nullable = false, updatable = false)
     private LocalDateTime servedAt;
 
@@ -46,6 +61,7 @@ public class AdaptiveServedQuestion {
     @PrePersist
     protected void onCreate() {
         if (this.servedAt == null) this.servedAt = LocalDateTime.now();
+        if (this.remediationMode == null) this.remediationMode = Boolean.FALSE;
     }
 
     public Integer getId() { return id; }
@@ -64,6 +80,16 @@ public class AdaptiveServedQuestion {
     public void setScoreBreakdown(String scoreBreakdown) { this.scoreBreakdown = scoreBreakdown; }
     public String getSourceTag() { return sourceTag; }
     public void setSourceTag(String sourceTag) { this.sourceTag = sourceTag; }
+    public String getMisconceptionTag() { return misconceptionTag; }
+    public void setMisconceptionTag(String misconceptionTag) { this.misconceptionTag = misconceptionTag; }
+    public String getDiagnosedReason() { return diagnosedReason; }
+    public void setDiagnosedReason(String diagnosedReason) { this.diagnosedReason = diagnosedReason; }
+    public String getIsolatedConcept() { return isolatedConcept; }
+    public void setIsolatedConcept(String isolatedConcept) { this.isolatedConcept = isolatedConcept; }
+    public Boolean getRemediationMode() { return remediationMode; }
+    public void setRemediationMode(Boolean remediationMode) { this.remediationMode = remediationMode; }
+    public String getGentleHint() { return gentleHint; }
+    public void setGentleHint(String gentleHint) { this.gentleHint = gentleHint; }
     public LocalDateTime getServedAt() { return servedAt; }
     public void setServedAt(LocalDateTime servedAt) { this.servedAt = servedAt; }
 }

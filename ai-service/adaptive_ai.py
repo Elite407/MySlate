@@ -13,6 +13,8 @@ from collections import Counter
 from typing import List, Dict, Optional
 
 from gemini_rotator import GeminiKeyRotator
+from guardrails import sanitize_and_guard_input, validate_child_output
+from k3_diagnostics import diagnose_k3_mistake
 from transcript_loader import fetch_youtube_transcript, group_transcript_chunks
 from embeddings_rag import semantic_search_chunks
 
@@ -81,6 +83,17 @@ def explain_adaptive_mistake(
     transcript_text: Optional[str] = None,
     rotator: Optional[GeminiKeyRotator] = None,
 ) -> Dict:
+    q_guard = sanitize_and_guard_input(question_text, child_scope=False)
+    if q_guard["blocked"]:
+        return {
+            "explanation": q_guard["safeMessage"],
+            "citations": [],
+            "mode": "GUARDRAIL_BLOCKED",
+            "reasonCode": q_guard["reasonCode"],
+        }
+    safe_q = q_guard["sanitizedText"]
+    safe_sub = sanitize_and_guard_input(submitted_answer, child_scope=False).get("sanitizedText", "")
+
     chunks = []
     if video_id:
         lines = fetch_youtube_transcript(video_id, lecture_title)
@@ -88,7 +101,7 @@ def explain_adaptive_mistake(
     elif transcript_text:
         chunks = [{"lecture_title": lecture_title, "timestamp": "00:00", "start_seconds": 0, "text": transcript_text}]
 
-    matched = semantic_search_chunks(f"{question_text} {correct_answer}", chunks, top_k=3) if chunks else []
+    matched = semantic_search_chunks(f"{safe_q} {correct_answer}", chunks, top_k=3) if chunks else []
     citations = [
         {"lectureTitle": c.get("lecture_title", lecture_title), "timestamp": c.get("timestamp", "00:00"), "excerpt": c.get("text", "")[:180]}
         for c in matched
@@ -100,8 +113,8 @@ def explain_adaptive_mistake(
         prompt = f"""Explain concisely why the student's answer is wrong and what misconception likely caused it.
 Ground your explanation in the lecture transcript context if provided and cite timestamps [mm:ss].
 
-Question: {question_text}
-Student Submitted: {submitted_answer}
+Question: {safe_q}
+Student Submitted: {safe_sub}
 Correct Answer: {correct_answer}
 Lecture Context:
 {context_str or "No transcript provided."}
@@ -115,11 +128,68 @@ Lecture Context:
     ts = citations[0]["timestamp"] if citations else "00:00"
     return {
         "explanation": (
-            f"Your answer '{submitted_answer}' does not satisfy the concept tested here. "
+            f"Your answer '{safe_sub}' does not satisfy the concept tested here. "
             f"The expected answer is '{correct_answer}'. Review {lecture_title} @ [{ts}] to clarify this concept."
         ),
         "citations": citations,
         "mode": "DETERMINISTIC_FALLBACK",
+    }
+
+
+def diagnose_adaptive_mistake(
+    question_text: str,
+    submitted_answer: str,
+    correct_answer: str,
+    skill_name: str = "",
+    age_band: str = "6-8",
+    known_names: Optional[List[str]] = None,
+    rotator: Optional[GeminiKeyRotator] = None,
+) -> Dict:
+    """K-3 3-stage misconception diagnostic wrapper (deterministic-first + child-safe guardrails)."""
+    return diagnose_k3_mistake(
+        question_text=question_text,
+        submitted_answer=submitted_answer,
+        correct_answer=correct_answer,
+        skill_name=skill_name,
+        age_band=age_band,
+        known_names=known_names,
+        rotator=rotator,
+    )
+
+
+def generate_child_tutor_hint(
+    question_text: str,
+    submitted_answer: str = "",
+    correct_answer: str = "",
+    skill_name: str = "",
+    age_band: str = "6-8",
+    known_names: Optional[List[str]] = None,
+    rotator: Optional[GeminiKeyRotator] = None,
+) -> Dict:
+    """Produces a child-safe, no-spoiler scaffolding hint using tiered routing."""
+    diag = diagnose_k3_mistake(
+        question_text=question_text,
+        submitted_answer=submitted_answer or "?",
+        correct_answer=correct_answer,
+        skill_name=skill_name,
+        age_band=age_band,
+        known_names=known_names,
+        rotator=rotator,
+    )
+    checked = validate_child_output(
+        diag.get("gentleHint", ""),
+        mode="HINT",
+        correct_answer=correct_answer,
+        age_band=age_band,
+    )
+    return {
+        "status": diag.get("status", "OK"),
+        "reasonCode": diag.get("reasonCode"),
+        "hint": checked["text"],
+        "misconceptionTag": diag.get("misconceptionTag"),
+        "isolatedMicroSkill": diag.get("isolatedMicroSkill"),
+        "tier": diag.get("tier"),
+        "llmCalled": diag.get("llmCalled", False),
     }
 
 

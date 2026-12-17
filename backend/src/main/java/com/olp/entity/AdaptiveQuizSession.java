@@ -38,6 +38,18 @@ public class AdaptiveQuizSession {
     @Column(nullable = false, length = 20)
     private String status = "IN_PROGRESS";
 
+    @Column(name = "remediation_mode", nullable = false)
+    private Boolean remediationMode = Boolean.FALSE;
+
+    @Column(name = "isolated_concept", length = 120)
+    private String isolatedConcept;
+
+    @Column(name = "isolated_subtopic_id")
+    private Integer isolatedSubtopicId;
+
+    @Column(name = "consecutive_misses", nullable = false)
+    private Integer consecutiveMisses = 0;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -55,6 +67,8 @@ public class AdaptiveQuizSession {
         if (this.questionsServed == null) this.questionsServed = 0;
         if (this.strategyVersion == null) this.strategyVersion = "v1";
         if (this.status == null) this.status = "IN_PROGRESS";
+        if (this.remediationMode == null) this.remediationMode = Boolean.FALSE;
+        if (this.consecutiveMisses == null) this.consecutiveMisses = 0;
     }
 
     @PreUpdate
@@ -78,6 +92,14 @@ public class AdaptiveQuizSession {
     public void setStrategyVersion(String strategyVersion) { this.strategyVersion = strategyVersion; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+    public Boolean getRemediationMode() { return remediationMode; }
+    public void setRemediationMode(Boolean remediationMode) { this.remediationMode = remediationMode; }
+    public String getIsolatedConcept() { return isolatedConcept; }
+    public void setIsolatedConcept(String isolatedConcept) { this.isolatedConcept = isolatedConcept; }
+    public Integer getIsolatedSubtopicId() { return isolatedSubtopicId; }
+    public void setIsolatedSubtopicId(Integer isolatedSubtopicId) { this.isolatedSubtopicId = isolatedSubtopicId; }
+    public Integer getConsecutiveMisses() { return consecutiveMisses; }
+    public void setConsecutiveMisses(Integer consecutiveMisses) { this.consecutiveMisses = consecutiveMisses; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }

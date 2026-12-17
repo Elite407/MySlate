@@ -10,6 +10,13 @@ public class AdaptiveAnswerResponse {
     private String correctAnswer;
     private String feedback;
     private boolean sessionCompleted;
+    private String misconceptionTag;
+    private String diagnosedReason;
+    private String isolatedConcept;
+    private String gentleHint;
+    private boolean remediationMode;
+    private Integer consecutiveMisses;
+    private boolean guardrailBlocked;
 
     public Integer getQuestionId() { return questionId; }
     public void setQuestionId(Integer questionId) { this.questionId = questionId; }
@@ -25,4 +32,18 @@ public class AdaptiveAnswerResponse {
     public void setFeedback(String feedback) { this.feedback = feedback; }
     public boolean isSessionCompleted() { return sessionCompleted; }
     public void setSessionCompleted(boolean sessionCompleted) { this.sessionCompleted = sessionCompleted; }
+    public String getMisconceptionTag() { return misconceptionTag; }
+    public void setMisconceptionTag(String misconceptionTag) { this.misconceptionTag = misconceptionTag; }
+    public String getDiagnosedReason() { return diagnosedReason; }
+    public void setDiagnosedReason(String diagnosedReason) { this.diagnosedReason = diagnosedReason; }
+    public String getIsolatedConcept() { return isolatedConcept; }
+    public void setIsolatedConcept(String isolatedConcept) { this.isolatedConcept = isolatedConcept; }
+    public String getGentleHint() { return gentleHint; }
+    public void setGentleHint(String gentleHint) { this.gentleHint = gentleHint; }
+    public boolean isRemediationMode() { return remediationMode; }
+    public void setRemediationMode(boolean remediationMode) { this.remediationMode = remediationMode; }
+    public Integer getConsecutiveMisses() { return consecutiveMisses; }
+    public void setConsecutiveMisses(Integer consecutiveMisses) { this.consecutiveMisses = consecutiveMisses; }
+    public boolean isGuardrailBlocked() { return guardrailBlocked; }
+    public void setGuardrailBlocked(boolean guardrailBlocked) { this.guardrailBlocked = guardrailBlocked; }
 }

@@ -19,6 +19,7 @@ public class MasteryService {
 
     public static final double K0 = 0.25;
     public static final double K_ITEM = 0.08;
+    public static final double LOW_MASTERY_THETA_THRESHOLD = -0.35;
 
     private final StudentSubtopicMasteryRepository masteryRepository;
     private final QuestionStatsRepository questionStatsRepository;
@@ -138,6 +139,36 @@ public class MasteryService {
         if (studentId == null || courseId == null) return List.of();
         return masteryRepository.findByStudentIdAndCourseId(studentId, courseId);
     }
+
+    public boolean shouldIsolateSubtopic(StudentSubtopicMastery mastery) {
+        if (mastery == null) return false;
+        int attempts = mastery.getAttempts() != null ? mastery.getAttempts() : 0;
+        double theta = mastery.getTheta() != null ? mastery.getTheta().doubleValue() : 0.0;
+        return attempts >= 2 && theta <= LOW_MASTERY_THETA_THRESHOLD;
+    }
+
+    @Transactional(readOnly = true)
+    public ParentMasterySummary summarizeParentMastery(Integer studentId, Integer courseId) {
+        List<StudentSubtopicMastery> list = getStudentMasteryForCourse(studentId, courseId);
+        List<String> strengths = new ArrayList<>();
+        List<String> focusGaps = new ArrayList<>();
+
+        for (StudentSubtopicMastery m : list) {
+            if (m.getSubtopic() == null) continue;
+            String name = m.getSubtopic().getName();
+            int attempts = m.getAttempts() != null ? m.getAttempts() : 0;
+            if (attempts == 0) continue;
+            double theta = m.getTheta() != null ? m.getTheta().doubleValue() : 0.0;
+            if (theta >= 0.25) {
+                strengths.add("Strong grasp of " + name);
+            } else if (theta <= LOW_MASTERY_THETA_THRESHOLD) {
+                focusGaps.add("Practicing next: " + name);
+            }
+        }
+        return new ParentMasterySummary(strengths, focusGaps);
+    }
+
+    public record ParentMasterySummary(List<String> strengths, List<String> focusGaps) {}
 
     public static double sigmoid(double x) {
         return 1.0 / (1.0 + Math.exp(-x));

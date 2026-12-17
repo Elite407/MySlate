@@ -1,6 +1,12 @@
 # MySlate — Functional Requirements Implementation Roadmap
 
-Working document for implementing the remaining scope of MySlate. Every FR from
+> [!NOTE]
+> **Option B Startup Pivot Notice (2026-12-15):** MySlate has pivoted exclusively to **Option B — K–3 Private AI Tutor (YC "The Privatter" wedge)**. See [implementation_plan.md](file:///d:/Project/MySlate/implementation_plan.md) and [yc-privatter-k3-tutor-strategy.md](file:///d:/Project/MySlate/Documentation/plans/yc-privatter-k3-tutor-strategy.md). The FR inventory below remains preserved as the enterprise LMS baseline (tag `archive/lms-v1-snapshot`), classified as follows for active development:
+> - **Reused / Repurposed (Startup Core):** `A1` Auth (`PARENT` + zero-PII child profiles), `A4`/`A7` Adaptive Quizzes & Mastery Progression (`MasteryService`, `AdaptiveQuizService`), `A10` Streaks/Badges only (no public leaderboards), `A11` AI Tutor & Diagnostic Engine, `A27` Compliance/Settings, `A28` Family Subscription Billing (`PaymentSubscriptionService`).
+> - **Internal Curriculum Tooling Only:** `A14`–`A16`, `A24` (internal skill-tree & atomic subtopic authoring).
+> - **Frozen / Sunset from Public Startup UI:** `A2`–`A3` MOOC Catalog Storefront, `A5`/`A8` Proctored Exam Hall & Webcam Monitoring, `A9` Course Forums, `A12` University Certificates, `A13`/`A17`/`A18`/`A21`–`A23`/`A25`–`A26` Marketplace Instructor Onboarding, Payouts, Royalties & Coupons.
+
+Working document for auditing the original LMS requirements baseline of MySlate. Every FR from
 `Documentation/specifications/functional-requirements.md` is listed with a one-line description, an
 inferred status, and a concrete note on what building it involves. Part B adds the
 product-completeness items that are not in the FR list but are needed before the platform reads as
@@ -455,9 +461,7 @@ exam monitoring, course structure, certificates.
 
 1. **FR-I64 to FR-I74** are tagged in source but absent from the spec (which ends at FR-I62).
 2. **Duplicate FR ids in the spec:** FR-S18 and FR-S52 are each used twice. Listed above as `a`/`b`.
-3. **`MYSLATE_TODO.md` is stale.** Dated 2026-11-16 but audited from a 2026-11-09 clone. It states
-   Caffeine caching does not exist — it does now (`CacheConfig`, `CatalogSnapshotProvider`), with
-   before/after measurements in `benchmarks/results/`. Its section 1 is resolved.
+3. **Legacy `MYSLATE_TODO.md` removed:** Prior Nov 2026 audit items are superseded by [implementation_plan.md](file:///d:/Project/MySlate/implementation_plan.md) and preserved on `archive/lms-v1-snapshot`; `CacheConfig` and `CatalogSnapshotProvider` are implemented with runs in `benchmarks/results/`.
 4. **Test count moved:** 1,579 `@Test`/`@ParameterizedTest` methods now, against the 541/549/566
    figures still circulating in docs and on the resume. Re-run and settle on one number with a date.
 5. **`k6-load-test.js` sends `category=`** which the API ignores (FR-S06).

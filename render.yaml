@@ -52,6 +52,15 @@ services:
         value: "true"
       - key: FAIL_ON_UNCONFIGURED_MAIL
         value: "false"
+      - key: MANAGEMENT_HEALTH_MAIL_ENABLED
+        value: "false"
+      - key: MANAGEMENT_HEALTH_REDIS_ENABLED
+        value: "false"
+      - key: APP_AI_SERVICE_URL
+        # Base URL without /synthesize, e.g. https://olp-ai-service.onrender.com
+        sync: false
+      - key: AI_SERVICE_SECRET
+        sync: false
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_PUBLISHABLE_KEY
@@ -68,7 +77,6 @@ services:
     rootDir: frontend/slate-react
     buildCommand: npm install && npm run build
     staticPublishPath: dist
-    plan: free
     routes:
       - type: rewrite
         source: /*

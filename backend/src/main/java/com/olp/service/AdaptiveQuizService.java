@@ -5,6 +5,7 @@ import com.olp.dto.*;
 import com.olp.entity.*;
 import com.olp.exception.ResourceNotFoundException;
 import com.olp.repository.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +38,14 @@ public class AdaptiveQuizService {
     private final AutoGradingService autoGradingService;
     private final MasteryService masteryService;
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @Autowired(required = false)
+    private LlmOrchestrationService llmOrchestrationService;
+
+    @Autowired(required = false)
+    public void setLlmOrchestrationService(LlmOrchestrationService llmOrchestrationService) {
+        this.llmOrchestrationService = llmOrchestrationService;
+    }
 
     public AdaptiveQuizService(
             AdaptiveQuizSessionRepository sessionRepository,
@@ -127,10 +136,24 @@ public class AdaptiveQuizService {
             throw new ResourceNotFoundException("No remaining eligible adaptive questions in course");
         }
 
-        List<Question> diverseCandidates = candidates.stream()
-                .filter(q -> lastDominantSubtopicId == null || !Objects.equals(lastDominantSubtopicId, getDominantSubtopicId(q)))
-                .toList();
-        List<Question> pool = diverseCandidates.isEmpty() ? candidates : diverseCandidates;
+        boolean isolationActive = Boolean.TRUE.equals(session.getRemediationMode())
+                && session.getIsolatedSubtopicId() != null;
+        List<Question> isolatedCandidates = isolationActive
+                ? candidates.stream().filter(q -> hasSubtopic(q, session.getIsolatedSubtopicId())).toList()
+                : List.of();
+
+        List<Question> pool;
+        boolean usingIsolationPool = false;
+        if (!isolatedCandidates.isEmpty()) {
+            // Stage 3: Override diverseCandidates suppression to drill the isolated micro-skill
+            pool = isolatedCandidates;
+            usingIsolationPool = true;
+        } else {
+            List<Question> diverseCandidates = candidates.stream()
+                    .filter(q -> lastDominantSubtopicId == null || !Objects.equals(lastDominantSubtopicId, getDominantSubtopicId(q)))
+                    .toList();
+            pool = diverseCandidates.isEmpty() ? candidates : diverseCandidates;
+        }
 
         Map<Integer, StudentSubtopicMastery> masteryBySubtopic = new HashMap<>();
         for (StudentSubtopicMastery m : masteryService.getStudentMasteryForCourse(student.getId(), session.getCourse().getId())) {
@@ -148,6 +171,8 @@ public class AdaptiveQuizService {
                 .max(Comparator.comparingDouble(sc -> sc.finalScore))
                 .orElseThrow();
 
+        String resolvedSourceTag = usingIsolationPool ? "REMEDIATION_ISOLATION" : best.sourceTag;
+
         int orderIndex = history.size() + 1;
         AdaptiveServedQuestion served = new AdaptiveServedQuestion();
         served.setSession(session);
@@ -156,7 +181,11 @@ public class AdaptiveQuizService {
         served.setPredictedPCorrect(BigDecimal.valueOf(best.pCorrect).setScale(4, RoundingMode.HALF_UP));
         served.setFinalScore(BigDecimal.valueOf(best.finalScore).setScale(4, RoundingMode.HALF_UP));
         served.setScoreBreakdown(toJson(best.breakdown));
-        served.setSourceTag(best.sourceTag);
+        served.setSourceTag(resolvedSourceTag);
+        served.setRemediationMode(usingIsolationPool);
+        if (usingIsolationPool) {
+            served.setIsolatedConcept(session.getIsolatedConcept());
+        }
         servedRepository.save(served);
 
         session.setQuestionsServed(orderIndex);
@@ -170,7 +199,9 @@ public class AdaptiveQuizService {
         res.setQuestionType(best.question.getQuestionType().name());
         res.setOptionsJson(best.question.getOptionsJson());
         res.setPredictedCorrectProbability(served.getPredictedPCorrect());
-        res.setSourceTag(best.sourceTag);
+        res.setSourceTag(resolvedSourceTag);
+        res.setRemediationMode(usingIsolationPool);
+        res.setIsolatedConcept(usingIsolationPool ? session.getIsolatedConcept() : null);
         res.setSubtopicNames(best.question.getSubtopics() != null
                 ? best.question.getSubtopics().stream().map(qs -> qs.getSubtopic().getName()).toList()
                 : List.of());
@@ -195,12 +226,8 @@ public class AdaptiveQuizService {
                 session.getAttempt(), question, req.getSubmittedAnswer(),
                 awarded, maxMarks, eval.getStatus(), eval.getFeedback(), LocalDateTime.now()));
 
+        // Stage 1: IRT/ELO Mastery Update
         masteryService.recordOutcome(student, question, outcomeFraction, req.getResponseSeconds());
-
-        boolean done = session.getQuestionsServed() >= session.getTargetLength();
-        if (done) {
-            finalizeSessionAndAttempt(session);
-        }
 
         AdaptiveAnswerResponse res = new AdaptiveAnswerResponse();
         res.setQuestionId(question.getId());
@@ -209,7 +236,72 @@ public class AdaptiveQuizService {
         res.setMaxMarks(maxMarks);
         res.setCorrectAnswer(eval.getCorrectAnswer());
         res.setFeedback(eval.getFeedback());
+
+        Integer dominantSubtopicId = getDominantSubtopicId(question);
+        String dominantSubtopicName = getDominantSubtopicName(question);
+        AdaptiveServedQuestion servedRecord = findServedRecord(sessionId, question.getId());
+
+        if (outcomeFraction.doubleValue() < 0.999) {
+            int misses = (session.getConsecutiveMisses() != null ? session.getConsecutiveMisses() : 0) + 1;
+            session.setConsecutiveMisses(misses);
+
+            // Stage 2: Deterministic + AI Misconception Diagnosis
+            LlmOrchestrationService.DiagnosticResult diag = diagnoseMistake(
+                    student, question.getQuestionText(), req.getSubmittedAnswer(),
+                    eval.getCorrectAnswer(), dominantSubtopicName);
+
+            boolean lowMastery = isSubtopicLowMastery(student.getId(), session.getCourse().getId(), dominantSubtopicId);
+            if ((misses >= 2 || lowMastery) && dominantSubtopicId != null) {
+                // Stage 3: Activate Subtopic-Isolation Mode
+                session.setRemediationMode(Boolean.TRUE);
+                session.setIsolatedSubtopicId(dominantSubtopicId);
+                String conceptLabel = (diag.isolatedMicroSkill() != null && !diag.isolatedMicroSkill().isBlank())
+                        ? diag.isolatedMicroSkill()
+                        : dominantSubtopicName;
+                session.setIsolatedConcept(conceptLabel);
+            }
+
+            if (servedRecord != null) {
+                servedRecord.setMisconceptionTag(diag.misconceptionTag());
+                servedRecord.setDiagnosedReason(diag.whyItHappened());
+                servedRecord.setIsolatedConcept(session.getIsolatedConcept() != null
+                        ? session.getIsolatedConcept()
+                        : diag.isolatedMicroSkill());
+                servedRecord.setGentleHint(diag.gentleHint());
+                servedRecord.setRemediationMode(Boolean.TRUE.equals(session.getRemediationMode()));
+                servedRepository.save(servedRecord);
+            }
+
+            res.setMisconceptionTag(diag.misconceptionTag());
+            res.setDiagnosedReason(diag.whyItHappened());
+            res.setIsolatedConcept(session.getIsolatedConcept() != null
+                    ? session.getIsolatedConcept()
+                    : diag.isolatedMicroSkill());
+            res.setGentleHint(diag.gentleHint());
+            res.setGuardrailBlocked(diag.blocked());
+        } else {
+            session.setConsecutiveMisses(0);
+            if (Boolean.TRUE.equals(session.getRemediationMode())) {
+                Integer isolatedId = session.getIsolatedSubtopicId();
+                boolean stillWeak = isolatedId != null && isSubtopicLowMastery(student.getId(), session.getCourse().getId(), isolatedId);
+                if (!stillWeak || Objects.equals(dominantSubtopicId, isolatedId)) {
+                    session.setRemediationMode(Boolean.FALSE);
+                    session.setIsolatedSubtopicId(null);
+                    session.setIsolatedConcept(null);
+                }
+            }
+        }
+
+        boolean done = session.getQuestionsServed() >= session.getTargetLength();
+        if (done) {
+            finalizeSessionAndAttempt(session);
+        } else {
+            sessionRepository.save(session);
+        }
+
         res.setSessionCompleted(done);
+        res.setRemediationMode(Boolean.TRUE.equals(session.getRemediationMode()));
+        res.setConsecutiveMisses(session.getConsecutiveMisses());
         return res;
     }
 
@@ -219,12 +311,23 @@ public class AdaptiveQuizService {
                 .orElseThrow(() -> new ResourceNotFoundException("Adaptive session not found: " + sessionId));
         finalizeSessionAndAttempt(session);
 
+        MasteryService.ParentMasterySummary parentSummary = masteryService.summarizeParentMastery(
+                student.getId(), session.getCourse().getId());
+        List<String> misconceptions = servedRepository.findBySessionIdOrderByOrderIndex(sessionId).stream()
+                .map(AdaptiveServedQuestion::getMisconceptionTag)
+                .filter(tag -> tag != null && !tag.isBlank())
+                .distinct()
+                .toList();
+
         AdaptiveSessionReportResponse report = new AdaptiveSessionReportResponse();
         report.setSessionId(sessionId);
         report.setCourseId(session.getCourse().getId());
         report.setStatus(session.getStatus());
         report.setQuestionsServed(session.getQuestionsServed());
         report.setMasteryMap(getStudentMastery(student, session.getCourse().getId()));
+        report.setStrengthsSummary(parentSummary != null ? parentSummary.strengths() : List.of());
+        report.setFocusGapsSummary(parentSummary != null ? parentSummary.focusGaps() : List.of());
+        report.setDiagnosedMisconceptions(misconceptions);
         return report;
     }
 
@@ -308,6 +411,55 @@ public class AdaptiveQuizService {
                 .filter(qs -> qs.getSubtopic() != null)
                 .max(Comparator.comparing(qs -> qs.getWeight() != null ? qs.getWeight() : BigDecimal.ZERO))
                 .map(qs -> qs.getSubtopic().getId()).orElse(null);
+    }
+
+    private String getDominantSubtopicName(Question q) {
+        if (q == null || q.getSubtopics() == null || q.getSubtopics().isEmpty()) return "";
+        return q.getSubtopics().stream()
+                .filter(qs -> qs.getSubtopic() != null)
+                .max(Comparator.comparing(qs -> qs.getWeight() != null ? qs.getWeight() : BigDecimal.ZERO))
+                .map(qs -> qs.getSubtopic().getName()).orElse("");
+    }
+
+    private boolean hasSubtopic(Question q, Integer subtopicId) {
+        if (q == null || subtopicId == null || q.getSubtopics() == null) return false;
+        return q.getSubtopics().stream()
+                .anyMatch(qs -> qs.getSubtopic() != null && Objects.equals(qs.getSubtopic().getId(), subtopicId));
+    }
+
+    private boolean isSubtopicLowMastery(Integer studentId, Integer courseId, Integer subtopicId) {
+        if (studentId == null || courseId == null || subtopicId == null) return false;
+        return masteryService.getStudentMasteryForCourse(studentId, courseId).stream()
+                .filter(m -> m.getSubtopic() != null && Objects.equals(m.getSubtopic().getId(), subtopicId))
+                .anyMatch(masteryService::shouldIsolateSubtopic);
+    }
+
+    private AdaptiveServedQuestion findServedRecord(Integer sessionId, Integer questionId) {
+        List<AdaptiveServedQuestion> history = servedRepository.findBySessionIdOrderByOrderIndex(sessionId);
+        if (history == null) return null;
+        for (int i = history.size() - 1; i >= 0; i--) {
+            AdaptiveServedQuestion sq = history.get(i);
+            if (sq.getQuestion() != null && Objects.equals(sq.getQuestion().getId(), questionId)) {
+                return sq;
+            }
+        }
+        return null;
+    }
+
+    private LlmOrchestrationService.DiagnosticResult diagnoseMistake(
+            User student, String questionText, String submittedAnswer, String correctAnswer, String skillName) {
+        List<String> knownNames = (student != null && student.getName() != null && !student.getName().isBlank())
+                ? List.of(student.getName())
+                : List.of();
+        if (llmOrchestrationService != null) {
+            return llmOrchestrationService.diagnoseAdaptiveMistake(
+                    questionText, submittedAnswer, correctAnswer, skillName, "6-8", knownNames);
+        }
+        AiGuardrailService fallbackGuard = new AiGuardrailService();
+        LlmOrchestrationService localDiag = new LlmOrchestrationService(null, null, null, objectMapper);
+        localDiag.setAiGuardrailService(fallbackGuard);
+        return localDiag.diagnoseAdaptiveMistake(
+                questionText, submittedAnswer, correctAnswer, skillName, "6-8", knownNames);
     }
 
     private Integer getLastDominantSubtopicId(List<AdaptiveServedQuestion> history) {

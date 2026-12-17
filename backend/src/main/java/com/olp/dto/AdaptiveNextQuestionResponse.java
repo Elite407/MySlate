@@ -13,6 +13,8 @@ public class AdaptiveNextQuestionResponse {
     private BigDecimal predictedCorrectProbability;
     private String sourceTag;
     private List<String> subtopicNames;
+    private Boolean remediationMode;
+    private String isolatedConcept;
 
     public Integer getSessionId() { return sessionId; }
     public void setSessionId(Integer sessionId) { this.sessionId = sessionId; }
@@ -32,4 +34,8 @@ public class AdaptiveNextQuestionResponse {
     public void setSourceTag(String sourceTag) { this.sourceTag = sourceTag; }
     public List<String> getSubtopicNames() { return subtopicNames; }
     public void setSubtopicNames(List<String> subtopicNames) { this.subtopicNames = subtopicNames; }
+    public Boolean getRemediationMode() { return remediationMode; }
+    public void setRemediationMode(Boolean remediationMode) { this.remediationMode = remediationMode; }
+    public String getIsolatedConcept() { return isolatedConcept; }
+    public void setIsolatedConcept(String isolatedConcept) { this.isolatedConcept = isolatedConcept; }
 }
