@@ -20,6 +20,12 @@ public class AdaptiveAnswerResponse {
     private String guardrailReason;
     /** True when the session stopped for the child's wellbeing; the studio shows a calm break screen. */
     private boolean sessionPaused;
+    /** Remediation ladder level after this answer: 0 frontier, 1 isolate, 2 prerequisite, 3 concrete scaffold. */
+    private Integer remediationLevel;
+    /** RAPID_GUESS, FATIGUE, CAREFUL or SCAFFOLD: how much weight the answer carried. */
+    private String attemptEvidence;
+    /** Two tired answers in a row: the session ended warmly instead of pushing on. */
+    private boolean restSuggested;
     // No diagnosedReason here: it can name the target word and is parent-facing only (stored on the served item).
 
     public Integer getQuestionId() { return questionId; }
@@ -52,4 +58,10 @@ public class AdaptiveAnswerResponse {
     public void setGuardrailReason(String guardrailReason) { this.guardrailReason = guardrailReason; }
     public boolean isSessionPaused() { return sessionPaused; }
     public void setSessionPaused(boolean sessionPaused) { this.sessionPaused = sessionPaused; }
+    public Integer getRemediationLevel() { return remediationLevel; }
+    public void setRemediationLevel(Integer remediationLevel) { this.remediationLevel = remediationLevel; }
+    public String getAttemptEvidence() { return attemptEvidence; }
+    public void setAttemptEvidence(String attemptEvidence) { this.attemptEvidence = attemptEvidence; }
+    public boolean isRestSuggested() { return restSuggested; }
+    public void setRestSuggested(boolean restSuggested) { this.restSuggested = restSuggested; }
 }

@@ -638,7 +638,7 @@ public class LlmOrchestrationService {
                         safeHint,
                         tier,
                         body.path("llmCalled").asBoolean(false)
-                );
+                ).withConfidence(body.path("confidence").asDouble(0.0));
             }
         } catch (HttpStatusCodeException ex) {
             if (ex.getStatusCode().value() == 422) {
@@ -709,14 +709,14 @@ public class LlmOrchestrationService {
                                 "In " + left + " - " + right + ", the ones digit " + lOnes + " was subtracted from " + rOnes + " instead of borrowing 1 ten.",
                                 skillName != null && !skillName.isBlank() ? skillName : "2-Digit Subtraction with Regrouping",
                                 g.enforceChildSafeOutput("Look at the ones place first! Trade 1 ten from the tens column before subtracting.", true, correctAnswer, ageBand),
-                                "JAVA_DETERMINISTIC", false);
+                                "JAVA_DETERMINISTIC", false).withConfidence(0.96);
                     }
                     if (subNum == forgotDecrement) {
                         return new DiagnosticResult(false, null, "SUBTRACTION_FORGOT_BORROW",
                                 "Borrowed 1 ten for the ones column, but forgot to decrease the tens digit by 1.",
                                 skillName != null && !skillName.isBlank() ? skillName : "2-Digit Subtraction with Regrouping",
                                 g.enforceChildSafeOutput("Nice job trading for the ones! Remember to count 1 less ten in the tens column.", true, correctAnswer, ageBand),
-                                "JAVA_DETERMINISTIC", false);
+                                "JAVA_DETERMINISTIC", false).withConfidence(0.95);
                     }
                 }
             }
@@ -728,7 +728,7 @@ public class LlmOrchestrationService {
                             "In " + left + " + " + right + ", " + lOnes + " + " + rOnes + " makes a ten that was not carried.",
                             skillName != null && !skillName.isBlank() ? skillName : "2-Digit Addition with Regrouping",
                             g.enforceChildSafeOutput("Add the ones first! When they make 10 or more, carry 1 ten to the tens column.", true, correctAnswer, ageBand),
-                            "JAVA_DETERMINISTIC", false);
+                            "JAVA_DETERMINISTIC", false).withConfidence(0.95);
                 }
             }
             if (("-".equals(op) && subNum == left + right) || ("+".equals(op) && subNum == Math.abs(left - right))) {
@@ -736,14 +736,14 @@ public class LlmOrchestrationService {
                         "Used the opposite operation sign for " + left + " " + op + " " + right + ".",
                         microSkill,
                         g.enforceChildSafeOutput("Check the math sign in the middle! Make sure you match the sign before counting.", true, correctAnswer, ageBand),
-                        "JAVA_DETERMINISTIC", false);
+                        "JAVA_DETERMINISTIC", false).withConfidence(0.93);
             }
             if (corrNum != null && Math.abs(subNum - corrNum) == 1) {
                 return new DiagnosticResult(false, null, "COUNTING_OFF_BY_ONE",
                         "Answer " + subNum + " is 1 away from the target value.",
                         microSkill,
                         g.enforceChildSafeOutput("You are right next to it! Count each hop slowly on the number line.", true, correctAnswer, ageBand),
-                        "JAVA_DETERMINISTIC", false);
+                        "JAVA_DETERMINISTIC", false).withConfidence(0.85);
             }
         }
 
@@ -764,7 +764,7 @@ public class LlmOrchestrationService {
                             "Reversed 'b' and 'd' in '" + subWord + "'.",
                             skillName != null && !skillName.isBlank() ? skillName : "Letter Discrimination b vs d",
                             g.enforceChildSafeOutput("Check the circle and stick! Remember 'bed': 'b' faces right, 'd' faces left.", true, correctAnswer, ageBand),
-                            "JAVA_DETERMINISTIC", false);
+                            "JAVA_DETERMINISTIC", false).withConfidence(0.95);
                 }
             }
             if (corrWord.endsWith("e") && corrWord.length() >= 4 && subWord.equals(corrWord.substring(0, corrWord.length() - 1))) {
@@ -772,7 +772,7 @@ public class LlmOrchestrationService {
                         "Dropped the silent 'e' at the end of the word.",
                         skillName != null && !skillName.isBlank() ? skillName : "Magic Silent-E Long Vowels",
                         g.enforceChildSafeOutput("Listen to the vowel sound in the middle! What quiet helper letter sits at the end?", true, correctAnswer, ageBand),
-                        "JAVA_DETERMINISTIC", false);
+                        "JAVA_DETERMINISTIC", false).withConfidence(0.94);
             }
         }
 
@@ -785,7 +785,7 @@ public class LlmOrchestrationService {
                 g.enforceChildSafeOutput("Good try! Break this question into smaller pieces and check each step slowly.", true, correctAnswer, ageBand),
                 "JAVA_DETERMINISTIC",
                 false
-        );
+        ).withConfidence(0.65);
     }
 
     private Integer extractFirstInt(String raw) {
@@ -802,6 +802,8 @@ public class LlmOrchestrationService {
     /**
      * @param whyItHappened parent-facing explanation; it may name the target word, so it is never sent to the child
      * @param pauseSession  true for child distress: the session must stop and the parent be alerted
+     * @param confidence    how sure the classifier is of {@code misconceptionTag} (0-1); a repeated tag at
+     *                      high confidence isolates the skill after a single miss (Step 3.2)
      */
     public record DiagnosticResult(
             boolean blocked,
@@ -812,11 +814,24 @@ public class LlmOrchestrationService {
             String gentleHint,
             String tier,
             boolean llmCalled,
-            boolean pauseSession) {
+            boolean pauseSession,
+            double confidence) {
+
+        public DiagnosticResult(boolean blocked, String reasonCode, String misconceptionTag, String whyItHappened,
+                                String isolatedMicroSkill, String gentleHint, String tier, boolean llmCalled,
+                                boolean pauseSession) {
+            this(blocked, reasonCode, misconceptionTag, whyItHappened, isolatedMicroSkill, gentleHint, tier, llmCalled,
+                    pauseSession, 0.0);
+        }
 
         public DiagnosticResult(boolean blocked, String reasonCode, String misconceptionTag, String whyItHappened,
                                 String isolatedMicroSkill, String gentleHint, String tier, boolean llmCalled) {
             this(blocked, reasonCode, misconceptionTag, whyItHappened, isolatedMicroSkill, gentleHint, tier, llmCalled, false);
+        }
+
+        public DiagnosticResult withConfidence(double value) {
+            return new DiagnosticResult(blocked, reasonCode, misconceptionTag, whyItHappened, isolatedMicroSkill,
+                    gentleHint, tier, llmCalled, pauseSession, Math.max(0.0, Math.min(1.0, value)));
         }
 
         public static DiagnosticResult blocked(String reasonCode, String safeMessage, String skillName) {

@@ -69,6 +69,10 @@ public class AdaptiveServedQuestion {
     @Column(name = "answered_at")
     private LocalDateTime answeredAt;
 
+    /** {@link com.olp.service.AttemptEvidence} name of the answer (V21). */
+    @Column(name = "attempt_evidence", length = 20)
+    private String attemptEvidence;
+
     @Column(name = "served_at", nullable = false, updatable = false)
     private LocalDateTime servedAt;
 
@@ -116,4 +120,6 @@ public class AdaptiveServedQuestion {
     public void setResponseSeconds(Integer responseSeconds) { this.responseSeconds = responseSeconds; }
     public LocalDateTime getAnsweredAt() { return answeredAt; }
     public void setAnsweredAt(LocalDateTime answeredAt) { this.answeredAt = answeredAt; }
+    public String getAttemptEvidence() { return attemptEvidence; }
+    public void setAttemptEvidence(String attemptEvidence) { this.attemptEvidence = attemptEvidence; }
 }

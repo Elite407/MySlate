@@ -13,6 +13,9 @@ public interface AdaptiveQuizSessionRepository extends JpaRepository<AdaptiveQui
     @Query("SELECT s FROM AdaptiveQuizSession s WHERE s.id = :sessionId AND s.student.id = :studentId")
     Optional<AdaptiveQuizSession> findByIdAndStudentId(@Param("sessionId") Integer sessionId, @Param("studentId") Integer studentId);
 
+    @Query("SELECT s FROM AdaptiveQuizSession s WHERE s.id = :sessionId AND s.childProfile.id = :childId")
+    Optional<AdaptiveQuizSession> findByIdAndChildProfileId(@Param("sessionId") Integer sessionId, @Param("childId") Integer childId);
+
     @Query("SELECT s FROM AdaptiveQuizSession s WHERE s.student.id = :studentId AND s.course.id = :courseId ORDER BY s.createdAt DESC")
     List<AdaptiveQuizSession> findByStudentIdAndCourseId(@Param("studentId") Integer studentId, @Param("courseId") Integer courseId);
 }

@@ -1642,9 +1642,12 @@ CREATE TABLE IF NOT EXISTS question_stats (
     times_served   INTEGER      NOT NULL DEFAULT 0,
     times_correct  INTEGER      NOT NULL DEFAULT 0,
     avg_seconds    NUMERIC(8,2),
+    -- V21: answers that carried a response time; avg_seconds is the mean over these only
+    response_samples INTEGER    NOT NULL DEFAULT 0,
     updated_at     TIMESTAMP    NOT NULL DEFAULT NOW(),
     CONSTRAINT fk_question_stats_question FOREIGN KEY (question_id) REFERENCES questions(id) ON DELETE CASCADE,
-    CONSTRAINT chk_question_stats_counts CHECK (times_correct <= times_served)
+    CONSTRAINT chk_question_stats_counts CHECK (times_correct <= times_served),
+    CONSTRAINT chk_question_stats_samples CHECK (response_samples >= 0 AND response_samples <= times_served)
 );
 
 CREATE TABLE IF NOT EXISTS subtopic_cooccurrence (
@@ -1676,6 +1679,8 @@ CREATE TABLE IF NOT EXISTS adaptive_quiz_sessions (
     consecutive_misses   INTEGER     NOT NULL DEFAULT 0,
     remediation_level    INTEGER     NOT NULL DEFAULT 0,
     isolation_miss_count INTEGER     NOT NULL DEFAULT 0,
+    -- V21: the skill the remediation ladder climbs back to (isolated_subtopic_id is the current drill target)
+    ladder_root_subtopic_id INTEGER  REFERENCES subtopics(id) ON DELETE SET NULL,
     version              BIGINT      NOT NULL DEFAULT 0,
     created_at           TIMESTAMP   NOT NULL DEFAULT NOW(),
     updated_at           TIMESTAMP   NOT NULL DEFAULT NOW(),
@@ -1709,11 +1714,14 @@ CREATE TABLE IF NOT EXISTS adaptive_served_questions (
     outcome_fraction    NUMERIC(5,4),
     response_seconds    INTEGER,
     answered_at         TIMESTAMP,
+    -- V21: evidence class of the answer (latency-gated mastery updates)
+    attempt_evidence    VARCHAR(20),
     served_at           TIMESTAMP    NOT NULL DEFAULT NOW(),
     CONSTRAINT fk_adaptive_served_session  FOREIGN KEY (session_id)  REFERENCES adaptive_quiz_sessions(id) ON DELETE CASCADE,
     CONSTRAINT fk_adaptive_served_question FOREIGN KEY (question_id) REFERENCES questions(id)              ON DELETE CASCADE,
     CONSTRAINT uq_adaptive_served_session_question UNIQUE (session_id, question_id),
-    CONSTRAINT uq_adaptive_served_session_order UNIQUE (session_id, order_index)
+    CONSTRAINT uq_adaptive_served_session_order UNIQUE (session_id, order_index),
+    CONSTRAINT chk_adaptive_served_evidence CHECK (attempt_evidence IS NULL OR attempt_evidence IN ('RAPID_GUESS', 'FATIGUE', 'CAREFUL', 'SCAFFOLD'))
 );
 
 -- V19: child-safety events for the parent dashboard. Category only, never the child's raw text.

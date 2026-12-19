@@ -1,10 +1,12 @@
 package com.olp.service;
 
+import com.olp.config.K3TuningProperties;
 import com.olp.entity.*;
 import com.olp.repository.QuestionStatsRepository;
 import com.olp.repository.QuestionSubtopicRepository;
 import com.olp.repository.StudentSubtopicMasteryRepository;
 import com.olp.repository.SubtopicRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,6 +27,7 @@ public class MasteryService {
     private final QuestionStatsRepository questionStatsRepository;
     private final SubtopicRepository subtopicRepository;
     private final QuestionSubtopicRepository questionSubtopicRepository;
+    private K3TuningProperties tuning = new K3TuningProperties();
 
     public MasteryService(
             StudentSubtopicMasteryRepository masteryRepository,
@@ -37,27 +40,86 @@ public class MasteryService {
         this.questionSubtopicRepository = questionSubtopicRepository;
     }
 
+    @Autowired(required = false)
+    public void setTuning(K3TuningProperties tuning) {
+        if (tuning != null) this.tuning = tuning;
+    }
+
+    public K3TuningProperties tuning() {
+        return tuning;
+    }
+
+    /**
+     * Whoever owns the tutoring state: a legacy LMS student or an Option B child. A null age band marks
+     * a legacy learner, who keeps the flat prior and legacy target difficulty.
+     */
+    public record Learner(User student, ChildProfile child) {
+        public static Learner of(User student) { return new Learner(student, null); }
+        public static Learner child(ChildProfile child) { return new Learner(null, child); }
+        public static Learner of(AdaptiveQuizSession session) {
+            return session.getChildProfile() != null ? child(session.getChildProfile()) : of(session.getStudent());
+        }
+        public boolean isChild() { return child != null; }
+        public boolean isPresent() { return (child != null && child.getId() != null) || (student != null && student.getId() != null); }
+        public String ageBand() {
+            return child != null ? AiGuardrailService.normalizeAgeBand(child.getAgeBand()) : null;
+        }
+    }
+
+    /** One skill's tutoring state right after an answer was recorded. */
+    public record SkillUpdate(Integer subtopicId, double theta, int consecutiveMisses, int consecutiveCorrect,
+                              String previousMisconceptionTag) {}
+
     @Transactional
     public void seedColdStartMastery(User student, Course course) {
-        if (student == null || course == null) return;
-        List<Subtopic> subtopics = subtopicRepository.findByCourseId(course.getId());
-        for (Subtopic subtopic : subtopics) {
-            if (masteryRepository.findByStudentIdAndSubtopicId(student.getId(), subtopic.getId()).isEmpty()) {
-                masteryRepository.save(new StudentSubtopicMastery(student, subtopic));
+        if (student == null) return;
+        seedColdStartMastery(Learner.of(student), course);
+    }
+
+    /** Creates missing mastery rows at the developmental prior θ₀ (Step 3.1). */
+    @Transactional
+    public void seedColdStartMastery(Learner learner, Course course) {
+        if (learner == null || !learner.isPresent() || course == null) return;
+        for (Subtopic subtopic : subtopicRepository.findByCourseId(course.getId())) {
+            if (findMastery(learner, subtopic.getId()).isEmpty()) {
+                masteryRepository.save(newMastery(learner, subtopic));
             }
         }
     }
 
     @Transactional
     public void recordOutcome(User student, Question question, BigDecimal outcomeFraction, Integer responseSeconds) {
-        if (student == null || question == null || outcomeFraction == null) return;
+        if (student == null) return;
+        recordOutcome(Learner.of(student), question, outcomeFraction, responseSeconds, AttemptEvidence.CAREFUL, null);
+    }
+
+    /**
+     * Updates θ, the item's difficulty and the per-skill streaks for one answer.
+     *
+     * <p>The gain is scaled by the evidence class (Step 3.4), so a guess moves θ at a quarter weight. Only
+     * a careful wrong answer extends the miss streak that drives isolation (Step 3.2). A correct answer
+     * extends the exit streak only when it was not a fast guess (Step 3.3).
+     *
+     * @return state of every skill the item is tagged with, keyed by subtopic id
+     */
+    @Transactional
+    public Map<Integer, SkillUpdate> recordOutcome(Learner learner, Question question, BigDecimal outcomeFraction,
+                                                   Integer responseSeconds, AttemptEvidence evidence,
+                                                   String misconceptionTag) {
+        if (learner == null || !learner.isPresent() || question == null || outcomeFraction == null) return Map.of();
+        if (evidence == null) evidence = AttemptEvidence.CAREFUL;
+        if (evidence == AttemptEvidence.SCAFFOLD) return Map.of();
 
         double outcome = Math.max(0.0, Math.min(1.0, outcomeFraction.doubleValue()));
+        boolean correct = outcome >= 0.999;
+        double gain = evidence.gain(tuning);
         LocalDateTime now = LocalDateTime.now();
+        String band = learner.ageBand();
 
         QuestionStats stats = questionStatsRepository.findById(question.getId())
                 .orElseGet(() -> new QuestionStats(question, BigDecimal.valueOf(difficultyPrior(question.getDifficulty()))));
         double beta = stats.getEloDifficulty() != null ? stats.getEloDifficulty().doubleValue() : 0.0;
+        Double expectedSeconds = expectedSeconds(stats);
 
         List<QuestionSubtopic> tags = questionSubtopicRepository.findByQuestionIdWithSubtopic(question.getId());
         if ((tags == null || tags.isEmpty()) && question.getSubtopics() != null) {
@@ -68,22 +130,22 @@ public class MasteryService {
         double sumWeights = 0.0;
         double weightedThetaSum = 0.0;
         Map<QuestionSubtopic, StudentSubtopicMastery> masteryMap = new LinkedHashMap<>();
-
         for (QuestionSubtopic qs : tags) {
             if (qs.getSubtopic() == null) continue;
             double w = qs.getWeight() != null ? qs.getWeight().doubleValue() : 1.0;
-            StudentSubtopicMastery m = masteryRepository
-                    .findByStudentIdAndSubtopicId(student.getId(), qs.getSubtopic().getId())
-                    .orElseGet(() -> new StudentSubtopicMastery(student, qs.getSubtopic()));
+            StudentSubtopicMastery m = findMastery(learner, qs.getSubtopic().getId())
+                    .orElseGet(() -> newMastery(learner, qs.getSubtopic()));
             masteryMap.put(qs, m);
             weightedThetaSum += w * m.getTheta().doubleValue();
             sumWeights += w;
         }
 
         double thetaEff = sumWeights > 0 ? weightedThetaSum / sumWeights : 0.0;
-        double pCorrect = sigmoid(thetaEff - beta);
-        double error = outcome - pCorrect;
+        double error = outcome - sigmoid(thetaEff - beta);
+        boolean tooFastForExit = correct && responseSeconds != null && expectedSeconds != null
+                && responseSeconds < tuning.getExitMinSpeedRatio() * expectedSeconds;
 
+        Map<Integer, SkillUpdate> updates = new LinkedHashMap<>();
         for (Map.Entry<QuestionSubtopic, StudentSubtopicMastery> entry : masteryMap.entrySet()) {
             QuestionSubtopic qs = entry.getKey();
             StudentSubtopicMastery m = entry.getValue();
@@ -91,39 +153,68 @@ public class MasteryService {
             double normalizedW = sumWeights > 0 ? (w / sumWeights) : 1.0;
 
             int attempts = m.getAttempts() != null ? m.getAttempts() : 0;
-            double k = K0 / (1.0 + attempts / 10.0);
-            double newTheta = m.getTheta().doubleValue() + k * normalizedW * error;
-
-            m.setTheta(BigDecimal.valueOf(newTheta).setScale(3, RoundingMode.HALF_UP));
+            double k = K0 / (1.0 + attempts / 10.0) * gain;
+            m.setTheta(BigDecimal.valueOf(m.getTheta().doubleValue() + k * normalizedW * error).setScale(3, RoundingMode.HALF_UP));
             m.setAttempts(attempts + 1);
-            if (outcome >= 0.999) {
+
+            String previousTag = m.getLastMisconceptionTag();
+            int misses = m.getConsecutiveMisses() != null ? m.getConsecutiveMisses() : 0;
+            int streak = m.getConsecutiveCorrect() != null ? m.getConsecutiveCorrect() : 0;
+            double recall = computeRecallProbability(m, now);
+            double hl = m.getHalfLifeDays() != null ? m.getHalfLifeDays().doubleValue() : 1.0;
+            if (correct) {
                 m.setCorrectCount((m.getCorrectCount() != null ? m.getCorrectCount() : 0) + 1);
-                double hl = m.getHalfLifeDays() != null ? m.getHalfLifeDays().doubleValue() : 1.0;
-                if (m.getLastCorrectAt() != null && Duration.between(m.getLastCorrectAt(), now).toHours() >= 12) {
-                    hl = Math.min(365.0, hl * 2.0);
-                }
-                m.setHalfLifeDays(BigDecimal.valueOf(hl).setScale(3, RoundingMode.HALF_UP));
+                misses = 0;
+                if (!tooFastForExit) streak++;
+                hl = Math.min(tuning.halfLifeCap(band), hl * (1.0 + tuning.getCorrectGrowth() * (1.0 - recall)));
                 m.setLastCorrectAt(now);
             } else {
-                double hl = m.getHalfLifeDays() != null ? m.getHalfLifeDays().doubleValue() : 1.0;
-                m.setHalfLifeDays(BigDecimal.valueOf(Math.max(0.25, hl * 0.5)).setScale(3, RoundingMode.HALF_UP));
+                streak = 0;
+                if (evidence == AttemptEvidence.CAREFUL) {
+                    misses++;
+                    if (misconceptionTag != null && !misconceptionTag.isBlank()) m.setLastMisconceptionTag(misconceptionTag);
+                    hl = Math.max(tuning.getMinHalfLifeDays(),
+                            hl * (tuning.getMissBase() + tuning.getMissRecallWeight() * recall));
+                }
             }
+            m.setConsecutiveMisses(misses);
+            m.setConsecutiveCorrect(streak);
+            m.setHalfLifeDays(BigDecimal.valueOf(hl).setScale(3, RoundingMode.HALF_UP));
+            m.setLastResponseSeconds(responseSeconds);
             m.setLastSeenAt(now);
             masteryRepository.save(m);
+            updates.put(qs.getSubtopic().getId(),
+                    new SkillUpdate(qs.getSubtopic().getId(), m.getTheta().doubleValue(), misses, streak, previousTag));
         }
 
         int served = stats.getTimesServed() != null ? stats.getTimesServed() : 0;
-        int correct = stats.getTimesCorrect() != null ? stats.getTimesCorrect() : 0;
-        double newBeta = beta - K_ITEM * error;
-        stats.setEloDifficulty(BigDecimal.valueOf(newBeta).setScale(3, RoundingMode.HALF_UP));
+        int correctCount = stats.getTimesCorrect() != null ? stats.getTimesCorrect() : 0;
+        stats.setEloDifficulty(BigDecimal.valueOf(beta - K_ITEM * gain * error).setScale(3, RoundingMode.HALF_UP));
         stats.setTimesServed(served + 1);
-        if (outcome >= 0.999) stats.setTimesCorrect(correct + 1);
+        if (correct) stats.setTimesCorrect(correctCount + 1);
         if (responseSeconds != null && responseSeconds >= 0) {
-            double oldAvg = stats.getAvgSeconds() != null ? stats.getAvgSeconds().doubleValue() : responseSeconds;
-            double updatedAvg = (oldAvg * served + responseSeconds) / (served + 1.0);
+            // Mean over timed answers only; dividing by times_served let untimed answers drag it to zero.
+            int samples = stats.getResponseSamples() != null ? stats.getResponseSamples() : 0;
+            double oldAvg = stats.getAvgSeconds() != null && samples > 0 ? stats.getAvgSeconds().doubleValue() : 0.0;
+            double updatedAvg = (oldAvg * samples + responseSeconds) / (samples + 1.0);
             stats.setAvgSeconds(BigDecimal.valueOf(updatedAvg).setScale(2, RoundingMode.HALF_UP));
+            stats.setResponseSamples(samples + 1);
         }
         questionStatsRepository.save(stats);
+        return updates;
+    }
+
+    /** The item's typical response time, or null until at least one timed answer exists. */
+    @Transactional(readOnly = true)
+    public Double expectedSeconds(Question question) {
+        if (question == null || question.getId() == null) return null;
+        return questionStatsRepository.findById(question.getId()).map(MasteryService::expectedSeconds).orElse(null);
+    }
+
+    private static Double expectedSeconds(QuestionStats stats) {
+        if (stats == null || stats.getAvgSeconds() == null) return null;
+        int samples = stats.getResponseSamples() != null ? stats.getResponseSamples() : 0;
+        return samples > 0 ? stats.getAvgSeconds().doubleValue() : null;
     }
 
     public double computeRecallProbability(StudentSubtopicMastery mastery, LocalDateTime now) {
@@ -140,19 +231,43 @@ public class MasteryService {
         return masteryRepository.findByStudentIdAndCourseId(studentId, courseId);
     }
 
+    @Transactional(readOnly = true)
+    public List<StudentSubtopicMastery> getMasteryForCourse(Learner learner, Integer courseId) {
+        if (learner == null || courseId == null) return List.of();
+        if (learner.isChild()) {
+            return learner.child().getId() == null ? List.of()
+                    : masteryRepository.findByChildProfileIdAndCourseId(learner.child().getId(), courseId);
+        }
+        return learner.student() == null ? List.of() : getStudentMasteryForCourse(learner.student().getId(), courseId);
+    }
+
+    /** A course is K-3 curriculum when its skills carry developmental bands (V19). */
+    @Transactional(readOnly = true)
+    public boolean isK3Curriculum(Integer courseId) {
+        if (courseId == null) return false;
+        return subtopicRepository.findByCourseId(courseId).stream().anyMatch(s -> s.getBand() != null);
+    }
+
     public boolean shouldIsolateSubtopic(StudentSubtopicMastery mastery) {
         if (mastery == null) return false;
         int attempts = mastery.getAttempts() != null ? mastery.getAttempts() : 0;
         double theta = mastery.getTheta() != null ? mastery.getTheta().doubleValue() : 0.0;
-        return attempts >= 2 && theta <= LOW_MASTERY_THETA_THRESHOLD;
+        return attempts >= 2 && theta <= tuning.getLowMasteryThetaThreshold();
     }
 
     @Transactional(readOnly = true)
     public ParentMasterySummary summarizeParentMastery(Integer studentId, Integer courseId) {
-        List<StudentSubtopicMastery> list = getStudentMasteryForCourse(studentId, courseId);
+        return summarize(getStudentMasteryForCourse(studentId, courseId));
+    }
+
+    @Transactional(readOnly = true)
+    public ParentMasterySummary summarizeParentMastery(Learner learner, Integer courseId) {
+        return summarize(getMasteryForCourse(learner, courseId));
+    }
+
+    private ParentMasterySummary summarize(List<StudentSubtopicMastery> list) {
         List<String> strengths = new ArrayList<>();
         List<String> focusGaps = new ArrayList<>();
-
         for (StudentSubtopicMastery m : list) {
             if (m.getSubtopic() == null) continue;
             String name = m.getSubtopic().getName();
@@ -161,7 +276,7 @@ public class MasteryService {
             double theta = m.getTheta() != null ? m.getTheta().doubleValue() : 0.0;
             if (theta >= 0.25) {
                 strengths.add("Strong grasp of " + name);
-            } else if (theta <= LOW_MASTERY_THETA_THRESHOLD) {
+            } else if (theta <= tuning.getLowMasteryThetaThreshold()) {
                 focusGaps.add("Practicing next: " + name);
             }
         }
@@ -169,6 +284,26 @@ public class MasteryService {
     }
 
     public record ParentMasterySummary(List<String> strengths, List<String> focusGaps) {}
+
+    /** θ₀ for a learner who has never practised this skill. */
+    public double initialTheta(Learner learner, Subtopic subtopic) {
+        return tuning.initialTheta(learner != null ? learner.ageBand() : null, subtopic != null ? subtopic.getBand() : null);
+    }
+
+    private Optional<StudentSubtopicMastery> findMastery(Learner learner, Integer subtopicId) {
+        if (learner.isChild()) {
+            return masteryRepository.findByChildProfileIdAndSubtopicId(learner.child().getId(), subtopicId);
+        }
+        return masteryRepository.findByStudentIdAndSubtopicId(learner.student().getId(), subtopicId);
+    }
+
+    private StudentSubtopicMastery newMastery(Learner learner, Subtopic subtopic) {
+        StudentSubtopicMastery m = learner.isChild()
+                ? StudentSubtopicMastery.forChild(learner.child(), subtopic)
+                : new StudentSubtopicMastery(learner.student(), subtopic);
+        m.setTheta(BigDecimal.valueOf(initialTheta(learner, subtopic)).setScale(3, RoundingMode.HALF_UP));
+        return m;
+    }
 
     public static double sigmoid(double x) {
         return 1.0 / (1.0 + Math.exp(-x));
