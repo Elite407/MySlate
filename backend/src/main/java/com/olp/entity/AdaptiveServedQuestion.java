@@ -73,6 +73,10 @@ public class AdaptiveServedQuestion {
     @Column(name = "attempt_evidence", length = 20)
     private String attemptEvidence;
 
+    /** Disambiguating probe for an ambiguous diagnosis, with its key and candidates; never sent to the child (V22). */
+    @Column(name = "probe_json", columnDefinition = "TEXT")
+    private String probeJson;
+
     @Column(name = "served_at", nullable = false, updatable = false)
     private LocalDateTime servedAt;
 
@@ -122,4 +126,6 @@ public class AdaptiveServedQuestion {
     public void setAnsweredAt(LocalDateTime answeredAt) { this.answeredAt = answeredAt; }
     public String getAttemptEvidence() { return attemptEvidence; }
     public void setAttemptEvidence(String attemptEvidence) { this.attemptEvidence = attemptEvidence; }
+    public String getProbeJson() { return probeJson; }
+    public void setProbeJson(String probeJson) { this.probeJson = probeJson; }
 }

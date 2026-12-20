@@ -1,0 +1,221 @@
+{
+  "version": "k3-rules-v1",
+  "description": "Canonical K-3 misconception rule table (Phase 3.5 Step 4.1). Tags, confidences, micro-skills, parent reasons and child hints. The bug simulators stay in code in both runtimes. Canonical copy: backend/src/main/resources/k3/. Mirror: ai-service/k3/. A checksum test in each suite fails on drift.",
+  "fallbackTag": "CONCEPT_PRACTICE_NEEDED",
+  "countingOnMax": 20,
+  "rules": {
+    "SUBTRACTION_SMALLER_FROM_LARGER": {
+      "domain": "arithmetic",
+      "confidence": 0.95,
+      "microSkill": "2-Digit Subtraction with Regrouping",
+      "parentReason": "In {left} - {right}, each column took the smaller digit from the larger instead of borrowing a ten.",
+      "childHint": "Look at the ones place first. Can we take {onesR} away from {onesL}? Trade 1 ten to get more ones."
+    },
+    "SUBTRACTION_FORGOT_BORROW": {
+      "domain": "arithmetic",
+      "confidence": 0.95,
+      "microSkill": "2-Digit Subtraction with Regrouping",
+      "parentReason": "In {left} - {right}, a ten was traded into the ones place but the tens digit was not made 1 smaller.",
+      "childHint": "Nice trade for the ones! Now count 1 less ten in the tens place."
+    },
+    "SUBTRACTION_BORROW_ACROSS_ZERO": {
+      "domain": "arithmetic",
+      "confidence": 0.95,
+      "microSkill": "Subtraction Across Zero",
+      "parentReason": "In {left} - {right}, the borrow passed through a zero, and the zero became 10 instead of 9.",
+      "childHint": "The zero lent a ten to its neighbour. So it has 9 left, not 10."
+    },
+    "ADDITION_FORGOT_CARRY": {
+      "domain": "arithmetic",
+      "confidence": 0.95,
+      "microSkill": "2-Digit Addition with Regrouping",
+      "parentReason": "In {left} + {right}, a column made 10 or more and the extra ten was not carried.",
+      "childHint": "Add the ones first. When they make a new ten, move it up to the tens place."
+    },
+    "ADDITION_CARRY_CONCATENATED": {
+      "domain": "arithmetic",
+      "confidence": 0.94,
+      "microSkill": "2-Digit Addition with Regrouping",
+      "parentReason": "In {left} + {right}, each column total was written side by side instead of carrying the ten.",
+      "childHint": "Only one digit fits in each place. Carry the extra ten up to the next place."
+    },
+    "AMBIGUOUS_REGROUPING": {
+      "domain": "arithmetic",
+      "confidence": 0.55,
+      "microSkill": "2-Digit Subtraction with Regrouping",
+      "parentReason": "In {left} - {right}, the answer {submitted} fits more than one regrouping slip. A follow-up question will tell them apart.",
+      "childHint": "Let's look at the ones place together. Try this one next."
+    },
+    "OPERATION_CONFUSION": {
+      "domain": "arithmetic",
+      "confidence": 0.93,
+      "microSkill": "Math Sign Check",
+      "parentReason": "For {left} {op} {right}, the child used the opposite operation.",
+      "childHint": "Check the sign in the middle. It tells us what to do."
+    },
+    "PLACE_VALUE_DIGIT_SWAP": {
+      "domain": "arithmetic",
+      "confidence": 0.90,
+      "microSkill": "Tens and Ones Place Value",
+      "parentReason": "The tens and ones digits were swapped ({submitted}).",
+      "childHint": "Which digit is the tens? Which is the ones? Put each in its place."
+    },
+    "PLACE_VALUE_SHIFT": {
+      "domain": "arithmetic",
+      "confidence": 0.88,
+      "microSkill": "Place Value Ones and Tens",
+      "parentReason": "The answer {submitted} is off by a whole place value (ten times too big or too small).",
+      "childHint": "Count the tens and the ones carefully."
+    },
+    "COUNTING_OFF_BY_ONE": {
+      "domain": "arithmetic",
+      "confidence": 0.85,
+      "microSkill": "Number Line Counting",
+      "parentReason": "The answer {submitted} is one away while counting on with small numbers.",
+      "childHint": "You are so close! Count each hop on the number line slowly."
+    },
+    "MULTIPLICATION_ADDED_INSTEAD": {
+      "domain": "arithmetic",
+      "confidence": 0.92,
+      "microSkill": "Multiplication as Equal Groups",
+      "parentReason": "For {left} x {right}, the child added the numbers instead of making equal groups.",
+      "childHint": "Times means equal groups. Make {left} groups of {right}."
+    },
+    "MULTIPLICATION_SKIP_COUNT_SLIP": {
+      "domain": "arithmetic",
+      "confidence": 0.88,
+      "microSkill": "Skip Counting",
+      "parentReason": "For {left} x {right}, the child counted one group too many or too few.",
+      "childHint": "Skip count again and touch each group once."
+    },
+    "DIVISION_MULTIPLIED_INSTEAD": {
+      "domain": "arithmetic",
+      "confidence": 0.92,
+      "microSkill": "Division as Equal Sharing",
+      "parentReason": "For {left} / {right}, the child multiplied instead of sharing into equal groups.",
+      "childHint": "Share means split into equal groups. How many go in each group?"
+    },
+    "DIVISION_GROUP_COUNT_SLIP": {
+      "domain": "arithmetic",
+      "confidence": 0.85,
+      "microSkill": "Division as Equal Sharing",
+      "parentReason": "For {left} / {right}, the child shared into equal groups but miscounted by one.",
+      "childHint": "Share them out one at a time, then count each group again."
+    },
+    "WORD_PROBLEM_WRONG_OPERATION": {
+      "domain": "arithmetic",
+      "confidence": 0.90,
+      "microSkill": "Choosing the Operation in Word Problems",
+      "parentReason": "In the story problem the child used {usedOp} when it called for {neededOp}.",
+      "childHint": "Read the story again. Are things joining, leaving, or being shared?"
+    },
+    "ARITHMETIC_COMPUTATION_SLIP": {
+      "domain": "arithmetic",
+      "confidence": 0.78,
+      "microSkill": "Core Arithmetic Facts",
+      "parentReason": "Computed {submitted} for {left} {op} {right}.",
+      "childHint": "Let's break the numbers into tens and ones and count step by step."
+    },
+    "LETTER_REVERSAL_BD": {
+      "domain": "literacy",
+      "confidence": 0.95,
+      "microSkill": "Letter Discrimination b vs d",
+      "parentReason": "Reversed b and d, writing '{submitted}' for '{correct}'.",
+      "childHint": "Think of the word bed. The b has its belly on the right. The d faces left."
+    },
+    "LETTER_REVERSAL_PQ": {
+      "domain": "literacy",
+      "confidence": 0.94,
+      "microSkill": "Letter Discrimination p vs q",
+      "parentReason": "Reversed p and q, writing '{submitted}' for '{correct}'.",
+      "childHint": "Look at which side the tail hangs down. Trace the letter slowly."
+    },
+    "REAL_WORD_SUBSTITUTION": {
+      "domain": "literacy",
+      "confidence": 0.60,
+      "microSkill": "Reading for Meaning",
+      "parentReason": "Wrote the real word '{submitted}' instead of '{correct}'. It may be a letter reversal or a different word the child knows.",
+      "childHint": "Read the sentence again. Does your word make sense there?"
+    },
+    "SILENT_E_OMISSION": {
+      "domain": "literacy",
+      "confidence": 0.94,
+      "microSkill": "Magic Silent-E Long Vowels",
+      "parentReason": "Dropped the silent e at the end of '{correct}' (wrote '{submitted}').",
+      "childHint": "The vowel says its own name here. What quiet letter sits at the end to help it?"
+    },
+    "DIGRAPH_CONFUSION": {
+      "domain": "literacy",
+      "confidence": 0.90,
+      "microSkill": "Consonant Digraph '{grapheme}'",
+      "parentReason": "Wrote '{written}' where '{correct}' needs the two-letter team '{grapheme}'.",
+      "childHint": "Two letters work as a team here to make one sound. Say the '{grapheme}' sound slowly."
+    },
+    "VOWEL_TEAM_CONFUSION": {
+      "domain": "literacy",
+      "confidence": 0.90,
+      "microSkill": "Vowel Team '{grapheme}'",
+      "parentReason": "Wrote '{written}' where '{correct}' needs the vowel team '{grapheme}'.",
+      "childHint": "Two vowels go walking here. They work together to make one sound."
+    },
+    "PHONETIC_SPELLING": {
+      "domain": "literacy",
+      "confidence": 0.88,
+      "microSkill": "Spelling Patterns",
+      "parentReason": "Spelled by sound: wrote '{written}' for '{grapheme}', which makes that sound in '{correct}'. The sound is right; the spelling pattern is the gap.",
+      "childHint": "You heard the sound just right! This word spells it a special way."
+    },
+    "SHORT_VOWEL_SWAP": {
+      "domain": "literacy",
+      "confidence": 0.89,
+      "microSkill": "Short Vowel Sounds",
+      "parentReason": "Swapped the vowel ('{written}' instead of '{grapheme}') in '{correct}'.",
+      "childHint": "Tap out each sound on your fingers. Listen to the middle sound."
+    },
+    "LETTER_ORDER_TRANSPOSITION": {
+      "domain": "literacy",
+      "confidence": 0.86,
+      "microSkill": "Phoneme Sequencing",
+      "parentReason": "All the right letters, in a swapped order ('{submitted}').",
+      "childHint": "You have the right letters! Say the word slowly and match each sound in order."
+    },
+    "CONCEPT_PRACTICE_NEEDED": {
+      "domain": "any",
+      "confidence": 0.65,
+      "microSkill": "Foundational Skill Practice",
+      "parentReason": "Submitted '{submitted}' while practising {skill}.",
+      "childHint": "Good try! Break it into small steps and check each one slowly."
+    }
+  },
+  "consonantDigraphs": ["th", "ch", "sh", "wh", "ph", "ck"],
+  "vowelTeams": ["ea", "ai", "oa", "ee", "oo"],
+  "phoneticAlternates": [
+    { "grapheme": "ch", "written": "k", "contextPattern": "sch|chr" },
+    { "grapheme": "ch", "written": "c", "contextPattern": "sch|chr" },
+    { "grapheme": "ph", "written": "f", "contextPattern": "ph" },
+    { "grapheme": "ck", "written": "k", "contextPattern": "ck" },
+    { "grapheme": "ck", "written": "c", "contextPattern": "ck" }
+  ],
+  "wordProblemCues": {
+    "add": ["more", "altogether", "in all", "total", "sum", "joined", "gets", "got", "found", "plus", "combined"],
+    "subtract": ["left", "gave away", "gives away", "ate", "fewer", "lost", "flew away", "remain", "minus", "spent", "how many more", "difference", "take away"],
+    "multiply": ["each has", "groups of", "times", "rows of", "every"],
+    "divide": ["share", "shared", "equally", "split", "each get", "per"]
+  },
+  "lexicon": [
+    "a", "am", "an", "and", "at", "be", "bed", "bad", "bag", "bat", "big", "bib", "bid", "bin", "bit", "bob", "bog",
+    "box", "boy", "bud", "bug", "bun", "bus", "but", "by", "can", "cap", "cat", "cub", "cup", "cut", "dab", "dad",
+    "dam", "den", "did", "dig", "dim", "din", "dip", "do", "dog", "dot", "dub", "dud", "dug", "fan", "fat", "fig",
+    "fin", "fit", "fox", "fun", "go", "god", "got", "hat", "hen", "him", "his", "hop", "hot", "hug", "hut", "if",
+    "in", "is", "it", "jam", "jet", "jog", "kid", "kit", "lap", "leg", "let", "lid", "lip", "log", "lot", "mad",
+    "man", "map", "mat", "men", "mob", "mom", "mop", "mud", "mug", "nap", "net", "nod", "not", "nut", "on", "pad",
+    "pan", "pat", "peg", "pen", "pet", "pig", "pin", "pit", "pod", "pop", "pot", "pub", "pup", "quit", "rag",
+    "ram", "rat", "red", "rib", "rid", "rob", "rod", "rub", "rug", "run", "sad", "sat", "set", "sip", "sit", "sob",
+    "sub", "sun", "tab", "tag", "tan", "ten", "tip", "top", "tub", "tug", "up", "us", "van", "web", "wet", "wig",
+    "win", "yes", "yet", "zip", "bake", "bike", "bone", "cake", "cape", "cube", "dime", "dive", "dome", "dude",
+    "kite", "lake", "made", "make", "note", "ride", "rode", "side", "tape", "time", "tube", "bead", "deed", "deep",
+    "feed", "seed", "need", "read", "road", "boat", "goat", "rain", "pail", "bait", "book", "look", "moon", "soon",
+    "ship", "shop", "chip", "chop", "that", "this", "then", "thin", "when", "whip", "back", "duck", "deck", "dock",
+    "pack", "pick", "bark", "dark", "bear", "dear", "bump", "dump", "bent", "dent", "bell", "dell", "bill", "dill"
+  ]
+}

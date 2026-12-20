@@ -3,6 +3,8 @@ package com.olp.controller;
 import com.olp.dto.AdaptiveAnswerRequest;
 import com.olp.dto.AdaptiveAnswerResponse;
 import com.olp.dto.AdaptiveNextQuestionResponse;
+import com.olp.dto.AdaptiveProbeAnswerRequest;
+import com.olp.dto.AdaptiveProbeResponse;
 import com.olp.dto.AdaptiveSessionReportResponse;
 import com.olp.dto.AdaptiveSessionResponse;
 import com.olp.dto.AdaptiveSessionStartRequest;
@@ -58,6 +60,13 @@ public class SlateController {
     public AdaptiveAnswerResponse answer(@AuthenticationPrincipal ChildPrincipal learner, @PathVariable Integer sessionId,
                                          @Valid @RequestBody AdaptiveAnswerRequest request) {
         return adaptiveQuizService.submitAnswerForChild(learner, sessionId, request);
+    }
+
+    /** The follow-up question that tells two possible misconceptions apart. */
+    @PostMapping("/sessions/{sessionId}/probe")
+    public AdaptiveProbeResponse probe(@AuthenticationPrincipal ChildPrincipal learner, @PathVariable Integer sessionId,
+                                       @Valid @RequestBody AdaptiveProbeAnswerRequest request) {
+        return adaptiveQuizService.answerProbeForChild(learner, sessionId, request);
     }
 
     @PostMapping("/sessions/{sessionId}/complete")

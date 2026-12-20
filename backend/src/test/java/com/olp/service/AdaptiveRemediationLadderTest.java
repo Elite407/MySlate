@@ -113,7 +113,7 @@ class AdaptiveRemediationLadderTest {
             boolean right = q.getCorrectAnswer().equals(submitted);
             return new QuestionEvaluationResult(q.getId(), q.getQuestionType(),
                     right ? EvaluationStatus.CORRECT : EvaluationStatus.INCORRECT,
-                    right ? BigDecimal.ONE : BigDecimal.ZERO, BigDecimal.ONE, q.getCorrectAnswer(), submitted, null, "", false);
+                    right ? BigDecimal.ONE : BigDecimal.ZERO, BigDecimal.ONE, submitted, q.getCorrectAnswer(), null, "", false);
         });
         when(llm.diagnoseAdaptiveMistake(any(), any(), any(), any(), any(), any())).thenAnswer(inv -> nextDiagnosis != null
                 ? nextDiagnosis
@@ -346,6 +346,88 @@ class AdaptiveRemediationLadderTest {
 
         answer(first, true, 10);
         assertThrows(IllegalStateException.class, () -> answer(first, true, 10));
+    }
+
+    // ---- 4.3 disambiguating probe ---------------------------------------------------------------------
+
+    @Test
+    void anAmbiguousAnswerIsSettledByItsProbeWithoutCountingOrMovingTheta() {
+        nextDiagnosis = ambiguousWithProbe();
+        Question q = item(subtraction, "MEDIUM");
+        AdaptiveAnswerResponse res = play(q, false, 10);
+        assertEquals("AMBIGUOUS_REGROUPING", res.getMisconceptionTag());
+        assertEquals("What is 43 - 17?", res.getFollowUpProbe());
+        AdaptiveServedQuestion served = store.get(store.size() - 1);
+        assertTrue(served.getProbeJson().contains("\"correctAnswer\":\"26\""), "the key stays server-side");
+        int servedCount = session.getQuestionsServed();
+
+        AdaptiveProbeAnswerRequest probe = new AdaptiveProbeAnswerRequest();
+        probe.setQuestionId(q.getId());
+        probe.setSubmittedAnswer("34");
+        AdaptiveProbeResponse resolved = service.answerProbeForChild(principal, 55, probe);
+
+        assertTrue(resolved.isResolved());
+        assertEquals(K3MisconceptionClassifier.SFL, resolved.getMisconceptionTag());
+        assertEquals("Trade 1 ten to get more ones.", resolved.getGentleHint());
+        assertEquals(K3MisconceptionClassifier.SFL, served.getMisconceptionTag());
+        assertEquals("Each column took the smaller digit.", served.getDiagnosedReason());
+        verify(masteryService).recordMisconception(argThat((MasteryService.Learner l) -> l.child() == child),
+                eq(subtraction.getId()), eq(K3MisconceptionClassifier.SFL));
+        assertEquals(servedCount, session.getQuestionsServed(), "the probe is not a practice item");
+        verify(masteryService, times(1)).recordOutcome(any(MasteryService.Learner.class), any(), any(), any(), any(), any());
+
+        assertThrows(IllegalStateException.class, () -> service.answerProbeForChild(principal, 55, probe),
+                "a probe is answered once");
+    }
+
+    @Test
+    void aProbeAnswerMatchingNoCandidateLeavesTheDiagnosisAmbiguous() {
+        nextDiagnosis = ambiguousWithProbe();
+        Question q = item(subtraction, "MEDIUM");
+        play(q, false, 10);
+        AdaptiveProbeAnswerRequest probe = new AdaptiveProbeAnswerRequest();
+        probe.setQuestionId(q.getId());
+        probe.setSubmittedAnswer("26");
+        AdaptiveProbeResponse res = service.answerProbeForChild(principal, 55, probe);
+        assertFalse(res.isResolved());
+        assertTrue(res.isProbeCorrect());
+        assertEquals("AMBIGUOUS_REGROUPING", res.getMisconceptionTag());
+        verify(masteryService, never()).recordMisconception(any(), any(), any());
+    }
+
+    @Test
+    void distressInAProbeAnswerPausesTheSession() {
+        nextDiagnosis = ambiguousWithProbe();
+        Question q = item(subtraction, "MEDIUM");
+        play(q, false, 10);
+        AdaptiveProbeAnswerRequest probe = new AdaptiveProbeAnswerRequest();
+        probe.setQuestionId(q.getId());
+        probe.setSubmittedAnswer("nobody loves me");
+        AdaptiveProbeResponse res = service.answerProbeForChild(principal, 55, probe);
+        assertTrue(res.isSessionPaused());
+        assertEquals(STATUS_PAUSED, session.getStatus());
+        verify(masteryService, never()).recordMisconception(any(), any(), any());
+    }
+
+    @Test
+    void anItemWithoutAProbeCannotBeProbed() {
+        Question q = item(subtraction, "MEDIUM");
+        play(q, false, 10);
+        AdaptiveProbeAnswerRequest probe = new AdaptiveProbeAnswerRequest();
+        probe.setQuestionId(q.getId());
+        probe.setSubmittedAnswer("1");
+        assertThrows(IllegalStateException.class, () -> service.answerProbeForChild(principal, 55, probe));
+    }
+
+    private static LlmOrchestrationService.DiagnosticResult ambiguousWithProbe() {
+        Map<String, K3MisconceptionClassifier.Candidate> candidates = new LinkedHashMap<>();
+        candidates.put(K3MisconceptionClassifier.SFL, new K3MisconceptionClassifier.Candidate("34", 0.95,
+                "Each column took the smaller digit.", "Trade 1 ten to get more ones."));
+        candidates.put(K3MisconceptionClassifier.FORGOT_BORROW, new K3MisconceptionClassifier.Candidate("36", 0.95,
+                "The tens were not reduced.", "Count 1 less ten."));
+        return new LlmOrchestrationService.DiagnosticResult(false, null, "AMBIGUOUS_REGROUPING", "fits two slips",
+                "2-Digit Subtraction", "Try this one next.", "JAVA_DETERMINISTIC", false, false, 0.55,
+                new K3MisconceptionClassifier.Probe("What is 43 - 17?", "26", candidates));
     }
 
     // ---- helpers ------------------------------------------------------------------------------------

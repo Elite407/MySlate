@@ -26,6 +26,8 @@ public class AdaptiveAnswerResponse {
     private String attemptEvidence;
     /** Two tired answers in a row: the session ended warmly instead of pushing on. */
     private boolean restSuggested;
+    /** One more question that tells two possible misconceptions apart; answer it via the probe endpoint. */
+    private String followUpProbe;
     // No diagnosedReason here: it can name the target word and is parent-facing only (stored on the served item).
 
     public Integer getQuestionId() { return questionId; }
@@ -64,4 +66,6 @@ public class AdaptiveAnswerResponse {
     public void setAttemptEvidence(String attemptEvidence) { this.attemptEvidence = attemptEvidence; }
     public boolean isRestSuggested() { return restSuggested; }
     public void setRestSuggested(boolean restSuggested) { this.restSuggested = restSuggested; }
+    public String getFollowUpProbe() { return followUpProbe; }
+    public void setFollowUpProbe(String followUpProbe) { this.followUpProbe = followUpProbe; }
 }

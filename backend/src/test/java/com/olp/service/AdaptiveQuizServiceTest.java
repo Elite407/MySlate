@@ -357,8 +357,8 @@ class AdaptiveQuizServiceTest {
         Subtopic readingSkill = new Subtopic(course, null, "Silent E", "silent-e");
         readingSkill.setId(302);
 
-        Question qMiss1 = numerical(501, "What is 42 - 17?", "25", subtractionSkill);
-        Question qMiss2 = numerical(502, "What is 53 - 28?", "25", subtractionSkill);
+        Question qMiss1 = numerical(501, "What is 42 - 18?", "24", subtractionSkill);
+        Question qMiss2 = numerical(502, "What is 53 - 27?", "26", subtractionSkill);
         Question qDrill1 = numerical(503, "What is 31 - 14?", "17", subtractionSkill);
         Question qDrill2 = numerical(505, "What is 62 - 35?", "27", subtractionSkill);
         Question qOther = new Question();
@@ -398,11 +398,11 @@ class AdaptiveQuizServiceTest {
         for (Question q : List.of(qMiss1, qMiss2, qDrill1, qDrill2)) {
             when(questionRepository.findById(q.getId())).thenReturn(Optional.of(q));
         }
-        gradeWrong(qMiss1, "35");
-        gradeWrong(qMiss2, "35");
+        gradeWrong(qMiss1, "36");
+        gradeWrong(qMiss2, "34");
 
         // Miss #1 diagnoses SUBTRACTION_SMALLER_FROM_LARGER; one miss is not enough evidence to isolate
-        AdaptiveAnswerResponse resp1 = adaptiveQuizService.submitAnswer(student, 55, answer(501, "35", 9));
+        AdaptiveAnswerResponse resp1 = adaptiveQuizService.submitAnswer(student, 55, answer(501, "36", 9));
         assertEquals("SUBTRACTION_SMALLER_FROM_LARGER", resp1.getMisconceptionTag());
         assertFalse(resp1.isRemediationMode());
         assertEquals(0, resp1.getRemediationLevel());
@@ -410,7 +410,7 @@ class AdaptiveQuizServiceTest {
         assertNotNull(resp1.getGentleHint());
 
         // Miss #2 on the same skill isolates it (per-skill streak >= 2)
-        AdaptiveAnswerResponse resp2 = adaptiveQuizService.submitAnswer(student, 55, answer(502, "35", 9));
+        AdaptiveAnswerResponse resp2 = adaptiveQuizService.submitAnswer(student, 55, answer(502, "34", 9));
         assertTrue(resp2.isRemediationMode());
         assertEquals(AdaptiveQuizService.LEVEL_ISOLATE, resp2.getRemediationLevel());
         assertEquals(2, resp2.getConsecutiveMisses());
@@ -481,7 +481,7 @@ class AdaptiveQuizServiceTest {
     private void gradeWrong(Question q, String submitted) {
         when(autoGradingService.evaluateQuestion(q, submitted)).thenReturn(
                 new QuestionEvaluationResult(q.getId(), q.getQuestionType(), EvaluationStatus.INCORRECT,
-                        BigDecimal.ZERO, BigDecimal.ONE, q.getCorrectAnswer(), submitted, null, "Try again", false));
+                        BigDecimal.ZERO, BigDecimal.ONE, submitted, q.getCorrectAnswer(), null, "Try again", false));
     }
 
     private void gradeRight(Question q) {

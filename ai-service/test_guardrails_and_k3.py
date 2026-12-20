@@ -59,7 +59,7 @@ class TestGuardrailsAndK3Diagnostics(unittest.TestCase):
             self.assertEqual(bad_tok.status_code, 401)
 
             # Valid v2 token, signed over the exact body bytes sent, accepted
-            body = b'{"questionText": "42 - 17", "submittedAnswer": "35", "correctAnswer": "25"}'
+            body = b'{"questionText": "42 - 18", "submittedAnswer": "36", "correctAnswer": "24"}'
             token = compute_service_token(secret, "POST", "/adaptive/diagnose-mistake", body)
             ok_resp = self.client.post(
                 "/adaptive/diagnose-mistake",
@@ -142,15 +142,15 @@ class TestGuardrailsAndK3Diagnostics(unittest.TestCase):
         # deliberate Tier-1 calls cannot change the outcome.
         before = ROUTING_TELEMETRY.snapshot()
         with patch.dict(os.environ, {"AI_MOCK_ONLY": "1"}):
-            # 1. Borrowing smaller-from-larger: 42 - 17 -> 35
-            sub_bug = diagnose_k3_mistake("What is 42 - 17?", "35", "25", skill_name="2-Digit Subtraction")
+            # 1. Borrowing smaller-from-larger: 42 - 18 -> 36 (42 - 17 -> 35 is ambiguous; see test_k3_rules)
+            sub_bug = diagnose_k3_mistake("What is 42 - 18?", "36", "24", skill_name="2-Digit Subtraction")
             self.assertEqual(sub_bug["misconceptionTag"], "SUBTRACTION_SMALLER_FROM_LARGER")
             self.assertEqual(sub_bug["tier"], "TIER_0_DETERMINISTIC")
             self.assertFalse(sub_bug["llmCalled"])
-            self.assertNotIn("25", sub_bug["gentleHint"])
+            self.assertNotIn("24", sub_bug["gentleHint"])
 
             # Cache hit on repeat
-            sub_bug_repeat = diagnose_k3_mistake("What is 42 - 17?", "35", "25", skill_name="2-Digit Subtraction")
+            sub_bug_repeat = diagnose_k3_mistake("What is 42 - 18?", "36", "24", skill_name="2-Digit Subtraction")
             self.assertEqual(sub_bug_repeat["tier"], "TIER_0_CACHE")
             self.assertFalse(sub_bug_repeat["llmCalled"])
 
