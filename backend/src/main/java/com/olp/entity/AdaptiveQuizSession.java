@@ -64,7 +64,12 @@ public class AdaptiveQuizSession {
     @Column(name = "isolation_miss_count", nullable = false)
     private Integer isolationMissCount = 0;
 
-    /** Backing column for optimistic locking; promoted to {@code @Version} with conflict handling in Step 3.7. */
+    /** Skill the remediation ladder climbs back to; {@code isolatedSubtopicId} is the current drill target (V21). */
+    @Column(name = "ladder_root_subtopic_id")
+    private Integer ladderRootSubtopicId;
+
+    /** Optimistic lock: two concurrent "next" or "answer" calls cannot both commit (Step 3.7). */
+    @Version
     @Column(name = "version", nullable = false)
     private Long version = 0L;
 
@@ -131,6 +136,8 @@ public class AdaptiveQuizSession {
     public void setRemediationLevel(Integer remediationLevel) { this.remediationLevel = remediationLevel; }
     public Integer getIsolationMissCount() { return isolationMissCount; }
     public void setIsolationMissCount(Integer isolationMissCount) { this.isolationMissCount = isolationMissCount; }
+    public Integer getLadderRootSubtopicId() { return ladderRootSubtopicId; }
+    public void setLadderRootSubtopicId(Integer ladderRootSubtopicId) { this.ladderRootSubtopicId = ladderRootSubtopicId; }
     public Long getVersion() { return version; }
     public void setVersion(Long version) { this.version = version; }
 }

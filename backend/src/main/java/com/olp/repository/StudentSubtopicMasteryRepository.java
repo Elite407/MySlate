@@ -15,4 +15,10 @@ public interface StudentSubtopicMasteryRepository extends JpaRepository<StudentS
 
     @Query("SELECT m FROM StudentSubtopicMastery m WHERE m.student.id = :studentId AND m.subtopic.id = :subtopicId")
     Optional<StudentSubtopicMastery> findByStudentIdAndSubtopicId(@Param("studentId") Integer studentId, @Param("subtopicId") Integer subtopicId);
+
+    @Query("SELECT m FROM StudentSubtopicMastery m JOIN FETCH m.subtopic WHERE m.childProfile.id = :childId AND m.subtopic.course.id = :courseId")
+    List<StudentSubtopicMastery> findByChildProfileIdAndCourseId(@Param("childId") Integer childId, @Param("courseId") Integer courseId);
+
+    @Query("SELECT m FROM StudentSubtopicMastery m WHERE m.childProfile.id = :childId AND m.subtopic.id = :subtopicId")
+    Optional<StudentSubtopicMastery> findByChildProfileIdAndSubtopicId(@Param("childId") Integer childId, @Param("subtopicId") Integer subtopicId);
 }

@@ -18,6 +18,8 @@ import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -83,6 +85,8 @@ class AdaptiveQuizServiceTest {
         AdaptiveServedQuestion prev = new AdaptiveServedQuestion();
         prev.setQuestion(q1);
         prev.setOrderIndex(1);
+        prev.setAnsweredAt(LocalDateTime.now());
+        session.setQuestionsServed(1);
 
         when(sessionRepository.findByIdAndStudentId(55, 1)).thenReturn(Optional.of(session));
         when(servedRepository.findBySessionIdOrderByOrderIndex(55)).thenReturn(List.of(prev));
@@ -161,13 +165,18 @@ class AdaptiveQuizServiceTest {
         stats.setEloDifficulty(new BigDecimal("0.40"));
 
         session.setQuestionsServed(4);
+        List<AdaptiveServedQuestion> store = new ArrayList<>();
         when(sessionRepository.findByIdAndStudentId(55, 1)).thenReturn(Optional.of(session));
-        when(servedRepository.findBySessionIdOrderByOrderIndex(55)).thenReturn(List.of());
+        when(servedRepository.findBySessionIdOrderByOrderIndex(55)).thenAnswer(inv -> new ArrayList<>(store));
         when(questionRepository.findAdaptiveEligibleQuestionsByCourseId(10)).thenReturn(List.of(dueQ));
         when(masteryService.getStudentMasteryForCourse(1, 10)).thenReturn(List.of(lowRecallMastery));
         when(masteryService.computeRecallProbability(eq(lowRecallMastery), any(LocalDateTime.class))).thenReturn(0.45);
         when(questionStatsRepository.findById(301)).thenReturn(Optional.of(stats));
-        when(servedRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(servedRepository.save(any())).thenAnswer(inv -> {
+            AdaptiveServedQuestion sq = inv.getArgument(0);
+            if (!store.contains(sq)) store.add(sq);
+            return sq;
+        });
 
         AdaptiveNextQuestionResponse dueResp = adaptiveQuizService.getNextQuestion(student, 55);
         assertEquals("DUE_REVIEW", dueResp.getSourceTag());
@@ -192,8 +201,16 @@ class AdaptiveQuizServiceTest {
         assertTrue(ansResp.isSessionCompleted());
         assertEquals("CORRECT", ansResp.getEvaluationStatus());
         assertEquals(new BigDecimal("2.00"), ansResp.getAwardedMarks());
-        verify(masteryService).recordOutcome(eq(student), eq(dueQ), eq(new BigDecimal("1.0000")), eq(12));
+        verify(masteryService).recordOutcome(argThat(l -> l.student() == student), eq(dueQ), eq(new BigDecimal("1.0000")),
+                eq(12), eq(AttemptEvidence.CAREFUL), isNull());
         verify(quizAttemptAnswerRepository).save(any(QuizAttemptAnswer.class));
+        assertEquals("CAREFUL", ansResp.getAttemptEvidence());
+        assertEquals(0, ansResp.getRemediationLevel());
+
+        // 3.7: the same answer cannot be submitted twice
+        session.setStatus("IN_PROGRESS");
+        assertThrows(IllegalStateException.class, () -> adaptiveQuizService.submitAnswer(student, 55, ansReq));
+        session.setStatus("COMPLETED");
 
         // completeSession & non-IN_PROGRESS guard on getNextQuestion
         AdaptiveSessionReportResponse report = adaptiveQuizService.completeSession(student, 55);
@@ -265,6 +282,7 @@ class AdaptiveQuizServiceTest {
         AdaptiveServedQuestion lastSame = new AdaptiveServedQuestion();
         lastSame.setQuestion(sameSubQ);
         lastSame.setOrderIndex(1);
+        lastSame.setAnsweredAt(LocalDateTime.now());
 
         StudentSubtopicMastery highRecall = new StudentSubtopicMastery();
         highRecall.setSubtopic(s1);
@@ -310,6 +328,10 @@ class AdaptiveQuizServiceTest {
         ansReq.setQuestionId(403);
         ansReq.setSubmittedAnswer("B");
         ansReq.setResponseSeconds(5);
+        AdaptiveServedQuestion servedUntagged = new AdaptiveServedQuestion();
+        servedUntagged.setQuestion(untaggedQ);
+        servedUntagged.setOrderIndex(1);
+        when(servedRepository.findBySessionIdOrderByOrderIndex(55)).thenReturn(List.of(servedUntagged));
         when(questionRepository.findById(403)).thenReturn(Optional.of(untaggedQ));
         when(autoGradingService.evaluateQuestion(untaggedQ, "B")).thenReturn(
                 new QuestionEvaluationResult(403, QuestionType.MULTIPLE_CHOICE, EvaluationStatus.INCORRECT,
@@ -319,37 +341,26 @@ class AdaptiveQuizServiceTest {
         assertFalse(ansNotDone.isSessionCompleted());
         assertEquals(BigDecimal.ONE, ansNotDone.getMaxMarks());
         assertEquals(BigDecimal.ZERO, ansNotDone.getAwardedMarks());
-        verify(masteryService).recordOutcome(eq(student), eq(untaggedQ), eq(new BigDecimal("0.0000")), eq(5));
+        verify(masteryService).recordOutcome(argThat(l -> l.student() == student), eq(untaggedQ), eq(new BigDecimal("0.0000")),
+                eq(5), eq(AttemptEvidence.CAREFUL), any());
+        assertEquals(1, ansNotDone.getConsecutiveMisses());
+
+        // 3.7: an item that was never served in this session cannot be answered
+        when(servedRepository.findBySessionIdOrderByOrderIndex(55)).thenReturn(List.of());
+        assertThrows(IllegalStateException.class, () -> adaptiveQuizService.submitAnswer(student, 55, ansReq));
     }
 
     @Test
-    void testThreeStageMisconceptionDiagnosisAndSubtopicIsolationOverride() {
+    void testThreeStageMisconceptionDiagnosisIsolationAndHysteresisExit() {
         Subtopic subtractionSkill = new Subtopic(course, null, "2-Digit Subtraction", "two-digit-subtraction");
         subtractionSkill.setId(301);
         Subtopic readingSkill = new Subtopic(course, null, "Silent E", "silent-e");
         readingSkill.setId(302);
 
-        Question qMiss1 = new Question();
-        qMiss1.setId(501);
-        qMiss1.setQuestionType(QuestionType.NUMERICAL);
-        qMiss1.setQuestionText("What is 42 - 17?");
-        qMiss1.setCorrectAnswer("25");
-        qMiss1.setSubtopics(List.of(new QuestionSubtopic(qMiss1, subtractionSkill, BigDecimal.ONE, "MANUAL")));
-
-        Question qMiss2 = new Question();
-        qMiss2.setId(502);
-        qMiss2.setQuestionType(QuestionType.NUMERICAL);
-        qMiss2.setQuestionText("What is 53 - 28?");
-        qMiss2.setCorrectAnswer("25");
-        qMiss2.setSubtopics(List.of(new QuestionSubtopic(qMiss2, subtractionSkill, BigDecimal.ONE, "MANUAL")));
-
-        Question qDrillIsolated = new Question();
-        qDrillIsolated.setId(503);
-        qDrillIsolated.setQuestionType(QuestionType.NUMERICAL);
-        qDrillIsolated.setQuestionText("What is 31 - 14?");
-        qDrillIsolated.setCorrectAnswer("17");
-        qDrillIsolated.setSubtopics(List.of(new QuestionSubtopic(qDrillIsolated, subtractionSkill, BigDecimal.ONE, "MANUAL")));
-
+        Question qMiss1 = numerical(501, "What is 42 - 17?", "25", subtractionSkill);
+        Question qMiss2 = numerical(502, "What is 53 - 28?", "25", subtractionSkill);
+        Question qDrill1 = numerical(503, "What is 31 - 14?", "17", subtractionSkill);
+        Question qDrill2 = numerical(505, "What is 62 - 35?", "27", subtractionSkill);
         Question qOther = new Question();
         qOther.setId(504);
         qOther.setQuestionType(QuestionType.MULTIPLE_CHOICE);
@@ -357,83 +368,88 @@ class AdaptiveQuizServiceTest {
         qOther.setCorrectAnswer("cake");
         qOther.setSubtopics(List.of(new QuestionSubtopic(qOther, readingSkill, BigDecimal.ONE, "MANUAL")));
 
-        AdaptiveServedQuestion served1 = new AdaptiveServedQuestion();
-        served1.setSession(session);
-        served1.setQuestion(qMiss1);
-        served1.setOrderIndex(1);
-
-        AdaptiveServedQuestion served2 = new AdaptiveServedQuestion();
-        served2.setSession(session);
-        served2.setQuestion(qMiss2);
-        served2.setOrderIndex(2);
+        List<AdaptiveServedQuestion> store = new ArrayList<>();
+        for (Question q : List.of(qMiss1, qMiss2)) {
+            AdaptiveServedQuestion sq = new AdaptiveServedQuestion();
+            sq.setSession(session);
+            sq.setQuestion(q);
+            sq.setOrderIndex(store.size() + 1);
+            store.add(sq);
+        }
 
         QuizAttempt attempt = new QuizAttempt();
         attempt.setId(80);
         session.setAttempt(attempt);
-        session.setQuestionsServed(1);
-        session.setTargetLength(6);
+        session.setQuestionsServed(2);
+        session.setTargetLength(8);
 
+        FakeSkills skills = new FakeSkills();
         when(sessionRepository.findByIdAndStudentId(55, 1)).thenReturn(Optional.of(session));
-        when(servedRepository.findBySessionIdOrderByOrderIndex(55)).thenReturn(List.of(served1), List.of(served1, served2), List.of(served1, served2));
-        when(questionRepository.findById(501)).thenReturn(Optional.of(qMiss1));
-        when(autoGradingService.evaluateQuestion(qMiss1, "35")).thenReturn(
-                new QuestionEvaluationResult(501, QuestionType.NUMERICAL, EvaluationStatus.INCORRECT,
-                        BigDecimal.ZERO, BigDecimal.ONE, "25", "35", null, "Try again", false));
-        when(masteryService.getStudentMasteryForCourse(1, 10)).thenReturn(List.of());
-        when(servedRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(servedRepository.findBySessionIdOrderByOrderIndex(55)).thenAnswer(inv -> new ArrayList<>(store));
+        when(servedRepository.save(any())).thenAnswer(inv -> {
+            AdaptiveServedQuestion sq = inv.getArgument(0);
+            if (!store.contains(sq)) store.add(sq);
+            return sq;
+        });
         when(sessionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(masteryService.getStudentMasteryForCourse(1, 10)).thenReturn(List.of());
+        when(masteryService.recordOutcome(any(MasteryService.Learner.class), any(), any(), any(), any(), any()))
+                .thenAnswer(skills::record);
+        for (Question q : List.of(qMiss1, qMiss2, qDrill1, qDrill2)) {
+            when(questionRepository.findById(q.getId())).thenReturn(Optional.of(q));
+        }
+        gradeWrong(qMiss1, "35");
+        gradeWrong(qMiss2, "35");
 
-        // Miss #1 diagnoses SUBTRACTION_SMALLER_FROM_LARGER
-        AdaptiveAnswerRequest req1 = new AdaptiveAnswerRequest();
-        req1.setQuestionId(501);
-        req1.setSubmittedAnswer("35");
-        AdaptiveAnswerResponse resp1 = adaptiveQuizService.submitAnswer(student, 55, req1);
-
+        // Miss #1 diagnoses SUBTRACTION_SMALLER_FROM_LARGER; one miss is not enough evidence to isolate
+        AdaptiveAnswerResponse resp1 = adaptiveQuizService.submitAnswer(student, 55, answer(501, "35", 9));
         assertEquals("SUBTRACTION_SMALLER_FROM_LARGER", resp1.getMisconceptionTag());
         assertFalse(resp1.isRemediationMode());
+        assertEquals(0, resp1.getRemediationLevel());
         assertEquals(1, resp1.getConsecutiveMisses());
         assertNotNull(resp1.getGentleHint());
 
-        // Miss #2 triggers Subtopic Isolation Mode (consecutiveMisses >= 2)
-        session.setQuestionsServed(2);
-        when(questionRepository.findById(502)).thenReturn(Optional.of(qMiss2));
-        when(autoGradingService.evaluateQuestion(qMiss2, "35")).thenReturn(
-                new QuestionEvaluationResult(502, QuestionType.NUMERICAL, EvaluationStatus.INCORRECT,
-                        BigDecimal.ZERO, BigDecimal.ONE, "25", "35", null, "Try again", false));
-
-        AdaptiveAnswerRequest req2 = new AdaptiveAnswerRequest();
-        req2.setQuestionId(502);
-        req2.setSubmittedAnswer("35");
-        AdaptiveAnswerResponse resp2 = adaptiveQuizService.submitAnswer(student, 55, req2);
-
+        // Miss #2 on the same skill isolates it (per-skill streak >= 2)
+        AdaptiveAnswerResponse resp2 = adaptiveQuizService.submitAnswer(student, 55, answer(502, "35", 9));
         assertTrue(resp2.isRemediationMode());
+        assertEquals(AdaptiveQuizService.LEVEL_ISOLATE, resp2.getRemediationLevel());
         assertEquals(2, resp2.getConsecutiveMisses());
         assertEquals(301, session.getIsolatedSubtopicId());
+        assertEquals(301, session.getLadderRootSubtopicId());
 
-        // Next question overrides diverseCandidates and locks onto isolated subtractionSkill (503) instead of switching to readingSkill (504)
+        // Next question locks onto the isolated skill instead of switching to reading
         when(questionRepository.findAdaptiveEligibleQuestionsByCourseId(10))
-                .thenReturn(List.of(qMiss1, qMiss2, qDrillIsolated, qOther));
+                .thenReturn(List.of(qMiss1, qMiss2, qDrill1, qDrill2, qOther));
         when(questionStatsRepository.findById(any())).thenReturn(Optional.empty());
-
         AdaptiveNextQuestionResponse isolatedNext = adaptiveQuizService.getNextQuestion(student, 55);
-        assertEquals(503, isolatedNext.getQuestionId());
-        assertEquals("REMEDIATION_ISOLATION", isolatedNext.getSourceTag());
+        assertEquals(AdaptiveQuizService.SOURCE_ISOLATION, isolatedNext.getSourceTag());
         assertTrue(Boolean.TRUE.equals(isolatedNext.getRemediationMode()));
+        assertEquals(1, isolatedNext.getRemediationLevel());
+        Question firstDrill = isolatedNext.getQuestionId() == 503 ? qDrill1 : qDrill2;
+        Question secondDrill = firstDrill == qDrill1 ? qDrill2 : qDrill1;
 
-        // Correct answer resets consecutive misses and exits isolation mode
-        session.setQuestionsServed(3);
-        when(questionRepository.findById(503)).thenReturn(Optional.of(qDrillIsolated));
-        when(autoGradingService.evaluateQuestion(qDrillIsolated, "17")).thenReturn(
-                new QuestionEvaluationResult(503, QuestionType.NUMERICAL, EvaluationStatus.CORRECT,
-                        BigDecimal.ONE, BigDecimal.ONE, "17", "17", null, "Great!", false));
+        // 3.7: asking again before answering returns the same pending item and serves nothing new
+        int servedBefore = session.getQuestionsServed();
+        assertEquals(isolatedNext.getQuestionId(), adaptiveQuizService.getNextQuestion(student, 55).getQuestionId());
+        assertEquals(servedBefore, session.getQuestionsServed());
 
-        AdaptiveAnswerRequest req3 = new AdaptiveAnswerRequest();
-        req3.setQuestionId(503);
-        req3.setSubmittedAnswer("17");
-        AdaptiveAnswerResponse resp3 = adaptiveQuizService.submitAnswer(student, 55, req3);
-
-        assertFalse(resp3.isRemediationMode());
+        // 3.3: ONE correct answer no longer exits isolation (the old single-correct contract is inverted)
+        gradeRight(firstDrill);
+        AdaptiveAnswerResponse resp3 = adaptiveQuizService.submitAnswer(student, 55,
+                answer(firstDrill.getId(), firstDrill.getCorrectAnswer(), 10));
+        assertTrue(resp3.isRemediationMode(), "a single correct answer is not mastery");
         assertEquals(0, resp3.getConsecutiveMisses());
+
+        // A second considered correct answer with theta above the -0.20 exit band leaves the ladder
+        AdaptiveNextQuestionResponse second = adaptiveQuizService.getNextQuestion(student, 55);
+        assertEquals(secondDrill.getId(), second.getQuestionId());
+        gradeRight(secondDrill);
+        AdaptiveAnswerResponse resp4 = adaptiveQuizService.submitAnswer(student, 55,
+                answer(secondDrill.getId(), secondDrill.getCorrectAnswer(), 10));
+        assertFalse(resp4.isRemediationMode());
+        assertEquals(0, resp4.getRemediationLevel());
+        assertNull(session.getIsolatedSubtopicId());
+        assertFalse(session.getRemediationMode());
 
         // Complete session populates Parent summary
         when(masteryService.summarizeParentMastery(1, 10)).thenReturn(
@@ -442,5 +458,72 @@ class AdaptiveQuizServiceTest {
         assertEquals(List.of("Strong grasp of Silent E"), report.getStrengthsSummary());
         assertEquals(List.of("Practicing next: 2-Digit Subtraction"), report.getFocusGapsSummary());
         assertTrue(report.getDiagnosedMisconceptions().contains("SUBTRACTION_SMALLER_FROM_LARGER"));
+    }
+
+    static Question numerical(int id, String text, String answer, Subtopic skill) {
+        Question q = new Question();
+        q.setId(id);
+        q.setQuestionType(QuestionType.NUMERICAL);
+        q.setQuestionText(text);
+        q.setCorrectAnswer(answer);
+        q.setSubtopics(List.of(new QuestionSubtopic(q, skill, BigDecimal.ONE, "MANUAL")));
+        return q;
+    }
+
+    static AdaptiveAnswerRequest answer(int questionId, String text, Integer seconds) {
+        AdaptiveAnswerRequest req = new AdaptiveAnswerRequest();
+        req.setQuestionId(questionId);
+        req.setSubmittedAnswer(text);
+        req.setResponseSeconds(seconds);
+        return req;
+    }
+
+    private void gradeWrong(Question q, String submitted) {
+        when(autoGradingService.evaluateQuestion(q, submitted)).thenReturn(
+                new QuestionEvaluationResult(q.getId(), q.getQuestionType(), EvaluationStatus.INCORRECT,
+                        BigDecimal.ZERO, BigDecimal.ONE, q.getCorrectAnswer(), submitted, null, "Try again", false));
+    }
+
+    private void gradeRight(Question q) {
+        when(autoGradingService.evaluateQuestion(q, q.getCorrectAnswer())).thenReturn(
+                new QuestionEvaluationResult(q.getId(), q.getQuestionType(), EvaluationStatus.CORRECT,
+                        BigDecimal.ONE, BigDecimal.ONE, q.getCorrectAnswer(), q.getCorrectAnswer(), null, "Great!", false));
+    }
+
+    /**
+     * Stands in for MasteryService's per-skill bookkeeping: careful misses extend the miss streak, any
+     * correct answer extends the correct streak, and theta moves 0.1 per answer.
+     */
+    static class FakeSkills {
+        final Map<Integer, double[]> state = new HashMap<>(); // theta, misses, correct
+        final Map<Integer, String> lastTag = new HashMap<>();
+
+        void set(int subtopicId, double theta) {
+            state.computeIfAbsent(subtopicId, k -> new double[]{0, 0, 0})[0] = theta;
+        }
+
+        Map<Integer, MasteryService.SkillUpdate> record(org.mockito.invocation.InvocationOnMock inv) {
+            Question q = inv.getArgument(1);
+            boolean correct = ((BigDecimal) inv.getArgument(2)).doubleValue() >= 0.999;
+            AttemptEvidence evidence = inv.getArgument(4);
+            String tag = inv.getArgument(5);
+            Map<Integer, MasteryService.SkillUpdate> out = new LinkedHashMap<>();
+            for (QuestionSubtopic qs : q.getSubtopics() != null ? q.getSubtopics() : List.<QuestionSubtopic>of()) {
+                int id = qs.getSubtopic().getId();
+                double[] st = state.computeIfAbsent(id, k -> new double[]{0, 0, 0});
+                String previous = lastTag.get(id);
+                if (correct) {
+                    st[0] += 0.1; st[1] = 0; st[2]++;
+                } else {
+                    st[0] -= 0.1; st[2] = 0;
+                    if (evidence == AttemptEvidence.CAREFUL) {
+                        st[1]++;
+                        if (tag != null) lastTag.put(id, tag);
+                    }
+                }
+                out.put(id, new MasteryService.SkillUpdate(id, st[0], (int) st[1], (int) st[2], previous));
+            }
+            return out;
+        }
     }
 }

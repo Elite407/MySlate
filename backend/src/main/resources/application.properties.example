@@ -115,3 +115,13 @@ app.ai.service-secret=${AI_SERVICE_SECRET:}
 app.child-session.ttl-minutes=${CHILD_SESSION_TTL_MINUTES:90}
 # Fail startup if the users.role CHECK constraint rejects a role the code writes (PostgreSQL only).
 app.schema.role-guard.enabled=${SCHEMA_ROLE_GUARD_ENABLED:true}
+
+# K-3 adaptive engine (Phase 3.5 Step 3). Defaults live in K3TuningProperties; override any of them
+# here so eval/ can sweep them without a code change. Examples:
+# app.k3.band-offset[4-5]=-0.60
+# app.k3.p-star[6-7]=0.80
+# app.k3.isolation-miss-threshold=2
+# app.k3.exit-theta-threshold=-0.20
+# app.k3.fatigue-session-minutes=10
+# app.k3.ladder-step-down-misses=3
+# app.k3.half-life-cap-days[8-9]=90

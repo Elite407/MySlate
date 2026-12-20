@@ -130,7 +130,7 @@ class AdaptiveQuizChildSafetyTest {
         assertEquals(AdaptiveQuizService.STATUS_PAUSED, session.getStatus());
         verify(childSafetyService).record(child, session, ChildSafetyEvent.CATEGORY_CHILD_DISTRESS);
         verifyNoInteractions(autoGradingService, llm);
-        verify(masteryService, never()).recordOutcome(any(), any(), any(), any());
+        verify(masteryService, never()).recordOutcome(any(MasteryService.Learner.class), any(), any(), any(), any(), any());
         verify(quizAttemptAnswerRepository, never()).save(any());
         assertNull(served.getSubmittedAnswer(), "the child's words are not stored");
         assertNotNull(served.getAnsweredAt());
@@ -161,7 +161,7 @@ class AdaptiveQuizChildSafetyTest {
         assertEquals(AdaptiveQuizService.STATUS_IN_PROGRESS, session.getStatus());
         verify(childSafetyService).record(child, session, ChildSafetyEvent.CATEGORY_PROMPT_INJECTION);
         verifyNoInteractions(autoGradingService);
-        verify(masteryService, never()).recordOutcome(any(), any(), any(), any());
+        verify(masteryService, never()).recordOutcome(any(MasteryService.Learner.class), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -220,6 +220,8 @@ class AdaptiveQuizChildSafetyTest {
         assertTrue(res.isSessionPaused());
         assertEquals(AdaptiveQuizService.STATUS_PAUSED, session.getStatus());
         verify(childSafetyService).record(child, session, ChildSafetyEvent.CATEGORY_CHILD_DISTRESS);
+        // Diagnosis now runs before the mastery update, so AI-raised distress counts nothing against the child
+        verify(masteryService, never()).recordOutcome(any(MasteryService.Learner.class), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -228,6 +230,8 @@ class AdaptiveQuizChildSafetyTest {
         answer("25", 99_999);
         assertNull(served.getResponseSeconds());
         assertEquals(new BigDecimal("1.0000"), served.getOutcomeFraction());
-        verify(masteryService).recordOutcome(eq(learnerUser), eq(question), any(), isNull());
+        // The child's own profile owns the mastery update, never the users row
+        verify(masteryService).recordOutcome(argThat(l -> l.child() == child && l.student() == null), eq(question), any(),
+                isNull(), eq(AttemptEvidence.CAREFUL), isNull());
     }
 }

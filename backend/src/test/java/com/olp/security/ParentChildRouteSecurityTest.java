@@ -11,6 +11,7 @@ import com.olp.entity.User;
 import com.olp.repository.ChildProfileRepository;
 import com.olp.repository.ChildSafetyEventRepository;
 import com.olp.repository.UserRepository;
+import com.olp.service.AdaptiveQuizService;
 import com.olp.service.ChildProfileService;
 import com.olp.service.ChildSafetyService;
 import org.junit.jupiter.api.BeforeEach;
@@ -68,6 +69,7 @@ class ParentChildRouteSecurityTest {
             return filter;
         }
         @Bean ChildSafetyEventRepository childSafetyEventRepository() { return mock(ChildSafetyEventRepository.class); }
+        @Bean AdaptiveQuizService adaptiveQuizService() { return mock(AdaptiveQuizService.class); }
         @Bean ChildSafetyService childSafetyService(ChildSafetyEventRepository events) { return new ChildSafetyService(events); }
         @Bean ChildProfileService childProfileService(ChildProfileRepository children, JwtUtil jwtUtil) {
             return new ChildProfileService(children, new BCryptPasswordEncoder(4), jwtUtil, 90);

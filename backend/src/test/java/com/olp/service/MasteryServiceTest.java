@@ -112,7 +112,7 @@ class MasteryServiceTest {
     @Test
     void testColdStartLookupHalfLifeDoublingAndBoundaries_KillsRemainingMutants() {
         // Null guards & empty lookups
-        masteryService.seedColdStartMastery(null, course);
+        masteryService.seedColdStartMastery((User) null, course);
         masteryService.seedColdStartMastery(student, null);
         verify(masteryRepository, never()).save(any());
         assertTrue(masteryService.getStudentMasteryForCourse(null, 10).isEmpty());
@@ -144,7 +144,8 @@ class MasteryServiceTest {
         assertEquals(0.5, MasteryService.difficultyPrior("HARD"));
         assertEquals(0.0, MasteryService.difficultyPrior(null));
 
-        // recordOutcome: null guard, question.getSubtopics fallback, >=12h half-life doubling, and responseSeconds avg
+        // recordOutcome: null guard, question.getSubtopics fallback, retrievability-weighted spacing, and the
+        // response-time mean taken over timed samples only
         masteryService.recordOutcome(null, new Question(), BigDecimal.ONE, 5);
         Question q = new Question();
         q.setId(88);
@@ -160,6 +161,7 @@ class MasteryServiceTest {
         stats.setTimesServed(1);
         stats.setTimesCorrect(0);
         stats.setAvgSeconds(new BigDecimal("10.00"));
+        stats.setResponseSamples(1);
 
         when(questionStatsRepository.findById(88)).thenReturn(Optional.of(stats));
         when(questionSubtopicRepository.findByQuestionIdWithSubtopic(88)).thenReturn(List.of());
@@ -168,12 +170,14 @@ class MasteryServiceTest {
         when(questionStatsRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         masteryService.recordOutcome(student, q, new BigDecimal("0.999"), 0);
-        assertEquals(new BigDecimal("8.000"), m.getHalfLifeDays());
+        // recall after 12h on a 4-day half-life is 2^(-0.125) = 0.917: hl * (1 + 1.2 * 0.083) = 4.398
+        assertEquals(new BigDecimal("4.398"), m.getHalfLifeDays());
         assertEquals(1, m.getAttempts());
         assertEquals(1, m.getCorrectCount());
         assertEquals(2, stats.getTimesServed());
         assertEquals(1, stats.getTimesCorrect());
         assertEquals(new BigDecimal("5.00"), stats.getAvgSeconds());
+        assertEquals(2, stats.getResponseSamples());
         assertTrue(stats.getEloDifficulty().doubleValue() < 0.50);
     }
 

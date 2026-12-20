@@ -15,6 +15,11 @@ public class AdaptiveNextQuestionResponse {
     private List<String> subtopicNames;
     private Boolean remediationMode;
     private String isolatedConcept;
+    private Integer remediationLevel;
+    /** True for a level-3 manipulative task: render it with blocks or a number line and report completion. */
+    private boolean scaffold;
+    /** False for a confidence-restore item, which does not count toward the session length. */
+    private boolean countsTowardLength = true;
 
     public Integer getSessionId() { return sessionId; }
     public void setSessionId(Integer sessionId) { this.sessionId = sessionId; }
@@ -38,4 +43,10 @@ public class AdaptiveNextQuestionResponse {
     public void setRemediationMode(Boolean remediationMode) { this.remediationMode = remediationMode; }
     public String getIsolatedConcept() { return isolatedConcept; }
     public void setIsolatedConcept(String isolatedConcept) { this.isolatedConcept = isolatedConcept; }
+    public Integer getRemediationLevel() { return remediationLevel; }
+    public void setRemediationLevel(Integer remediationLevel) { this.remediationLevel = remediationLevel; }
+    public boolean isScaffold() { return scaffold; }
+    public void setScaffold(boolean scaffold) { this.scaffold = scaffold; }
+    public boolean isCountsTowardLength() { return countsTowardLength; }
+    public void setCountsTowardLength(boolean countsTowardLength) { this.countsTowardLength = countsTowardLength; }
 }

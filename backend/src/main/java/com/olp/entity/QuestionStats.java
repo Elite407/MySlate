@@ -30,6 +30,10 @@ public class QuestionStats implements Persistable<Integer> {
     @Column(name = "avg_seconds", precision = 8, scale = 2)
     private BigDecimal avgSeconds;
 
+    /** Answers that carried a response time; {@code avgSeconds} is the mean over these only (V21). */
+    @Column(name = "response_samples", nullable = false)
+    private Integer responseSamples = 0;
+
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
@@ -57,6 +61,7 @@ public class QuestionStats implements Persistable<Integer> {
         if (this.eloDifficulty == null) this.eloDifficulty = BigDecimal.ZERO;
         if (this.timesServed == null) this.timesServed = 0;
         if (this.timesCorrect == null) this.timesCorrect = 0;
+        if (this.responseSamples == null) this.responseSamples = 0;
     }
 
     @Override
@@ -77,6 +82,8 @@ public class QuestionStats implements Persistable<Integer> {
     public void setTimesCorrect(Integer timesCorrect) { this.timesCorrect = timesCorrect; }
     public BigDecimal getAvgSeconds() { return avgSeconds; }
     public void setAvgSeconds(BigDecimal avgSeconds) { this.avgSeconds = avgSeconds; }
+    public Integer getResponseSamples() { return responseSamples; }
+    public void setResponseSamples(Integer responseSamples) { this.responseSamples = responseSamples; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
 }
