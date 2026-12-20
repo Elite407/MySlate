@@ -29,8 +29,6 @@ import java.io.File;
 import java.nio.file.Files;
 import java.time.LocalDateTime;
 import java.util.*;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 @Service
 public class LlmOrchestrationService {
@@ -42,8 +40,6 @@ public class LlmOrchestrationService {
     static final int DEFAULT_CONNECT_TIMEOUT_MS = 1000;
     static final int DEFAULT_READ_TIMEOUT_MS = 4000;
     static final String FALLBACK_METRIC = "ai.service.fallback";
-    private static final Pattern BINARY_ARITH_PATTERN = Pattern.compile("(-?\\d+)\\s*([+\\-xX*÷/])\\s*(-?\\d+)");
-    private static final Pattern INT_PATTERN = Pattern.compile("-?\\d+");
 
     private final LectureContextPyramidService contextPyramidService;
     private final AiLectureSynthesisRepository synthesisRepository;
@@ -621,6 +617,9 @@ public class LlmOrchestrationService {
                 if ("GUARDRAIL_BLOCKED".equalsIgnoreCase(body.path("status").asText())) {
                     return blockedFromAiService(body, safeSkill);
                 }
+                if ("CORRECT".equalsIgnoreCase(body.path("status").asText())) {
+                    return DiagnosticResult.answerIsCorrect(safeSkill);
+                }
                 String tier = body.path("tier").asText("PYTHON_AI");
                 // Model output is held to the band's reading level; curated hints are not rewritten.
                 String safeHint = g.enforceChildSafeOutput(body.path("gentleHint").asText(""), true, safeCorr, safeAge,
@@ -638,7 +637,7 @@ public class LlmOrchestrationService {
                         safeHint,
                         tier,
                         body.path("llmCalled").asBoolean(false)
-                ).withConfidence(body.path("confidence").asDouble(0.0));
+                ).withConfidence(body.path("confidence").asDouble(0.0)).withProbe(readProbe(body.path("probe")));
             }
         } catch (HttpStatusCodeException ex) {
             if (ex.getStatusCode().value() == 422) {
@@ -673,6 +672,10 @@ public class LlmOrchestrationService {
         return DiagnosticResult.blocked(AiGuardrailService.GuardrailCheckResult.blocked(reason, message), skillName);
     }
 
+    /**
+     * Tier-0 fallback on the shared rule table ({@link K3MisconceptionClassifier}), used when ai-service is
+     * unavailable. Same tags, confidences and hints as ai-service: both read the same rule file.
+     */
     DiagnosticResult diagnoseLocallyDeterministic(
             String questionText,
             String submittedAnswer,
@@ -680,123 +683,44 @@ public class LlmOrchestrationService {
             String skillName,
             String ageBand,
             AiGuardrailService g) {
-        String microSkill = (skillName != null && !skillName.isBlank()) ? skillName : "Core Skill Practice";
-        Matcher m = BINARY_ARITH_PATTERN.matcher(questionText != null ? questionText : "");
-        Integer subNum = extractFirstInt(submittedAnswer);
-        Integer corrNum = extractFirstInt(correctAnswer);
-
-        if (m.find() && subNum != null) {
-            int left = Integer.parseInt(m.group(1));
-            String op = m.group(2);
-            int right = Integer.parseInt(m.group(3));
-            if (corrNum == null) {
-                corrNum = switch (op) {
-                    case "+" -> left + right;
-                    case "-" -> left - right;
-                    case "x", "X", "*" -> left * right;
-                    case "÷", "/" -> right != 0 ? left / right : null;
-                    default -> null;
-                };
-            }
-            if ("-".equals(op) && left >= 10 && right >= 1) {
-                int lTens = left / 10, lOnes = left % 10;
-                int rTens = right / 10, rOnes = right % 10;
-                if (lOnes < rOnes) {
-                    int smallerFromLarger = Math.abs(lTens - rTens) * 10 + Math.abs(lOnes - rOnes);
-                    int forgotDecrement = (lTens - rTens) * 10 + (10 + lOnes - rOnes);
-                    if (subNum == smallerFromLarger) {
-                        return new DiagnosticResult(false, null, "SUBTRACTION_SMALLER_FROM_LARGER",
-                                "In " + left + " - " + right + ", the ones digit " + lOnes + " was subtracted from " + rOnes + " instead of borrowing 1 ten.",
-                                skillName != null && !skillName.isBlank() ? skillName : "2-Digit Subtraction with Regrouping",
-                                g.enforceChildSafeOutput("Look at the ones place first! Trade 1 ten from the tens column before subtracting.", true, correctAnswer, ageBand),
-                                "JAVA_DETERMINISTIC", false).withConfidence(0.96);
-                    }
-                    if (subNum == forgotDecrement) {
-                        return new DiagnosticResult(false, null, "SUBTRACTION_FORGOT_BORROW",
-                                "Borrowed 1 ten for the ones column, but forgot to decrease the tens digit by 1.",
-                                skillName != null && !skillName.isBlank() ? skillName : "2-Digit Subtraction with Regrouping",
-                                g.enforceChildSafeOutput("Nice job trading for the ones! Remember to count 1 less ten in the tens column.", true, correctAnswer, ageBand),
-                                "JAVA_DETERMINISTIC", false).withConfidence(0.95);
-                    }
-                }
-            }
-            if ("+".equals(op) && left >= 10 && right >= 1) {
-                int lTens = left / 10, lOnes = left % 10;
-                int rTens = right / 10, rOnes = right % 10;
-                if (lOnes + rOnes >= 10 && subNum == (lTens + rTens) * 10 + ((lOnes + rOnes) % 10)) {
-                    return new DiagnosticResult(false, null, "ADDITION_FORGOT_CARRY",
-                            "In " + left + " + " + right + ", " + lOnes + " + " + rOnes + " makes a ten that was not carried.",
-                            skillName != null && !skillName.isBlank() ? skillName : "2-Digit Addition with Regrouping",
-                            g.enforceChildSafeOutput("Add the ones first! When they make 10 or more, carry 1 ten to the tens column.", true, correctAnswer, ageBand),
-                            "JAVA_DETERMINISTIC", false).withConfidence(0.95);
-                }
-            }
-            if (("-".equals(op) && subNum == left + right) || ("+".equals(op) && subNum == Math.abs(left - right))) {
-                return new DiagnosticResult(false, null, "OPERATION_CONFUSION",
-                        "Used the opposite operation sign for " + left + " " + op + " " + right + ".",
-                        microSkill,
-                        g.enforceChildSafeOutput("Check the math sign in the middle! Make sure you match the sign before counting.", true, correctAnswer, ageBand),
-                        "JAVA_DETERMINISTIC", false).withConfidence(0.93);
-            }
-            if (corrNum != null && Math.abs(subNum - corrNum) == 1) {
-                return new DiagnosticResult(false, null, "COUNTING_OFF_BY_ONE",
-                        "Answer " + subNum + " is 1 away from the target value.",
-                        microSkill,
-                        g.enforceChildSafeOutput("You are right next to it! Count each hop slowly on the number line.", true, correctAnswer, ageBand),
-                        "JAVA_DETERMINISTIC", false).withConfidence(0.85);
-            }
+        K3MisconceptionClassifier classifier = K3MisconceptionClassifier.shared();
+        K3MisconceptionClassifier.Classification c = classifier.classify(questionText, submittedAnswer, correctAnswer, skillName);
+        if (c != null && c.correct()) {
+            return DiagnosticResult.answerIsCorrect(skillName);
         }
-
-        String subWord = submittedAnswer != null ? submittedAnswer.replaceAll("[^a-zA-Z]", "").toLowerCase(Locale.ROOT) : "";
-        String corrWord = correctAnswer != null ? correctAnswer.replaceAll("[^a-zA-Z]", "").toLowerCase(Locale.ROOT) : "";
-        if (!subWord.isEmpty() && corrWord.length() >= 2) {
-            if (subWord.length() == corrWord.length()) {
-                int bdSwaps = 0, otherDiffs = 0;
-                for (int i = 0; i < subWord.length(); i++) {
-                    char sc = subWord.charAt(i), cc = corrWord.charAt(i);
-                    if (sc != cc) {
-                        if ((sc == 'b' && cc == 'd') || (sc == 'd' && cc == 'b')) bdSwaps++;
-                        else otherDiffs++;
-                    }
-                }
-                if (bdSwaps > 0 && otherDiffs == 0) {
-                    return new DiagnosticResult(false, null, "LETTER_REVERSAL_BD",
-                            "Reversed 'b' and 'd' in '" + subWord + "'.",
-                            skillName != null && !skillName.isBlank() ? skillName : "Letter Discrimination b vs d",
-                            g.enforceChildSafeOutput("Check the circle and stick! Remember 'bed': 'b' faces right, 'd' faces left.", true, correctAnswer, ageBand),
-                            "JAVA_DETERMINISTIC", false).withConfidence(0.95);
-                }
-            }
-            if (corrWord.endsWith("e") && corrWord.length() >= 4 && subWord.equals(corrWord.substring(0, corrWord.length() - 1))) {
-                return new DiagnosticResult(false, null, "SILENT_E_OMISSION",
-                        "Dropped the silent 'e' at the end of the word.",
-                        skillName != null && !skillName.isBlank() ? skillName : "Magic Silent-E Long Vowels",
-                        g.enforceChildSafeOutput("Listen to the vowel sound in the middle! What quiet helper letter sits at the end?", true, correctAnswer, ageBand),
-                        "JAVA_DETERMINISTIC", false).withConfidence(0.94);
-            }
+        if (c == null) {
+            c = classifier.fallback(submittedAnswer, skillName);
         }
-
-        return new DiagnosticResult(
-                false,
-                null,
-                "CONCEPT_PRACTICE_NEEDED",
-                "Submitted '" + submittedAnswer + "' while practicing " + microSkill + ".",
-                microSkill,
-                g.enforceChildSafeOutput("Good try! Break this question into smaller pieces and check each step slowly.", true, correctAnswer, ageBand),
-                "JAVA_DETERMINISTIC",
-                false
-        ).withConfidence(0.65);
+        return new DiagnosticResult(false, null, c.misconceptionTag(), c.parentReason(), c.microSkill(),
+                g.enforceChildSafeOutput(c.childHint(), true, correctAnswer, ageBand),
+                "JAVA_DETERMINISTIC", false, false, c.confidence(), childSafeProbe(c.probe(), ageBand, g));
     }
 
-    private Integer extractFirstInt(String raw) {
-        if (raw == null) return null;
-        Matcher m = INT_PATTERN.matcher(raw.trim());
-        if (!m.find()) return null;
-        try {
-            return Integer.parseInt(m.group(0));
-        } catch (NumberFormatException ex) {
+    /** The probe question goes to the child; each resolution hint is checked against the probe's own answer. */
+    private static K3MisconceptionClassifier.Probe childSafeProbe(K3MisconceptionClassifier.Probe probe, String ageBand,
+                                                                AiGuardrailService g) {
+        if (probe == null) return null;
+        Map<String, K3MisconceptionClassifier.Candidate> safe = new LinkedHashMap<>();
+        probe.candidates().forEach((tag, cand) -> safe.put(tag, new K3MisconceptionClassifier.Candidate(cand.answer(),
+                cand.confidence(), cand.parentReason(), g.enforceChildSafeOutput(cand.childHint(), true, probe.correctAnswer(), ageBand))));
+        return new K3MisconceptionClassifier.Probe(probe.questionText(), probe.correctAnswer(), safe);
+    }
+
+    /** Reads the probe ai-service attached to an ambiguous diagnosis; null when absent or malformed. */
+    private static K3MisconceptionClassifier.Probe readProbe(JsonNode node) {
+        if (node == null || !node.isObject() || !node.path("questionText").isTextual()
+                || !node.path("correctAnswer").isTextual() || !node.path("candidates").isObject()) {
             return null;
         }
+        Map<String, K3MisconceptionClassifier.Candidate> candidates = new LinkedHashMap<>();
+        node.path("candidates").fields().forEachRemaining(e -> {
+            JsonNode c = e.getValue();
+            candidates.put(e.getKey(), new K3MisconceptionClassifier.Candidate(c.path("answer").asText(),
+                    c.path("confidence").asDouble(0.0), c.path("parentReason").asText(""), c.path("childHint").asText("")));
+        });
+        return candidates.size() >= 2
+                ? new K3MisconceptionClassifier.Probe(node.path("questionText").asText(), node.path("correctAnswer").asText(), candidates)
+                : null;
     }
 
     /**
@@ -815,13 +739,35 @@ public class LlmOrchestrationService {
             String tier,
             boolean llmCalled,
             boolean pauseSession,
-            double confidence) {
+            double confidence,
+            K3MisconceptionClassifier.Probe probe) {
+
+        public DiagnosticResult(boolean blocked, String reasonCode, String misconceptionTag, String whyItHappened,
+                                String isolatedMicroSkill, String gentleHint, String tier, boolean llmCalled,
+                                boolean pauseSession, double confidence) {
+            this(blocked, reasonCode, misconceptionTag, whyItHappened, isolatedMicroSkill, gentleHint, tier, llmCalled,
+                    pauseSession, confidence, null);
+        }
 
         public DiagnosticResult(boolean blocked, String reasonCode, String misconceptionTag, String whyItHappened,
                                 String isolatedMicroSkill, String gentleHint, String tier, boolean llmCalled,
                                 boolean pauseSession) {
             this(blocked, reasonCode, misconceptionTag, whyItHappened, isolatedMicroSkill, gentleHint, tier, llmCalled,
                     pauseSession, 0.0);
+        }
+
+        /** 4.2: the classifier found the answer right, so there is no misconception to report. */
+        public static DiagnosticResult answerIsCorrect(String skillName) {
+            return new DiagnosticResult(false, null, null, "", skillName, "", "TIER_0_DETERMINISTIC", false, false, 1.0);
+        }
+
+        public boolean answerCorrect() {
+            return !blocked && misconceptionTag == null;
+        }
+
+        public DiagnosticResult withProbe(K3MisconceptionClassifier.Probe value) {
+            return new DiagnosticResult(blocked, reasonCode, misconceptionTag, whyItHappened, isolatedMicroSkill,
+                    gentleHint, tier, llmCalled, pauseSession, confidence, value);
         }
 
         public DiagnosticResult(boolean blocked, String reasonCode, String misconceptionTag, String whyItHappened,
@@ -831,7 +777,7 @@ public class LlmOrchestrationService {
 
         public DiagnosticResult withConfidence(double value) {
             return new DiagnosticResult(blocked, reasonCode, misconceptionTag, whyItHappened, isolatedMicroSkill,
-                    gentleHint, tier, llmCalled, pauseSession, Math.max(0.0, Math.min(1.0, value)));
+                    gentleHint, tier, llmCalled, pauseSession, Math.max(0.0, Math.min(1.0, value)), probe);
         }
 
         public static DiagnosticResult blocked(String reasonCode, String safeMessage, String skillName) {

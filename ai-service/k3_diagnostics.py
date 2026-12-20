@@ -11,6 +11,7 @@ import re
 from threading import Lock
 from typing import Any, Dict, List, Optional, Tuple
 
+import k3_rules
 from gemini_rotator import GeminiKeyRotator
 from guardrails import (
     DEFAULT_AGE_BAND,
@@ -20,10 +21,6 @@ from guardrails import (
     sanitize_and_guard_input,
     validate_child_output,
 )
-
-
-_BINARY_ARITH_RE = re.compile(r"(-?\d+)\s*([+\-xX*÷/])\s*(-?\d+)")
-_INT_RE = re.compile(r"-?\d+")
 
 
 class RoutingTelemetry:
@@ -63,9 +60,11 @@ class RoutingTelemetry:
             }
 
 
-# Bump whenever classifier rules, hint copy or output guardrails change, so cached results
-# produced under older rules are never served again.
-RULES_VERSION = "k3-diag-2026.12-v2"
+# Bump PROMPT_VERSION whenever the Tier-1 prompt or output guardrails change. The rule table's version
+# and checksum are part of the key too, so editing k3-misconception-rules.v1.json can never leave hints
+# from an older revision being served for the life of the process.
+PROMPT_VERSION = "k3-prompt-v3"
+RULES_VERSION = f"{k3_rules.RULES_VERSION}+{k3_rules.RULES_SHA256[:12]}+{PROMPT_VERSION}"
 
 _CACHE_LOCK = Lock()
 _DIAGNOSIS_CACHE: "OrderedDict[Tuple[str, ...], Dict[str, Any]]" = OrderedDict()
@@ -90,251 +89,14 @@ def _cache_put(key: Tuple[str, ...], value: Dict[str, Any]) -> None:
             _DIAGNOSIS_CACHE.popitem(last=False)
 
 
-def _extract_first_int(text: Optional[str]) -> Optional[int]:
-    if text is None:
-        return None
-    m = _INT_RE.search(str(text).strip())
-    if not m:
-        return None
-    try:
-        return int(m.group(0))
-    except ValueError:
-        return None
-
-
-def _diagnose_arithmetic(
-    question_text: str,
-    submitted_answer: str,
-    correct_answer: str,
-    skill_name: str,
-) -> Optional[Dict[str, Any]]:
-    match = _BINARY_ARITH_RE.search(question_text or "")
-    sub_num = _extract_first_int(submitted_answer)
-    if not match or sub_num is None:
-        return None
-
-    left = int(match.group(1))
-    op = match.group(2)
-    right = int(match.group(3))
-    corr_num = _extract_first_int(correct_answer)
-    if corr_num is None:
-        if op == "+":
-            corr_num = left + right
-        elif op == "-":
-            corr_num = left - right
-        elif op in ("x", "X", "*"):
-            corr_num = left * right
-        elif op in ("÷", "/") and right != 0:
-            corr_num = left // right
-
-    if corr_num is None:
-        return None
-
-    # 1. Subtraction borrowing / smaller-from-larger bug (e.g., 42 - 17 -> 35)
-    if op == "-" and 10 <= left <= 999 and 1 <= right <= 999:
-        l_tens, l_ones = left // 10, left % 10
-        r_tens, r_ones = right // 10, right % 10
-        if l_ones < r_ones:
-            smaller_from_larger = abs(l_tens - r_tens) * 10 + abs(l_ones - r_ones)
-            forgot_decrement = (l_tens - r_tens) * 10 + (10 + l_ones - r_ones)
-            if sub_num == smaller_from_larger:
-                return {
-                    "misconceptionTag": "SUBTRACTION_SMALLER_FROM_LARGER",
-                    "whyItHappened": (
-                        f"In {left} - {right}, the ones digit {l_ones} was subtracted from {r_ones} "
-                        f"instead of borrowing 1 ten from {l_tens}0."
-                    ),
-                    "isolatedMicroSkill": skill_name or "2-Digit Subtraction with Regrouping",
-                    "gentleHint": (
-                        f"Look at the ones place first: we cannot take {r_ones} away from {l_ones} yet! "
-                        f"Trade 1 ten from the tens column so {l_ones} becomes 1{l_ones}."
-                    ),
-                    "confidence": 0.96,
-                }
-            if sub_num == forgot_decrement:
-                return {
-                    "misconceptionTag": "SUBTRACTION_FORGOT_BORROW",
-                    "whyItHappened": (
-                        f"The ones place borrowed 1 ten to compute 1{l_ones} - {r_ones}, "
-                        f"but the tens digit {l_tens} was not reduced by 1."
-                    ),
-                    "isolatedMicroSkill": skill_name or "2-Digit Subtraction with Regrouping",
-                    "gentleHint": (
-                        f"Nice work trading for the ones place! Now remember to count 1 less ten in the tens column."
-                    ),
-                    "confidence": 0.95,
-                }
-
-    # 2. Addition carry bugs (e.g., 28 + 15 -> 33 or 313)
-    if op == "+" and 10 <= left <= 999 and 1 <= right <= 999:
-        l_tens, l_ones = left // 10, left % 10
-        r_tens, r_ones = right // 10, right % 10
-        if l_ones + r_ones >= 10:
-            forgot_carry = (l_tens + r_tens) * 10 + ((l_ones + r_ones) % 10)
-            concatenated_carry = int(f"{l_tens + r_tens}{l_ones + r_ones}")
-            if sub_num == forgot_carry:
-                return {
-                    "misconceptionTag": "ADDITION_FORGOT_CARRY",
-                    "whyItHappened": (
-                        f"In {left} + {right}, {l_ones} + {r_ones} makes {l_ones + r_ones}, "
-                        "and the extra ten was not carried into the tens column."
-                    ),
-                    "isolatedMicroSkill": skill_name or "2-Digit Addition with Regrouping",
-                    "gentleHint": (
-                        f"Add the ones first: {l_ones} + {r_ones} makes a new ten! "
-                        "Move that 1 ten up into the tens column before adding the tens."
-                    ),
-                    "confidence": 0.95,
-                }
-            if sub_num == concatenated_carry:
-                return {
-                    "misconceptionTag": "ADDITION_CARRY_CONCATENATED",
-                    "whyItHappened": (
-                        f"The ones sum ({l_ones + r_ones}) and tens sum ({l_tens + r_tens}) were written side by side "
-                        "instead of carrying 1 ten."
-                    ),
-                    "isolatedMicroSkill": skill_name or "2-Digit Addition with Regrouping",
-                    "gentleHint": (
-                        "Only one digit fits in the ones spot! Put the extra ten in the tens column."
-                    ),
-                    "confidence": 0.94,
-                }
-
-    # 3. Operation confusion
-    if (op == "-" and sub_num == left + right) or (op == "+" and sub_num == abs(left - right)):
-        op_word = "added instead of subtracting" if op == "-" else "subtracted instead of adding"
-        action_word = "take away" if op == "-" else "put together"
-        return {
-            "misconceptionTag": "OPERATION_CONFUSION",
-            "whyItHappened": f"For {left} {op} {right}, the learner {op_word}.",
-            "isolatedMicroSkill": skill_name or ("Subtraction Sign Check" if op == "-" else "Addition Sign Check"),
-            "gentleHint": f"Check the math sign in the middle! That sign tells us to {action_word}.",
-            "confidence": 0.93,
-        }
-
-    # 4. Digit reversal / place value shift
-    if corr_num >= 10 and sub_num >= 10 and str(sub_num) == str(corr_num)[::-1]:
-        return {
-            "misconceptionTag": "PLACE_VALUE_DIGIT_SWAP",
-            "whyItHappened": f"Tens and ones digits were swapped ({sub_num} vs {corr_num}).",
-            "isolatedMicroSkill": skill_name or "Tens and Ones Place Value",
-            "gentleHint": "Check which digit belongs in the tens place and which goes in the ones place.",
-            "confidence": 0.90,
-        }
-
-    if sub_num == corr_num * 10 or (sub_num > 0 and corr_num == sub_num * 10):
-        return {
-            "misconceptionTag": "PLACE_VALUE_SHIFT",
-            "whyItHappened": "Answer is off by a place value of ten.",
-            "isolatedMicroSkill": skill_name or "Place Value Ones & Tens",
-            "gentleHint": "Count how many tens and ones are in the number carefully.",
-            "confidence": 0.88,
-        }
-
-    # 5. Counting off by one
-    if abs(sub_num - corr_num) == 1:
-        return {
-            "misconceptionTag": "COUNTING_OFF_BY_ONE",
-            "whyItHappened": f"Answer ({sub_num}) is just 1 away from the target value.",
-            "isolatedMicroSkill": skill_name or "Number Line Counting Accuracy",
-            "gentleHint": "You are right next to it! Use the number line and count each hop slowly by 1.",
-            "confidence": 0.85,
-        }
-
-    # 6. General deterministic arithmetic hint
-    return {
-        "misconceptionTag": "ARITHMETIC_COMPUTATION_SLIP",
-        "whyItHappened": f"Computed {sub_num} for {left} {op} {right}.",
-        "isolatedMicroSkill": skill_name or "Core Arithmetic Facts",
-        "gentleHint": "Let's break the numbers into tens and ones blocks and count step by step!",
-        "confidence": 0.78,
-    }
-
-
-def _clean_word(text: Optional[str]) -> str:
-    return re.sub(r"[^a-z]", "", (text or "").strip().lower())
-
-
-def _diagnose_literacy(
-    question_text: str,
-    submitted_answer: str,
-    correct_answer: str,
-    skill_name: str,
-) -> Optional[Dict[str, Any]]:
-    sub = _clean_word(submitted_answer)
-    corr = _clean_word(correct_answer)
-    if not sub or not corr or len(corr) < 2 or not corr.isalpha():
-        return None
-
-    # Ignore sentence answers or multi-word options where single-word phonics doesn't apply
-    if " " in (correct_answer or "").strip() and len((correct_answer or "").split()) > 2:
-        return None
-
-    # 1. b/d or p/q letter reversal
-    if len(sub) == len(corr):
-        diffs = [(s_ch, c_ch) for s_ch, c_ch in zip(sub, corr) if s_ch != c_ch]
-        if diffs and all({a, b} == {"b", "d"} for a, b in diffs):
-            return {
-                "misconceptionTag": "LETTER_REVERSAL_BD",
-                "whyItHappened": f"Reversed 'b' and 'd' when reading or spelling '{corr}' as '{sub}'.",
-                "isolatedMicroSkill": skill_name or "Letter Discrimination b vs d",
-                "gentleHint": "Check the circle and stick! Think of the word 'bed': 'b' has its belly on the right, 'd' faces left.",
-                "confidence": 0.95,
-            }
-        if diffs and all({a, b} == {"p", "q"} for a, b in diffs):
-            return {
-                "misconceptionTag": "LETTER_REVERSAL_PQ",
-                "whyItHappened": f"Reversed 'p' and 'q' when writing '{corr}' as '{sub}'.",
-                "isolatedMicroSkill": skill_name or "Letter Discrimination p vs q",
-                "gentleHint": "Look closely at which side the tail hangs down on! Trace the letter shape slowly.",
-                "confidence": 0.94,
-            }
-
-    # 2. Silent-e omission (e.g., cake -> cak, kite -> kit)
-    if corr.endswith("e") and len(corr) >= 4 and sub == corr[:-1]:
-        return {
-            "misconceptionTag": "SILENT_E_OMISSION",
-            "whyItHappened": f"Dropped the silent 'e' at the end of '{corr}' (wrote '{sub}').",
-            "isolatedMicroSkill": skill_name or "Magic Silent-E Long Vowels",
-            "gentleHint": "Listen to the vowel sound in the middle — it says its own name! What quiet letter sits at the end to help it?",
-            "confidence": 0.94,
-        }
-
-    # 3. Digraph confusion (th, ch, sh, wh, ph)
-    for dg in ("th", "ch", "sh", "wh", "ph"):
-        if dg in corr and dg not in sub:
-            return {
-                "misconceptionTag": f"DIGRAPH_CONFUSION_{dg.upper()}",
-                "whyItHappened": f"Missed the two-letter team '{dg}' in '{corr}' (wrote '{sub}').",
-                "isolatedMicroSkill": skill_name or f"Consonant Digraph '{dg}'",
-                "gentleHint": f"Two letters work together here to make one special sound! Sound out the '{dg}' team slowly.",
-                "confidence": 0.90,
-            }
-
-    # 4. Short vowel swap in CVC/short words
-    vowels = set("aeiou")
-    if len(sub) == len(corr) and len(corr) <= 5:
-        diffs = [(s_ch, c_ch) for s_ch, c_ch in zip(sub, corr) if s_ch != c_ch]
-        if len(diffs) == 1 and diffs[0][0] in vowels and diffs[0][1] in vowels:
-            return {
-                "misconceptionTag": "SHORT_VOWEL_SWAP",
-                "whyItHappened": f"Swapped the vowel sound ('{diffs[0][0]}' instead of '{diffs[0][1]}') in '{corr}'.",
-                "isolatedMicroSkill": skill_name or "Short Vowel Sound Discrimination",
-                "gentleHint": "Tap out each sound on your fingers and listen carefully to the middle vowel sound!",
-                "confidence": 0.89,
-            }
-
-    # 5. Adjacent letter transposition
-    if len(sub) == len(corr) and sorted(sub) == sorted(corr) and sub != corr:
-        return {
-            "misconceptionTag": "LETTER_ORDER_TRANSPOSITION",
-            "whyItHappened": f"All the right letters are here, just in a swapped order ('{sub}').",
-            "isolatedMicroSkill": skill_name or "Phoneme Sequencing",
-            "gentleHint": "You have the right letters! Say the word slowly from start to finish and match each sound in order.",
-            "confidence": 0.86,
-        }
-
-    return None
+def _child_safe_probe(probe: Dict[str, Any], age_band: str) -> Dict[str, Any]:
+    """The probe's question goes to the child; its answer key and resolution hints are checked like any hint."""
+    candidates = {}
+    for tag, cand in probe["candidates"].items():
+        hint = validate_child_output(cand["childHint"], mode="HINT", correct_answer=probe["correctAnswer"],
+                                     age_band=age_band)["text"]
+        candidates[tag] = dict(cand, childHint=hint)
+    return {"questionText": probe["questionText"], "correctAnswer": probe["correctAnswer"], "candidates": candidates}
 
 
 def _blocked_result(guard: Dict[str, Any], skill_name: str) -> Dict[str, Any]:
@@ -405,10 +167,26 @@ def diagnose_k3_mistake(
         ROUTING_TELEMETRY.record("TIER_0_CACHE")
         return cached
 
-    # Tier 0 Deterministic K-3 Classifiers
-    diag = _diagnose_arithmetic(safe_q, safe_sub, safe_corr, safe_skill)
-    if diag is None:
-        diag = _diagnose_literacy(safe_q, safe_sub, safe_corr, safe_skill)
+    # Tier 0 Deterministic K-3 Classifiers (shared rule table + column simulators)
+    diag = k3_rules.classify(safe_q, safe_sub, safe_corr, safe_skill)
+
+    if diag is not None and diag["status"] == "CORRECT":
+        # 4.2: a right answer is never a misconception. /tutor/hint is called mid-problem, where the child's
+        # working value is often already correct.
+        result = {
+            "status": "CORRECT",
+            "misconceptionTag": None,
+            "whyItHappened": "",
+            "isolatedMicroSkill": safe_skill or "",
+            "gentleHint": "",
+            "confidence": 1.0,
+            "rulesVersion": k3_rules.RULES_VERSION,
+            "tier": "TIER_0_DETERMINISTIC",
+            "llmCalled": False,
+        }
+        _cache_put(cache_key, result)
+        ROUTING_TELEMETRY.record("TIER_0_DETERMINISTIC")
+        return result
 
     if diag is not None:
         checked_hint = validate_child_output(
@@ -424,9 +202,12 @@ def diagnose_k3_mistake(
             "isolatedMicroSkill": diag["isolatedMicroSkill"],
             "gentleHint": checked_hint["text"],
             "confidence": diag["confidence"],
+            "rulesVersion": k3_rules.RULES_VERSION,
             "tier": "TIER_0_DETERMINISTIC",
             "llmCalled": False,
         }
+        if diag.get("probe"):
+            result["probe"] = _child_safe_probe(diag["probe"], age_band)
         _cache_put(cache_key, result)
         ROUTING_TELEMETRY.record("TIER_0_DETERMINISTIC")
         return result
@@ -481,19 +262,21 @@ def diagnose_k3_mistake(
             pass
 
     # Safe deterministic fallback when LLM is disabled/unavailable
+    fb = k3_rules.fallback(safe_sub, safe_skill)
     checked_hint = validate_child_output(
-        "Good try! Break this question into smaller pieces and check each step slowly.",
+        fb["gentleHint"],
         mode="HINT",
         correct_answer=safe_corr,
         age_band=age_band,
     )
     result = {
         "status": "OK",
-        "misconceptionTag": "CONCEPT_PRACTICE_NEEDED",
-        "whyItHappened": f"Submitted '{safe_sub}' instead of the expected response for '{safe_skill or 'this skill'}'.",
-        "isolatedMicroSkill": safe_skill or "Foundational Skill Practice",
+        "misconceptionTag": fb["misconceptionTag"],
+        "whyItHappened": fb["whyItHappened"],
+        "isolatedMicroSkill": fb["isolatedMicroSkill"],
         "gentleHint": checked_hint["text"],
-        "confidence": 0.65,
+        "confidence": fb["confidence"],
+        "rulesVersion": k3_rules.RULES_VERSION,
         "tier": "TIER_0_DETERMINISTIC",
         "llmCalled": False,
     }

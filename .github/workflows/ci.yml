@@ -45,6 +45,8 @@ jobs:
             backend:
               - 'backend/**'
               - 'db/**'
+              - 'ai-service/k3/**'
+              - 'eval/datasets/**'
               - '.github/workflows/ci.yml'
             database:
               - 'db/**'
@@ -162,6 +164,16 @@ jobs:
             PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d olp_test -f db/04-student-study-schedule.sql
           fi
           echo "PostgreSQL schema successfully initialized."
+
+      - name: Verify shared K-3 rule table has not drifted
+        run: |
+          # Canonical copy lives in the backend; ai-service ships a byte-identical mirror (Phase 3.5 Step 4.1).
+          if ! cmp -s backend/src/main/resources/k3/k3-misconception-rules.v1.json ai-service/k3/k3-misconception-rules.v1.json; then
+            echo "::error::ai-service/k3/k3-misconception-rules.v1.json differs from the canonical backend copy."
+            echo "Copy backend/src/main/resources/k3/k3-misconception-rules.v1.json over the ai-service mirror."
+            exit 1
+          fi
+          echo "K-3 rule table mirror matches the canonical copy."
 
       - name: Run Maven Tests against PostgreSQL
         working-directory: ./backend

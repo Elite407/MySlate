@@ -1716,6 +1716,8 @@ CREATE TABLE IF NOT EXISTS adaptive_served_questions (
     answered_at         TIMESTAMP,
     -- V21: evidence class of the answer (latency-gated mastery updates)
     attempt_evidence    VARCHAR(20),
+    -- V22: disambiguating probe for an ambiguous diagnosis (question, key, candidates); server-side only
+    probe_json          TEXT,
     served_at           TIMESTAMP    NOT NULL DEFAULT NOW(),
     CONSTRAINT fk_adaptive_served_session  FOREIGN KEY (session_id)  REFERENCES adaptive_quiz_sessions(id) ON DELETE CASCADE,
     CONSTRAINT fk_adaptive_served_question FOREIGN KEY (question_id) REFERENCES questions(id)              ON DELETE CASCADE,

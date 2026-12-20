@@ -311,12 +311,26 @@ class LlmOrchestrationServiceTest {
         assertTrue(blocked.blocked());
         assertEquals("GUARDRAIL_BLOCKED", blocked.misconceptionTag());
 
-        // Deterministic arithmetic borrowing diagnosis fallback (42 - 17 = 35)
+        // Deterministic borrowing diagnosis fallback on the shared rule table (42 - 18 -> 36)
         var diag = orchestrationService.diagnoseAdaptiveMistake(
-                "What is 42 - 17?", "35", "25", "2-Digit Subtraction", "6-8", List.of("Aarav"));
+                "What is 42 - 18?", "36", "24", "2-Digit Subtraction", "6-8", List.of("Aarav"));
         assertFalse(diag.blocked());
         assertEquals("SUBTRACTION_SMALLER_FROM_LARGER", diag.misconceptionTag());
+        assertEquals(0.95, diag.confidence(), 1e-9);
         assertFalse(diag.llmCalled());
-        assertFalse(diag.gentleHint().contains("25"));
+        assertFalse(diag.gentleHint().contains("24"));
+
+        // 42 - 17 -> 35 fits two bugs: ambiguous, with a probe that separates them
+        var ambiguous = orchestrationService.diagnoseAdaptiveMistake(
+                "What is 42 - 17?", "35", "25", "2-Digit Subtraction", "6-7", List.of("Aarav"));
+        assertEquals("AMBIGUOUS_REGROUPING", ambiguous.misconceptionTag());
+        assertEquals("What is 43 - 17?", ambiguous.probe().questionText());
+        assertEquals("34", ambiguous.probe().candidates().get("SUBTRACTION_SMALLER_FROM_LARGER").answer());
+
+        // 4.2: a right answer is never a misconception
+        var right = orchestrationService.diagnoseAdaptiveMistake(
+                "What is 42 - 17?", "25", "25", "2-Digit Subtraction", "6-7", List.of());
+        assertTrue(right.answerCorrect());
+        assertNull(right.misconceptionTag());
     }
 }
