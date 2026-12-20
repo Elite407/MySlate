@@ -142,6 +142,15 @@ public class StudentQuizController {
         return ResponseEntity.ok(adaptiveQuizService.submitAnswer(currentUser, sessionId, request));
     }
 
+    @PostMapping("/adaptive/sessions/{sessionId}/probe")
+    public ResponseEntity<AdaptiveProbeResponse> answerAdaptiveProbe(
+            @PathVariable Integer sessionId,
+            @Valid @RequestBody AdaptiveProbeAnswerRequest request,
+            Authentication authentication) {
+        User currentUser = quizAttemptService.resolveUser(authentication);
+        return ResponseEntity.ok(adaptiveQuizService.answerProbe(currentUser, sessionId, request));
+    }
+
     @PostMapping("/adaptive/sessions/{sessionId}/complete")
     public ResponseEntity<AdaptiveSessionReportResponse> completeAdaptiveSession(
             @PathVariable Integer sessionId,

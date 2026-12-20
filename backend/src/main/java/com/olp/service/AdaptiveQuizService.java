@@ -188,6 +188,12 @@ public class AdaptiveQuizService {
         return report(loadStudentSession(student, sessionId));
     }
 
+    @Transactional
+    public AdaptiveProbeResponse answerProbe(User student, Integer sessionId, AdaptiveProbeAnswerRequest req) {
+        AdaptiveQuizSession session = loadStudentSession(student, sessionId);
+        return probe(session, req, knownNamesFor(session, student));
+    }
+
     @Transactional(readOnly = true)
     public List<SubtopicMasteryDto> getStudentMastery(User student, Integer courseId) {
         return toMasteryDtos(masteryService.getStudentMasteryForCourse(student.getId(), courseId));
@@ -226,6 +232,12 @@ public class AdaptiveQuizService {
     public AdaptiveAnswerResponse submitAnswerForChild(ChildPrincipal principal, Integer sessionId, AdaptiveAnswerRequest req) {
         AdaptiveQuizSession session = loadChildSession(principal, sessionId);
         return answer(session, req, knownNamesFor(session, null));
+    }
+
+    @Transactional
+    public AdaptiveProbeResponse answerProbeForChild(ChildPrincipal principal, Integer sessionId, AdaptiveProbeAnswerRequest req) {
+        AdaptiveQuizSession session = loadChildSession(principal, sessionId);
+        return probe(session, req, knownNamesFor(session, null));
     }
 
     @Transactional
@@ -514,6 +526,11 @@ public class AdaptiveQuizService {
             res.setGentleHint(diag.gentleHint());
             res.setGuardrailBlocked(diag.blocked());
             if (diag.blocked()) res.setGuardrailReason(diag.reasonCode());
+            if (diag.probe() != null) {
+                // 4.3: the one place an extra turn earns its cost. Only the question leaves the server.
+                servedRecord.setProbeJson(toJson(probeState(diag.probe())));
+                res.setFollowUpProbe(diag.probe().questionText());
+            }
         } else if (session.getIsolatedConcept() != null) {
             res.setIsolatedConcept(session.getIsolatedConcept());
         }
@@ -717,6 +734,114 @@ public class AdaptiveQuizService {
             streak++;
         }
         return streak;
+    }
+
+    // =============================================================================================
+    // Disambiguating probe (Step 4.3)
+    // =============================================================================================
+
+    /**
+     * Settles an ambiguous diagnosis with the child's answer to its probe. Diagnostic only: it never counts
+     * toward the session length and never moves theta. A matched candidate replaces AMBIGUOUS_REGROUPING on
+     * the original item and on the skill, so a repeat of the same misconception can isolate it after one miss.
+     */
+    private AdaptiveProbeResponse probe(AdaptiveQuizSession session, AdaptiveProbeAnswerRequest req, List<String> knownNames) {
+        requireInProgress(session);
+        AdaptiveServedQuestion served = findServedRecord(historyOf(session), req.getQuestionId());
+        if (served == null || served.getProbeJson() == null) {
+            throw new IllegalStateException("That question has no follow-up probe");
+        }
+        Map<String, Object> state = readProbeState(served.getProbeJson());
+        if (Boolean.TRUE.equals(state.get("answered"))) {
+            throw new IllegalStateException("That follow-up has already been answered");
+        }
+        String probeQuestion = String.valueOf(state.get("questionText"));
+        String probeKey = String.valueOf(state.get("correctAnswer"));
+
+        AdaptiveProbeResponse res = new AdaptiveProbeResponse();
+        res.setQuestionId(req.getQuestionId());
+        res.setMisconceptionTag(served.getMisconceptionTag());
+        state.put("answered", true);
+
+        AiGuardrailService.GuardrailCheckResult screen = guardrail().guardAndScrubInput(
+                req.getSubmittedAnswer(), knownNames, true, true, probeQuestion, probeKey);
+        if (screen.blocked()) {
+            String category = ChildSafetyService.categoryForGuardrailReason(screen.reasonCode());
+            if (category != null) recordSafetyEvent(session, category);
+            if (screen.pauseSession()) {
+                session.setStatus(STATUS_PAUSED);
+                sessionRepository.save(session);
+            }
+            served.setProbeJson(toJson(state));
+            servedRepository.save(served);
+            res.setGuardrailBlocked(true);
+            res.setGuardrailReason(screen.reasonCode());
+            res.setGentleHint(screen.safeMessage());
+            res.setSessionPaused(screen.pauseSession());
+            return res;
+        }
+
+        String answer = firstInteger(req.getSubmittedAnswer());
+        @SuppressWarnings("unchecked")
+        Map<String, Map<String, Object>> candidates = (Map<String, Map<String, Object>>) state.getOrDefault("candidates", Map.of());
+        String matched = null;
+        for (Map.Entry<String, Map<String, Object>> c : candidates.entrySet()) {
+            if (answer != null && answer.equals(String.valueOf(c.getValue().get("answer")))) {
+                matched = c.getKey();
+                break;
+            }
+        }
+        if (matched != null) {
+            Map<String, Object> cand = candidates.get(matched);
+            served.setMisconceptionTag(matched);
+            served.setDiagnosedReason(String.valueOf(cand.get("parentReason")));
+            served.setGentleHint(String.valueOf(cand.get("childHint")));
+            state.put("resolvedTag", matched);
+            masteryService.recordMisconception(Learner.of(session), getDominantSubtopicId(served.getQuestion()), matched);
+            res.setResolved(true);
+            res.setMisconceptionTag(matched);
+            res.setGentleHint(String.valueOf(cand.get("childHint")));
+        } else {
+            boolean right = answer != null && answer.equals(firstInteger(probeKey));
+            res.setProbeCorrect(right);
+            res.setGentleHint(right ? "That's it! You worked that one out." : "Good try! Let's keep practising together.");
+        }
+        served.setProbeJson(toJson(state));
+        servedRepository.save(served);
+        return res;
+    }
+
+    private static Map<String, Object> probeState(K3MisconceptionClassifier.Probe probe) {
+        Map<String, Object> candidates = new LinkedHashMap<>();
+        probe.candidates().forEach((tag, c) -> {
+            Map<String, Object> cand = new LinkedHashMap<>();
+            cand.put("answer", c.answer());
+            cand.put("confidence", c.confidence());
+            cand.put("parentReason", c.parentReason());
+            cand.put("childHint", c.childHint());
+            candidates.put(tag, cand);
+        });
+        Map<String, Object> state = new LinkedHashMap<>();
+        state.put("questionText", probe.questionText());
+        state.put("correctAnswer", probe.correctAnswer());
+        state.put("candidates", candidates);
+        state.put("answered", false);
+        state.put("resolvedTag", null);
+        return state;
+    }
+
+    private Map<String, Object> readProbeState(String json) {
+        try {
+            return objectMapper.readValue(json, new com.fasterxml.jackson.core.type.TypeReference<LinkedHashMap<String, Object>>() {});
+        } catch (Exception e) {
+            throw new IllegalStateException("That question has no follow-up probe");
+        }
+    }
+
+    private static String firstInteger(String text) {
+        if (text == null) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\d+").matcher(text);
+        return m.find() ? String.valueOf(Long.parseLong(m.group())) : null;
     }
 
     // =============================================================================================

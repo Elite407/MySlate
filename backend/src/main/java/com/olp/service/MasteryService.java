@@ -204,6 +204,19 @@ public class MasteryService {
         return updates;
     }
 
+    /**
+     * Records the misconception a probe settled on, so a later repeat of it can isolate the skill after one
+     * miss (Step 3.2). Theta is untouched: the probe is diagnostic, not practice.
+     */
+    @Transactional
+    public void recordMisconception(Learner learner, Integer subtopicId, String misconceptionTag) {
+        if (learner == null || !learner.isPresent() || subtopicId == null || misconceptionTag == null) return;
+        findMastery(learner, subtopicId).ifPresent(m -> {
+            m.setLastMisconceptionTag(misconceptionTag);
+            masteryRepository.save(m);
+        });
+    }
+
     /** The item's typical response time, or null until at least one timed answer exists. */
     @Transactional(readOnly = true)
     public Double expectedSeconds(Question question) {

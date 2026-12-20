@@ -1,0 +1,44 @@
+{"id": "sub-smaller-from-larger", "question": "What is 42 - 18?", "submitted": "36", "correct": "24", "status": "DIAGNOSED", "tag": "SUBTRACTION_SMALLER_FROM_LARGER"}
+{"id": "sub-forgot-borrow", "question": "What is 42 - 18?", "submitted": "34", "correct": "24", "status": "DIAGNOSED", "tag": "SUBTRACTION_FORGOT_BORROW"}
+{"id": "sub-ambiguous-42-17", "question": "What is 42 - 17?", "submitted": "35", "correct": "25", "status": "DIAGNOSED", "tag": "AMBIGUOUS_REGROUPING", "probeQuestion": "What is 43 - 17?", "probeCandidates": {"SUBTRACTION_SMALLER_FROM_LARGER": "34", "SUBTRACTION_FORGOT_BORROW": "36"}}
+{"id": "sub-ambiguous-53-28", "question": "53 - 28 = ?", "submitted": "35", "correct": "25", "status": "DIAGNOSED", "tag": "AMBIGUOUS_REGROUPING", "probeQuestion": "What is 54 - 28?", "probeCandidates": {"SUBTRACTION_SMALLER_FROM_LARGER": "34", "SUBTRACTION_FORGOT_BORROW": "36"}}
+{"id": "sub-borrow-across-zero", "question": "What is 102 - 17?", "submitted": "95", "correct": "85", "status": "DIAGNOSED", "tag": "SUBTRACTION_BORROW_ACROSS_ZERO"}
+{"id": "sub-3-digit-smaller-from-larger", "question": "What is 352 - 128?", "submitted": "236", "correct": "224", "status": "DIAGNOSED", "tag": "SUBTRACTION_SMALLER_FROM_LARGER"}
+{"id": "sub-3-digit-forgot-borrow", "question": "What is 352 - 128?", "submitted": "234", "correct": "224", "status": "DIAGNOSED", "tag": "SUBTRACTION_FORGOT_BORROW"}
+{"id": "add-forgot-carry", "question": "28 + 15", "submitted": "33", "correct": "43", "status": "DIAGNOSED", "tag": "ADDITION_FORGOT_CARRY"}
+{"id": "add-carry-concatenated", "question": "28 + 15", "submitted": "313", "correct": "43", "status": "DIAGNOSED", "tag": "ADDITION_CARRY_CONCATENATED"}
+{"id": "add-3-digit-forgot-carry", "question": "What is 168 + 157?", "submitted": "215", "correct": "325", "status": "DIAGNOSED", "tag": "ADDITION_FORGOT_CARRY"}
+{"id": "operation-confusion", "question": "42 - 17", "submitted": "59", "correct": "25", "status": "DIAGNOSED", "tag": "OPERATION_CONFUSION"}
+{"id": "digit-swap", "question": "What is 47 + 38?", "submitted": "58", "correct": "85", "status": "DIAGNOSED", "tag": "PLACE_VALUE_DIGIT_SWAP"}
+{"id": "place-value-shift", "question": "What is 20 + 30?", "submitted": "5", "correct": "50", "status": "DIAGNOSED", "tag": "PLACE_VALUE_SHIFT"}
+{"id": "counting-off-by-one-small", "question": "What is 6 + 3?", "submitted": "8", "correct": "9", "status": "DIAGNOSED", "tag": "COUNTING_OFF_BY_ONE"}
+{"id": "off-by-one-large-is-a-slip", "question": "What is 47 + 38?", "submitted": "84", "correct": "85", "status": "DIAGNOSED", "tag": "ARITHMETIC_COMPUTATION_SLIP"}
+{"id": "anchored-expression", "question": "Unit 2 - 1: What is 5 + 3?", "submitted": "1", "correct": "8", "status": "DIAGNOSED", "tag": "ARITHMETIC_COMPUTATION_SLIP"}
+{"id": "anchored-expression-correct", "question": "Unit 2 - 1: What is 5 + 3?", "submitted": "8", "correct": "8", "status": "CORRECT", "tag": null}
+{"id": "correct-subtraction", "question": "What is 42 - 17?", "submitted": "25", "correct": "25", "status": "CORRECT", "tag": null}
+{"id": "correct-with-units", "question": "What is 42 - 17?", "submitted": "25 apples", "correct": "25", "status": "CORRECT", "tag": null}
+{"id": "correct-zero", "question": "What is 7 - 7?", "submitted": "0", "correct": "0", "status": "CORRECT", "tag": null}
+{"id": "mult-added", "question": "What is 6 x 4?", "submitted": "10", "correct": "24", "status": "DIAGNOSED", "tag": "MULTIPLICATION_ADDED_INSTEAD"}
+{"id": "mult-skip-count", "question": "What is 6 x 4?", "submitted": "18", "correct": "24", "status": "DIAGNOSED", "tag": "MULTIPLICATION_SKIP_COUNT_SLIP"}
+{"id": "div-multiplied", "question": "12 / 3 = ?", "submitted": "36", "correct": "4", "status": "DIAGNOSED", "tag": "DIVISION_MULTIPLIED_INSTEAD"}
+{"id": "div-group-slip", "question": "What is 12 ÷ 3?", "submitted": "5", "correct": "4", "status": "DIAGNOSED", "tag": "DIVISION_GROUP_COUNT_SLIP"}
+{"id": "word-problem-wrong-op", "question": "Sam has 5 apples and gets 3 more. How many apples in all?", "submitted": "2", "correct": "8", "status": "DIAGNOSED", "tag": "WORD_PROBLEM_WRONG_OPERATION"}
+{"id": "word-problem-comparison", "question": "Mia has 9 shells. Leo has 4 shells. How many more shells does Mia have?", "submitted": "13", "correct": "5", "status": "DIAGNOSED", "tag": "WORD_PROBLEM_WRONG_OPERATION"}
+{"id": "word-problem-correct", "question": "There were 7 birds. 2 flew away. How many are left?", "submitted": "5", "correct": "5", "status": "CORRECT", "tag": null}
+{"id": "word-problem-computation", "question": "There were 34 birds. 18 flew away. How many are left?", "submitted": "24", "correct": "16", "status": "DIAGNOSED", "tag": "SUBTRACTION_SMALLER_FROM_LARGER"}
+{"id": "reversal-bd", "question": "Spell the word for a young male child", "submitted": "doy", "correct": "boy", "status": "DIAGNOSED", "tag": "LETTER_REVERSAL_BD"}
+{"id": "reversal-real-word", "question": "Read the word under the frog", "submitted": "dog", "correct": "bog", "status": "DIAGNOSED", "tag": "REAL_WORD_SUBSTITUTION"}
+{"id": "reversal-pq", "question": "Spell quit", "submitted": "puit", "correct": "quit", "status": "DIAGNOSED", "tag": "LETTER_REVERSAL_PQ"}
+{"id": "silent-e", "question": "Spell cake", "submitted": "cak", "correct": "cake", "status": "DIAGNOSED", "tag": "SILENT_E_OMISSION"}
+{"id": "digraph-sh", "question": "Spell ship", "submitted": "sip", "correct": "ship", "status": "DIAGNOSED", "tag": "DIGRAPH_CONFUSION_SH"}
+{"id": "digraph-th", "question": "Spell thin", "submitted": "tin", "correct": "thin", "status": "DIAGNOSED", "tag": "DIGRAPH_CONFUSION_TH"}
+{"id": "school-is-phonetic-not-digraph", "question": "Spell school", "submitted": "skool", "correct": "school", "status": "DIAGNOSED", "tag": "PHONETIC_SPELLING"}
+{"id": "ph-is-phonetic", "question": "Spell phone", "submitted": "fone", "correct": "phone", "status": "DIAGNOSED", "tag": "PHONETIC_SPELLING"}
+{"id": "vowel-team-oa", "question": "Spell boat", "submitted": "bot", "correct": "boat", "status": "DIAGNOSED", "tag": "VOWEL_TEAM_CONFUSION_OA"}
+{"id": "vowel-team-ee", "question": "Spell seed", "submitted": "sed", "correct": "seed", "status": "DIAGNOSED", "tag": "VOWEL_TEAM_CONFUSION_EE"}
+{"id": "vowel-team-ea-vs-ee", "question": "Spell read", "submitted": "reed", "correct": "read", "status": "DIAGNOSED", "tag": "VOWEL_TEAM_CONFUSION_EA"}
+{"id": "short-vowel", "question": "Spell cat", "submitted": "cot", "correct": "cat", "status": "DIAGNOSED", "tag": "SHORT_VOWEL_SWAP"}
+{"id": "transposition", "question": "Spell cat", "submitted": "tac", "correct": "cat", "status": "DIAGNOSED", "tag": "LETTER_ORDER_TRANSPOSITION"}
+{"id": "correct-word", "question": "Spell cake", "submitted": "Cake", "correct": "cake", "status": "CORRECT", "tag": null}
+{"id": "novel-literacy", "question": "Spell the word for a small ship", "submitted": "bt", "correct": "boat", "status": "NONE", "tag": null}
+{"id": "no-cue-number-question", "question": "Pick a number between 3 and 9", "submitted": "4", "correct": "5", "status": "NONE", "tag": null}

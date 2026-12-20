@@ -140,7 +140,7 @@ class TestSpoilers(unittest.TestCase):
     def test_isolated_skill_label_from_model_cannot_carry_the_answer(self):
         rotator = _RecordingRotator({"misconceptionTag": "X", "whyItHappened": "w",
                                      "isolatedMicroSkill": "Spelling boat", "gentleHint": "Say each sound."})
-        res = diagnose_k3_mistake("Spell the word for a small ship", "bot", "boat", skill_name="Vowel Teams",
+        res = diagnose_k3_mistake("Spell the word for a small ship", "bt", "boat", skill_name="Vowel Teams",
                                   age_band="6-7", rotator=rotator)
         self.assertEqual(res["tier"], "TIER_1_GEMINI")
         self.assertNotIn("boat", res["isolatedMicroSkill"].lower())
@@ -179,7 +179,7 @@ class TestReadingLevel(unittest.TestCase):
         rotator = _RecordingRotator({"misconceptionTag": "VOWEL_TEAM_OA", "whyItHappened": "w",
                                      "isolatedMicroSkill": "Vowel Teams",
                                      "gentleHint": "Contemplate orthographic vowel digraph correspondences systematically."})
-        res = diagnose_k3_mistake("Spell the word for a small ship", "bot", "boat", skill_name="Vowel Teams",
+        res = diagnose_k3_mistake("Spell the word for a small ship", "bt", "boat", skill_name="Vowel Teams",
                                   age_band="4-5", rotator=rotator)
         self.assertEqual(res["gentleHint"], GENERIC_FALLBACK)
 

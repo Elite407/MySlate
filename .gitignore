@@ -74,6 +74,8 @@ Notes - personal/
 .project
 CLAUDE.md
 *.jsonl
+# Versioned evaluation datasets are source, not logs (shared K-3 classifier fixtures, Phase 5 evals)
+!eval/datasets/*.jsonl
 target/
 
 # Python artifacts
