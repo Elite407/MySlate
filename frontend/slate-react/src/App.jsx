@@ -1,59 +1,102 @@
 import React, { useState, useEffect, lazy } from 'react';
-const PaymentSimulation = lazy(() => import('./components/PaymentSimulation'));
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import CourseModal from './components/CourseModal';
 import SignInPage from './components/SignInPage';
 import LandingPage from './components/landing/LandingPage';
+import { useAuth } from './context/AuthContext';
+
+const PaymentSimulation = lazy(() => import('./components/PaymentSimulation'));
 const StudentPortal = lazy(() => import('./components/student/StudentPortal'));
 const InstructorPortal = lazy(() => import('./components/instructor/InstructorPortal'));
 const AdminPortal = lazy(() => import('./components/admin/AdminPortal'));
-// Previous admin screen, kept for reference: const AdminDashboard = lazy(() => import('./components/AdminDashboard'));
-import { useAuth } from './context/AuthContext';
+
+const LEGACY_HASH_ROUTES = {
+  '#payments': '/payments',
+  '#signin': '/signin',
+  '#signup': '/signup',
+  '#signup-teach': '/signup-teach',
+  '#dashboard': '/dashboard',
+};
+
+function resolveLegacyHash(hash) {
+  if (!hash) return null;
+  if (LEGACY_HASH_ROUTES[hash]) return LEGACY_HASH_ROUTES[hash];
+  if (hash.startsWith('#verify-email')) {
+    const query = hash.includes('?') ? `?${hash.split('?')[1]}` : '';
+    return `/verify-email${query}`;
+  }
+  if (hash.startsWith('#reset-password')) {
+    const query = hash.includes('?') ? `?${hash.split('?')[1]}` : '';
+    return `/reset-password${query}`;
+  }
+  if (/^#dashboard(?:[/?]|$)/.test(hash)) {
+    return '/dashboard';
+  }
+  return null;
+}
+
+function PlaceholderShell({ title, subtitle, onHome }) {
+  return (
+    <main className="min-h-screen bg-[#fff8f5] text-[#1e1b19] flex items-center justify-center p-6">
+      <section className="max-w-lg w-full rounded-2xl border border-[#e3beb6] bg-white p-8 shadow-sm text-center space-y-4">
+        <div className="mx-auto w-12 h-12 rounded-xl bg-[#ff5a36] text-white font-extrabold text-xl grid place-items-center">M</div>
+        <h1 className="text-2xl font-bold">{title}</h1>
+        <p className="text-[#5b403a]">{subtitle}</p>
+        <button type="button" onClick={onHome} className="rounded-xl bg-[#1e1b19] text-white px-5 py-2.5 text-sm font-semibold">
+          Back to MySlate
+        </button>
+      </section>
+    </main>
+  );
+}
+
+function RequireRole({ allowedRoles, children }) {
+  const { isAuthenticated, user, authReady } = useAuth();
+  if (!authReady) {
+    return <main role="status" className="p-6">Checking your session…</main>;
+  }
+  if (!isAuthenticated) {
+    return <Navigate to="/signin" replace />;
+  }
+  if (allowedRoles && !allowedRoles.includes(user?.role)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  return children;
+}
 
 export default function App() {
-  const { isAuthenticated, user, logout } = useAuth();
-  const [currentPage, setCurrentPage] = useState(() => {
-    if (window.location.search.includes('stripe_session_id') || window.location.hash.includes('stripe_session_id')) {
-      return 'dashboard';
-    }
-    if (window.location.hash === '#payments') return 'payments';
-    if (window.location.hash === '#signin' || window.location.hash.startsWith('#verify-email') || window.location.hash.startsWith('#reset-password')) return 'signin';
-    if (['#signup', '#signup-teach'].includes(window.location.hash)) return 'signup';
-    if (/^#dashboard(?:[/?]|$)/.test(window.location.hash)) return 'dashboard';
-    return 'home';
-  });
+  const { isAuthenticated, user, logout, authReady } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [modalCourseId, setModalCourseId] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
+  // Redirect legacy hash routes and Stripe checkout returns cleanly to BrowserRouter paths.
   useEffect(() => {
-    const handleHashChange = () => {
-      if (window.location.hash === '#payments') { setCurrentPage('payments');
-      } else if (window.location.hash === '#signin' || window.location.hash.startsWith('#verify-email') || window.location.hash.startsWith('#reset-password')) {
-        setCurrentPage('signin');
-      } else if (['#signup', '#signup-teach'].includes(window.location.hash)) {
-        setCurrentPage('signup');
-      } else if (/^#dashboard(?:[/?]|$)/.test(window.location.hash)) {
-        setCurrentPage('dashboard');
-      } else {
-        setCurrentPage('home');
+    if (location.search.includes('stripe_session_id') || location.hash.includes('stripe_session_id')) {
+      if (location.pathname !== '/dashboard') {
+        navigate(`/dashboard${location.search}`, { replace: true });
       }
-    };
-
-    window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
-  }, []);
-
-  const navigateTo = (page) => {
-    setCurrentPage(page);
-    if (page === 'signin' || page === 'signup') {
-      window.location.hash = page;
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } else if (page === 'dashboard') {
-      if (!/^#dashboard(?:[/?]|$)/.test(window.location.hash)) window.location.hash = 'dashboard';
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } else {
-      window.location.hash = '';
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
     }
+    const target = resolveLegacyHash(location.hash);
+    if (target && location.pathname === '/') {
+      navigate(target, { replace: true });
+    }
+  }, [location.hash, location.pathname, location.search, navigate]);
+
+  const navigateHome = () => {
+    navigate('/');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const navigateDashboard = () => {
+    if (user?.role === 'parent') {
+      navigate('/parent');
+    } else {
+      navigate('/dashboard');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleOpenCourse = (courseId) => {
@@ -65,65 +108,167 @@ export default function App() {
     setIsModalOpen(false);
   };
 
-
-  if (currentPage === 'payments') {
-    return isAuthenticated ? <PaymentSimulation user={user} /> : <SignInPage onNavigateHome={() => navigateTo('home')} onNavigateDashboard={() => { window.location.hash = 'payments'; }} initialNotice="Sign in to use the payment simulation." />;
-  }
-  // View 1: Sign In Page
-  if (currentPage === 'signin' || currentPage === 'signup') {
-    return (
-      <SignInPage
-        key={currentPage}
-        initialMode={currentPage}
-        initialRole={window.location.hash === "#signup-teach" ? "instructor" : "student"}
-        onNavigateHome={() => navigateTo('home')}
-        onNavigateDashboard={() => navigateTo('dashboard')}
-      />
-    );
-  }
-
-  // View 2: Role-Aware Dashboard (Student, Instructor, Admin)
-  if (currentPage === 'dashboard') {
+  const dashboardElement = () => {
+    if (!authReady) {
+      return <main role="status" className="p-6">Checking your session…</main>;
+    }
     if (!isAuthenticated) {
       return (
         <SignInPage
-          onNavigateHome={() => navigateTo('home')}
-          onNavigateDashboard={() => navigateTo('dashboard')}
+          onNavigateHome={navigateHome}
+          onNavigateDashboard={() => navigate('/dashboard')}
           initialNotice="Please sign in to access your portal."
         />
       );
     }
     if (user?.role === 'instructor') {
-      return <InstructorPortal onNavigateHome={() => navigateTo('home')} />;
+      return <InstructorPortal onNavigateHome={navigateHome} />;
     }
     if (['admin', 'sub_admin'].includes(user?.role)) {
-      return <AdminPortal onNavigateHome={() => navigateTo('home')} />;
+      return <AdminPortal onNavigateHome={navigateHome} />;
     }
-    return <StudentPortal onNavigateHome={() => navigateTo('home')} />;
-  }
+    if (user?.role === 'parent') {
+      return <Navigate to="/parent" replace />;
+    }
+    return <StudentPortal onNavigateHome={navigateHome} />;
+  };
 
-  // View 3: Landing Page (public, real catalog + certificate check)
   return (
-    <>
-      <LandingPage
-        user={user}
-        isAuthenticated={isAuthenticated}
-        onLogout={logout}
-        onSignIn={() => navigateTo('signin')}
-        onSignUp={() => navigateTo('signup')}
-        onTeach={() => { window.location.hash = 'signup-teach'; }}
-        onDashboard={() => navigateTo('dashboard')}
-        onOpenCourse={handleOpenCourse}
+    <Routes>
+      <Route
+        path="/"
+        element={(
+          <>
+            <LandingPage
+              user={user}
+              isAuthenticated={isAuthenticated}
+              onLogout={() => { logout(); navigateHome(); }}
+              onSignIn={() => navigate('/signin')}
+              onSignUp={() => navigate('/signup')}
+              onTeach={() => navigate('/signup-teach')}
+              onDashboard={navigateDashboard}
+              onOpenCourse={handleOpenCourse}
+            />
+            <CourseModal
+              courseId={modalCourseId}
+              isOpen={isModalOpen}
+              onClose={handleCloseCourse}
+              onSignIn={() => { handleCloseCourse(); navigate('/signin'); }}
+            />
+          </>
+        )}
       />
-      {isAuthenticated && <a href="#payments" className="fixed bottom-4 right-4 z-50 rounded-xl bg-orange-600 px-4 py-3 text-white">Payment simulation</a>}
 
-      {/* Interactive Course Details Modal Dialog */}
-      <CourseModal
-        courseId={modalCourseId}
-        isOpen={isModalOpen}
-        onClose={handleCloseCourse}
-        onSignIn={() => { handleCloseCourse(); navigateTo('signin'); }}
+      <Route
+        path="/signin"
+        element={(
+          <SignInPage
+            key="signin"
+            initialMode="signin"
+            initialRole="student"
+            onNavigateHome={navigateHome}
+            onNavigateDashboard={() => navigate('/dashboard')}
+          />
+        )}
       />
-    </>
+      <Route
+        path="/verify-email"
+        element={(
+          <SignInPage
+            key="verify-email"
+            initialMode="signin"
+            initialRole="student"
+            onNavigateHome={navigateHome}
+            onNavigateDashboard={() => navigate('/dashboard')}
+          />
+        )}
+      />
+      <Route
+        path="/reset-password"
+        element={(
+          <SignInPage
+            key="reset-password"
+            initialMode="signin"
+            initialRole="student"
+            onNavigateHome={navigateHome}
+            onNavigateDashboard={() => navigate('/dashboard')}
+          />
+        )}
+      />
+      <Route
+        path="/signup"
+        element={(
+          <SignInPage
+            key="signup"
+            initialMode="signup"
+            initialRole="student"
+            onNavigateHome={navigateHome}
+            onNavigateDashboard={() => navigate('/dashboard')}
+          />
+        )}
+      />
+      <Route
+        path="/signup-teach"
+        element={(
+          <SignInPage
+            key="signup-teach"
+            initialMode="signup"
+            initialRole="instructor"
+            onNavigateHome={navigateHome}
+            onNavigateDashboard={() => navigate('/dashboard')}
+          />
+        )}
+      />
+
+      <Route path="/dashboard/*" element={dashboardElement()} />
+
+      <Route
+        path="/parent/*"
+        element={(
+          <RequireRole allowedRoles={['parent', 'admin', 'sub_admin']}>
+            <PlaceholderShell
+              title="Parent Dashboard"
+              subtitle="Family profiles, mastery summaries, subscription billing, and child-safety alerts ship in Phase 4A-3."
+              onHome={navigateHome}
+            />
+          </RequireRole>
+        )}
+      />
+
+      <Route
+        path="/slate/*"
+        element={(
+          <PlaceholderShell
+            title="MySlate Kids Studio"
+            subtitle="The distraction-free arithmetic studio with base-10 blocks, number lines, and PIN login ships in Phase 4A-4."
+            onHome={navigateHome}
+          />
+        )}
+      />
+
+      <Route
+        path="/internal/skills/*"
+        element={(
+          <RequireRole allowedRoles={['admin', 'sub_admin']}>
+            <PlaceholderShell
+              title="Internal K–3 Skill Seeder"
+              subtitle="The admin curriculum and prerequisite editor ships in Phase 4C (#20)."
+              onHome={navigateHome}
+            />
+          </RequireRole>
+        )}
+      />
+
+      <Route
+        path="/payments"
+        element={(
+          <RequireRole allowedRoles={['admin', 'sub_admin']}>
+            <PaymentSimulation user={user} />
+          </RequireRole>
+        )}
+      />
+
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   );
 }

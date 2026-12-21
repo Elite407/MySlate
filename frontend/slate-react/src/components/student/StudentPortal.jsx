@@ -78,7 +78,7 @@ function Portal({ onNavigateHome }) {
       .then((res) => toast(`Payment confirmed. Invoice ${res?.invoiceNumber || 'issued'}. The course is now in your dashboard.`))
       .catch((e) => toast(errorText(e, 'We could not confirm the Stripe payment yet. Check Billing → Purchases.'), 'error'))
       .finally(() => {
-        window.history.replaceState({}, document.title, `${window.location.origin}${window.location.pathname}#dashboard`);
+        window.history.replaceState({}, document.title, `${window.location.origin}/dashboard`);
         courses.reload(); setBillingRevision((r) => r + 1);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -119,7 +119,7 @@ function Portal({ onNavigateHome }) {
                 <span className="sp-avatar" aria-hidden="true">{initials(displayName)}</span>
                 <div style={{ minWidth: 0 }}><strong>{displayName}</strong><span>Student</span></div>
               </div>
-              <button type="button" className="sp-btn sp-btn-ghost" style={{ color: '#f3eee4', borderColor: 'rgba(255,255,255,.18)' }} onClick={logout}>
+              <button type="button" className="sp-btn sp-btn-ghost" style={{ color: '#f3eee4', borderColor: 'rgba(255,255,255,.18)' }} onClick={() => { logout(); onNavigateHome?.(); }}>
                 <LogOut size={16} aria-hidden="true" /> Sign out
               </button>
             </div>
@@ -130,7 +130,7 @@ function Portal({ onNavigateHome }) {
             <div className="sp-top">
               <CourseSearch enrolledIds={enrolledIds} onEnroll={startEnrollment} />
               <NotificationsBell />
-              <button type="button" className="sp-btn sp-btn-ghost sp-icon-btn" onClick={logout} aria-label="Sign out" title="Sign out"><LogOut size={18} /></button>
+              <button type="button" className="sp-btn sp-btn-ghost sp-icon-btn" onClick={() => { logout(); onNavigateHome?.(); }} aria-label="Sign out" title="Sign out"><LogOut size={18} /></button>
             </div>
             <main className="sp-content" id="student-main">
               <Suspense fallback={<div className="sp-panel"><Loading rows={4} label="Loading page" /></div>}>

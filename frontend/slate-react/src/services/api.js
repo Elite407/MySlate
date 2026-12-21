@@ -1,5 +1,50 @@
 import axios from 'axios';
 
+// ─── Auth Storage Helpers (rememberMe: localStorage vs sessionStorage) ──────
+export function getStoredToken() {
+  try {
+    return localStorage.getItem('olp_token') || sessionStorage.getItem('olp_token');
+  } catch {
+    return null;
+  }
+}
+
+export function getStoredUser() {
+  try {
+    const raw = localStorage.getItem('olp_user') || sessionStorage.getItem('olp_user');
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoredAuth(token, user, remember = true) {
+  clearStoredAuth();
+  const target = remember ? localStorage : sessionStorage;
+  if (token) target.setItem('olp_token', token);
+  if (user) target.setItem('olp_user', JSON.stringify(user));
+}
+
+export function clearStoredAuth() {
+  try {
+    localStorage.removeItem('olp_token');
+    localStorage.removeItem('olp_user');
+    sessionStorage.removeItem('olp_token');
+    sessionStorage.removeItem('olp_user');
+  } catch {
+    // Ignore storage errors in restricted browsing contexts.
+  }
+}
+
+const PUBLIC_AUTH_401_EXCLUDED = [
+  '/auth/login',
+  '/auth/register',
+  '/auth/google',
+  '/auth/password-reset',
+  '/auth/verify-email',
+  '/auth/otp',
+];
+
 // ─── Base Axios Instance ────────────────────────────────────────────────────
 // In development Vite proxies /api → http://localhost:8080
 // In production or custom setup, VITE_API_BASE_URL can override it
@@ -14,7 +59,7 @@ const api = axios.create({
 // ─── Request Interceptor: attach JWT token ──────────────────────────────────
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('olp_token');
+    const token = getStoredToken();
     if (token && !config.headers.Authorization) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -26,17 +71,17 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// ─── Response Interceptor: handle 401 globally ──────────────────────────────
+// ─── Response Interceptor: handle 401 globally (BUG-31) ─────────────────────
 api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response && error.response.status === 401) {
-      // Clear token if invalid/expired (except during login attempts)
-      if (!error.config.url.includes('/auth/login') && !error.config.url.includes('/auth/register')) {
-        localStorage.removeItem('olp_token');
-        localStorage.removeItem('olp_user');
-        if (window.location.hash !== '#signin') {
-          window.location.hash = '#signin';
+      const reqUrl = String(error.config?.url || '');
+      const skipWipe = PUBLIC_AUTH_401_EXCLUDED.some((prefix) => reqUrl.includes(prefix));
+      if (!skipWipe) {
+        clearStoredAuth();
+        if (window.location.pathname !== '/signin') {
+          window.location.assign('/signin');
         }
       }
     }

@@ -107,21 +107,22 @@ export default function CourseModal({ courseId, isOpen, onClose, onSignIn }) {
     onClose={() => setCheckout(false)} onSuccess={() => { setCheckout(false); setEnrolled(true); }} />;
 
   const amount = Number(dbCourse?.finalPayableAmount ?? dbCourse?.price ?? 0);
-  // Resolved course fields
+  const lectureCount = Array.isArray(dbCourse?.lectures) ? dbCourse.lectures.length : 0;
+  // Resolved course fields (BUG-28: no fake placeholder metadata or lesson counts)
   const course = dbCourse
     ? {
         id: dbCourse.id,
         title: dbCourse.title,
         desc: dbCourse.description || '',
-        badge: 'Database Course',
+        badge: dbCourse.category || 'Course',
         badgeBg: 'bg-emerald-600',
-        category: 'Live Curriculum',
+        category: dbCourse.category || 'Course',
         rating: dbCourse.averageRating ?? '—',
         fullReviews: `(${dbCourse.totalReviews || 0} reviews)`,
-        hours: `${(dbCourse.lectures?.length || 4) * 2} Hours`,
-        lessons: `${dbCourse.lectures?.length || 4} Lessons`,
-        fullLessons: `${dbCourse.lectures?.length || 4} Interactive Lessons`,
-        level: 'All Levels',
+        hours: dbCourse.durationMinutes ? `${Math.max(1, Math.round(dbCourse.durationMinutes / 60))} Hours` : 'Self-paced',
+        lessons: `${lectureCount} ${lectureCount === 1 ? 'Lesson' : 'Lessons'}`,
+        fullLessons: `${lectureCount} ${lectureCount === 1 ? 'Lesson' : 'Lessons'}`,
+        level: dbCourse.level || 'All Levels',
         price: amount > 0 ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(amount) : 'Free',
         origPrice: null,
         instructor: {
@@ -149,9 +150,7 @@ export default function CourseModal({ courseId, isOpen, onClose, onSignIn }) {
     }
 
     if (!dbCourse) {
-      // Mock enrollment for template course
-      setEnrolled(true);
-      showNotice(`Enrolled in "${course.title}"! Added to your learning track.`);
+      showNotice('Course details are unavailable right now. Please try again later.', true);
       return;
     }
 
@@ -218,12 +217,20 @@ export default function CourseModal({ courseId, isOpen, onClose, onSignIn }) {
       setSubmittingReview(false);
       setReviewComment('');
       showNotice('Review submitted successfully! Thank you for your feedback.');
-      // Refresh reviews list
-      setReviewsData((prev) => ({
-        ...prev,
-        reviews: [res.data, ...prev.reviews],
-        totalReviews: prev.totalReviews + 1
-      }));
+      // Refresh reviews list and recompute average rating (BUG-28)
+      setReviewsData((prev) => {
+        const nextReviews = [res.data, ...prev.reviews];
+        const nextCount = prev.totalReviews + 1;
+        const prevSum = (Number(prev.averageRating) || 0) * prev.totalReviews;
+        const addedRating = Number(res.data?.rating ?? reviewRating);
+        const nextAvg = nextCount > 0 ? Math.round(((prevSum + addedRating) / nextCount) * 10) / 10 : null;
+        return {
+          ...prev,
+          reviews: nextReviews,
+          totalReviews: nextCount,
+          averageRating: nextAvg,
+        };
+      });
     } catch (err) {
       setSubmittingReview(false);
       const msg = err.response?.data?.message || 'Failed to submit review. (You must be enrolled).';
