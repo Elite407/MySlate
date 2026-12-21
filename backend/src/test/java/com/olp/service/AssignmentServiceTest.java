@@ -474,6 +474,8 @@ class AssignmentServiceTest {
 
     @Test
     void testQueriesResubmitPenaltyGradingAndUpdate_KillsMappingAndBranchMutants() {
+        setServerTimeUtc(deadlineUtc.plusDays(1));
+
         Assignment assignment = new Assignment(
                 course, null, null, instructor, "Design Doc", "Read rubric", deadlineUtc.plusDays(30),
                 new BigDecimal("100.00"), "Clear architecture", "BOTH", "ALLOW", new BigDecimal("10.00"), "PUBLISHED");
