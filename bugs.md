@@ -249,3 +249,51 @@ Related reports and proof-of-work screenshots stored under `Documentation/`:
 ### BUG-38 [MEDIUM] Payment Coverage Check Gate Fails Due to JaCoCo `com/olp/config/**` Exclusion
 - **Where:** [check-payment-coverage.py](file:///d:/Project/MySlate/backend/scripts/check-payment-coverage.py#L4-L17), [pom.xml](file:///d:/Project/MySlate/backend/pom.xml#L173-L179)
 - **Cause:** `check-payment-coverage.py` asserts presence in `jacoco.xml` for `PaymentAdminAuditConfig`, `PaymentAdminResponseAudit`, `PaymentScheduling`, and `PaymentAccessEvidenceConfig` (all located in `backend/src/main/java/com/olp/config/`), whereas `backend/pom.xml:177` excludes `com/olp/config/**` from JaCoCo reporting. Running `python backend/scripts/check-payment-coverage.py` after `mvn test -B` fails with `AssertionError: Missing coverage classes`.
+
+---
+
+## 9. Phase 3.5 Audit Findings (Resolved Across PRs #13–#15, #24–#27)
+
+### BUG-40 [CRITICAL — RESOLVED IN PR #13] Undeployable `ai-service` & Silent Java Classifier Fallback
+- **Cause:** `ai-service/` lacked a `Dockerfile` and `render.yaml` service entry, so production diagnosis silently fell back to a weaker Java copy via `log.debug`.
+- **Fix:** Added `ai-service/Dockerfile`, `gunicorn.conf.py`, `olp-ai-service` in `render.yaml`, `WARN` fallback logs, and Micrometer `ai.service.fallback` counters (`3deeddf`).
+
+### BUG-41 [CRITICAL — RESOLVED IN PR #13 & PR #15] Fail-Open `X-AI-Service-Token` Auth & Replayable Static Tokens
+- **Cause:** Blank `AI_SERVICE_SECRET` returned `True` (`AUTH_NOT_CONFIGURED`) and v1 tokens lacked nonce/body-hash binding.
+- **Fix:** Inverted auth to fail closed (startup check in `gunicorn.conf.py`), removed static tokens, and upgraded to v2 nonce + SHA-256 body-hash HMAC with a 60s window (`3deeddf`, `cb11d24`).
+
+### BUG-42 [CRITICAL — RESOLVED IN PR #14] Missing `'parent'` Role in `chk_users_role` & Course-Coupled Subscriptions
+- **Cause:** `ddl-auto=validate` ignores CHECK constraints, so the first `parent` sign-up would fail at `INSERT`; `PaymentSubscriptionService` required `course_id`.
+- **Fix:** Added `V19__parent_child_learners.sql` (`parent` role, `RoleConstraintGuard`, zero-PII `child_profiles`, `family_subscriptions`, `subtopics.band`) (`2f91d9d`).
+
+### BUG-43 [HIGH — RESOLVED IN PR #13] Gemini Retry Loop Exceeded Java `<= 5s` Budget
+- **Cause:** `GeminiKeyRotator` reused full `4500ms` timeouts per retry and reconstructed clients per attempt, while `connect + read` reached `6800ms`.
+- **Fix:** Remaining-budget per-attempt timeout inside `3500ms` Python / `5s` total Java budget, cached clients, and skipped rejected keys (`3deeddf`).
+
+### BUG-44 [HIGH — RESOLVED IN PR #14] Peer Leaderboards Defaulted to Enabled Globally
+- **Cause:** `CourseGamificationRule.leaderboardEnabled` defaulted to `TRUE` with no platform COPPA kill switch.
+- **Fix:** Flipped default to `FALSE` and enforced `gamification.leaderboard_enabled = false` in `V19` (`2f91d9d`).
+
+### BUG-45 [HIGH — RESOLVED IN PR #15] Child Distress Language Routed to Off-Topic Reply Without Escalation
+- **Cause:** Phrases like `"nobody loves me"` or `"want to die"` fell through to `"stick to math"` with no alert or session pause.
+- **Fix:** Added `CHILD_DISTRESS` detection before injection/off-topic checks, warm reply, `child_safety_events` category-only alert, and `V20` `PAUSED` session status (`cb11d24`).
+
+### BUG-46 [HIGH — RESOLVED IN PR #15] Single-Char Spoiler Gate & Unvalidated Child-Visible `diagnosedReason` / Prompts
+- **Cause:** `len(ans) >= 2` skipped single-digit/letter answers; `diagnosedReason` exposed target words directly to children; `correct_answer` and `skill_name` bypassed prompt scrubbing; international phones (`+91 98765 43210`) missed redaction.
+- **Fix:** Removed `len >= 2` gate, split `diagnosedReason` to parent-only endpoints, scrubbed all prompt inputs, and added age-band reading-level caps and international phone patterns (`cb11d24`).
+
+### BUG-47 [HIGH — RESOLVED IN PR #24] Adult-Calibrated Mastery, Single-Correct Isolation Exit & Session-Global Miss Counter
+- **Cause:** Flat `theta_0 = 0`, single `P* = 0.70`, session-global miss counter isolating wrong skills, 1-correct exit allowing lucky guesses, unused `responseSeconds` / `Subtopic.parent` / `findNeighbors`, and wrong `avgSeconds` denominator.
+- **Fix:** Added `K3TuningProperties`, developmental priors, band `P*`, per-skill miss streaks, 2-correct + latency + hysteresis exit, `RAPID_GUESS`/`FATIGUE`/`CAREFUL` evidence classes, retrievability-weighted spacing, 0–3 remediation ladder, `CONFIDENCE_RESTORE`, `@Version` lock, and `V21` (`beb2daa`).
+
+### BUG-48 [HIGH — RESOLVED IN PR #25 / PR #26] Classifier Algebraic Collisions, Missing Correctness Guard & Phonics/Math Gaps
+- **Cause:** `42 - 17 -> 35` collided two bugs; correct answers returned `ARITHMETIC_COMPUTATION_SLIP`; `102 - 17 -> 95` misdiagnosed; `school -> skool` emitted a `ch` hint; unanchored arithmetic regex parsed `"Unit 2 - 1"`; `×`/`÷`, word problems, and vowel teams lacked rules.
+- **Fix:** Built shared `k3-misconception-rules.v1.json` + 44-fixture parity suite (`eval/datasets/k3-classifier-fixtures.jsonl`), digit-vector place-value trace simulators, `AMBIGUOUS_REGROUPING` + `V22` `/probe` endpoint, grapheme-aware spelling, and versioned cache keys (`bc1c545`).
+
+### BUG-49 [HIGH — RESOLVED IN PR #27] Missing Banded K–3 Seed Data Blocked `/api/slate/sessions`
+- **Cause:** `startChildSession` requires `subtopics.band IS NOT NULL`, which no migration or seed created.
+- **Fix:** Added idempotent `V23__seed_k3_arithmetic.sql` mirrored in `db/03-seed.sql` (11 banded skills, `parent_id` links, 44 tagged questions) with `K3ArithmeticSeedTest` (`5f6121c`).
+
+### BUG-50 [MEDIUM — RESOLVED IN PR #27] Python `ai-service` Tests Not Executed in CI
+- **Cause:** `.github/workflows/ci.yml` ran backend, frontend, Docker, and Gitleaks jobs only, leaving the 87 Python tests (including rule-table parity) unverified in CI.
+- **Fix:** Added required `ai-service-tests` job (Python 3.12) wired into `quality-gate` (`5f6121c`).

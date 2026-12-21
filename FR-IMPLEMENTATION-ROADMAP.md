@@ -25,7 +25,7 @@ a finished product.
 | Services | ~90 |
 | Entities | ~80 |
 | Database tables | 55 |
-| Test methods (`@Test` + `@ParameterizedTest`) | 1,579 |
+| Test methods (`@Test` + `@ParameterizedTest`) | 2,498 backend / 87 Python `ai-service` (2026-12-20) |
 | Frontend components | 29 |
 | Frontend API wrapper (`src/services/api.js`) | 248 lines |
 
@@ -462,6 +462,5 @@ exam monitoring, course structure, certificates.
 1. **FR-I64 to FR-I74** are tagged in source but absent from the spec (which ends at FR-I62).
 2. **Duplicate FR ids in the spec:** FR-S18 and FR-S52 are each used twice. Listed above as `a`/`b`.
 3. **Legacy `MYSLATE_TODO.md` removed:** Prior Nov 2026 audit items are superseded by [implementation_plan.md](file:///d:/Project/MySlate/implementation_plan.md) and preserved on `archive/lms-v1-snapshot`; `CacheConfig` and `CatalogSnapshotProvider` are implemented with runs in `benchmarks/results/`.
-4. **Test count moved:** 1,579 `@Test`/`@ParameterizedTest` methods now, against the 541/549/566
-   figures still circulating in docs and on the resume. Re-run and settle on one number with a date.
+4. **Test count reconciled (2026-12-20):** **2,498** backend Surefire tests and **87** Python `ai-service` unit/parity tests (superseding prior 541 / 549 / 566 / 1,579 counts).
 5. **`k6-load-test.js` sends `category=`** which the API ignores (FR-S06).
