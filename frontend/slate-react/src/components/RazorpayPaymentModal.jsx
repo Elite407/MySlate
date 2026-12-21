@@ -4,7 +4,7 @@ import api, { paymentAPI } from '../services/api';
 
 /**
  * Enterprise Payment Gateway Checkout Modal
- * UI Reference: Official Stripe Payments Demo (stripe-payments-demo) & Focotech Design System
+ * UI Reference: Official Stripe Payments Demo (stripe-payments-demo) & MySlate Design System
  * Engineers: Shubh Patel & Dhruvam
  * 
  * Features:
@@ -408,7 +408,7 @@ function CheckoutContent({ course, onClose, onSuccess }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/60 backdrop-blur-md animate-fadeIn font-sans selection:bg-[#c2410c] selection:text-white">
-      {/* Main 2-Column Card (Stripe Payments Demo Style + Focotech Aesthetics) */}
+      {/* Main 2-Column Card (Stripe Payments Demo Style + MySlate Aesthetics) */}
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Course payment checkout" tabIndex={-1} className="relative w-full max-w-4xl bg-white rounded-3xl shadow-2xl border border-[#faeae0] overflow-hidden flex flex-col max-h-[92vh] animate-scaleUp">
         
         {/* Top Navbar */}
@@ -421,7 +421,7 @@ function CheckoutContent({ course, onClose, onSuccess }) {
               <p className="text-xs text-[#6d635c]">Simulation only. Do not use real financial details.</p>
               <div className="flex items-center gap-2">
                 <span className="font-extrabold text-[15px] text-[#1e1916] leading-none">
-                  Focotech Demo Checkout
+                  MySlate Demo Checkout
                 </span>
               </div>
             </div>
@@ -654,7 +654,7 @@ function CheckoutContent({ course, onClose, onSuccess }) {
                       <form onSubmit={handleApplyCoupon} className="flex gap-2">
                         <input
                           type="text"
-                          placeholder="e.g. DIWALI50, FOCOTECH20"
+                          placeholder="e.g. DIWALI50, MYSLATE20"
                           value={couponCode}
                           onChange={(e) => setCouponCode(e.target.value)}
                           className="flex-1 bg-[#fbf7f4] border border-[#faeae0] rounded-xl px-3 py-1.5 text-xs text-[#1e1916] uppercase font-mono font-semibold focus:outline-none focus:border-[#ff5a36] focus:bg-white transition"

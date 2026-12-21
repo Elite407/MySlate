@@ -249,7 +249,7 @@ public class OtpAuthService {
                 user.getAccountStatus()
         );
 
-        return new AuthResponse("Account successfully verified! Welcome to Focotech.", tokenString, userResponse);
+        return new AuthResponse("Account successfully verified! Welcome to MySlate.", tokenString, userResponse);
     }
 
     // =========================================================================
@@ -610,7 +610,7 @@ public class OtpAuthService {
             domain.equals("dau.ac.in") ||
             domain.equals("example.com") ||
             domain.equals("random.com") ||
-            domain.equals("focotech.com") ||
+            domain.equals("myslate.com") ||
             domain.equals("test.com")) {
             return true;
         }

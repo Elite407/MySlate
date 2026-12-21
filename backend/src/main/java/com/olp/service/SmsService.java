@@ -77,7 +77,7 @@ public class SmsService {
         String normalized = normalizePhoneNumber(phoneNumber);
         String name = (recipientName != null && !recipientName.isBlank()) ? recipientName : "Learner";
         String body = String.format(
-                "Focotech OLP: Hi %s, your verification code is %s. Valid for %d minutes. Do not share this code.",
+                "MySlate OLP: Hi %s, your verification code is %s. Valid for %d minutes. Do not share this code.",
                 name, otpCode, expiryMinutes
         );
 

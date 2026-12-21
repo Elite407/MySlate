@@ -33,7 +33,7 @@ class UpiQrControllerTest {
         UpiQrResponse qrResponse = new UpiQrResponse(
                 "OLP-QR-123", "upi://pay?pa=olp@upi&am=499.00",
                 "data:image/png;base64,iVBOR...", new BigDecimal("499.00"),
-                "INR", "focotech@icici", "Focotech Online Learning",
+                "INR", "myslate@icici", "MySlate Online Learning",
                 java.time.LocalDateTime.now().plusMinutes(15)
         );
 

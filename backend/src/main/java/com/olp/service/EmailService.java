@@ -71,9 +71,9 @@ public class EmailService {
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-            helper.setFrom(senderAddress(), "Focotech");
+            helper.setFrom(senderAddress(), "MySlate");
             helper.setTo(to);
-            helper.setSubject("Refund request " + decision + " — Focotech");
+            helper.setSubject("Refund request " + decision + " — MySlate");
             String text = "Hello " + name + ",\nYour refund request for " + course + " (" + order + ") was " + decision
                 + ".\nAdministrator reason: " + reason + "\n"
                 + ("approved".equals(decision) ? "Your refund of INR " + amount.toPlainString() + " has been processed." : "Your payment and course access remain unchanged.");
@@ -87,7 +87,7 @@ public class EmailService {
     public void sendOtpEmail(String toEmail, String name, String otpCode, String purpose, int expiryMinutes) {
         String htmlContent = buildOtpHtml(toEmail, name, otpCode, purpose, expiryMinutes);
         if (brevoEmailClient != null && brevoEmailClient.isConfigured()) {
-            brevoEmailClient.sendHtml(toEmail, name, "Focotech Verification Code: " + otpCode, htmlContent);
+            brevoEmailClient.sendHtml(toEmail, name, "MySlate Verification Code: " + otpCode, htmlContent);
             log.info("[EmailService] Successfully sent OTP email through HTTPS provider to: {}", toEmail);
             return;
         }
@@ -104,9 +104,9 @@ public class EmailService {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
-            helper.setFrom(senderAddress(), "Focotech");
+            helper.setFrom(senderAddress(), "MySlate");
             helper.setTo(toEmail);
-            helper.setSubject("Focotech Verification Code: " + otpCode);
+            helper.setSubject("MySlate Verification Code: " + otpCode);
 
             helper.setText(htmlContent, true);
 
@@ -183,7 +183,7 @@ public class EmailService {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
-            helper.setFrom(senderAddress(), "Focotech");
+            helper.setFrom(senderAddress(), "MySlate");
             helper.setTo(toEmail);
             helper.setSubject("Payment Alert: Course Enrollment Not Completed");
 
@@ -215,7 +215,7 @@ public class EmailService {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
-            helper.setFrom(senderAddress(), "Focotech");
+            helper.setFrom(senderAddress(), "MySlate");
             helper.setTo(toEmail);
             helper.setSubject("Refund Confirmed: " + courseTitle);
 
@@ -274,7 +274,7 @@ public class EmailService {
                       <td align="center">
                         <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%%" style="max-width: 580px; background-color: #ffffff; border-radius: 14px; border: 1px solid #e8e2dc; box-shadow: 0 4px 20px rgba(30, 27, 25, 0.05); overflow: hidden;">
                           
-                          <!-- Top Brand Accent Line (Focotech Amber Reversal) -->
+                          <!-- Top Brand Accent Line (MySlate Amber Reversal) -->
                           <tr>
                             <td style="background-color: #d97706; height: 4px;"></td>
                           </tr>
@@ -370,7 +370,7 @@ public class EmailService {
                                 </div>
 
                                 <div style="background-color: #fffbf5; padding: 10px 20px; border-top: 1px dashed #eae3dc; text-align: center; font-size: 11px; color: #786f68;">
-                                  ✓ Official Computer-Generated Credit Note &bull; Authorized by Focotech Refund Engine
+                                  ✓ Official Computer-Generated Credit Note &bull; Authorized by MySlate Refund Engine
                                 </div>
                               </div>
 
@@ -395,7 +395,7 @@ public class EmailService {
                               </div>
 
                               <p style="margin: 18px 0 0 0; font-size: 13px; line-height: 20px; color: #8a817a;">
-                                In accordance with platform policy, enrollment access to this course has been revoked. You can explore other courses anytime on Focotech.
+                                In accordance with platform policy, enrollment access to this course has been revoked. You can explore other courses anytime on MySlate.
                               </p>
                             </td>
                           </tr>
@@ -411,10 +411,10 @@ public class EmailService {
                           <tr>
                             <td style="padding: 20px 32px; background-color: #faf7f4; text-align: left;">
                               <p style="margin: 0 0 4px 0; font-size: 12px; color: #5a524c; font-weight: 600;">
-                                Focotech &bull; Master In-Demand Tech Skills
+                                MySlate &bull; Master In-Demand Tech Skills
                               </p>
                               <p style="margin: 0; font-size: 11px; color: #8a817a; line-height: 16px;">
-                                &copy; 2026 Focotech. All rights reserved. &bull; Automated message, please do not reply.
+                                &copy; 2026 MySlate. All rights reserved. &bull; Automated message, please do not reply.
                               </p>
                             </td>
                           </tr>
@@ -523,7 +523,7 @@ public class EmailService {
                       <strong>Refund details:</strong> View the payment-source breakdown and refund status in your account.
                     </div>
                     <div style="margin-top: 20px; padding-top: 16px; border-top: 1px dashed #e8dcd5; font-size: 11px; color: #8e8076; text-align: center;">
-                      Official Computer-Generated Credit Note &bull; Authorized by Focotech Refund Subsystem.
+                      Official Computer-Generated Credit Note &bull; Authorized by MySlate Refund Subsystem.
                     </div>
                   </div>
                 </body>
@@ -619,10 +619,10 @@ public class EmailService {
                           <tr>
                             <td style="padding: 24px 40px; background-color: #faf7f4; text-align: left;">
                               <p style="margin: 0 0 4px 0; font-size: 12px; color: #5a524c; font-weight: 600;">
-                                Focotech &bull; Master In-Demand Tech Skills
+                                MySlate &bull; Master In-Demand Tech Skills
                               </p>
                               <p style="margin: 0; font-size: 11px; color: #8a817a; line-height: 16px;">
-                                &copy; 2026 Focotech. All rights reserved. &bull; Automated message, please do not reply.
+                                &copy; 2026 MySlate. All rights reserved. &bull; Automated message, please do not reply.
                               </p>
                             </td>
                           </tr>
@@ -663,7 +663,7 @@ public class EmailService {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
-            helper.setFrom(senderAddress(), "Focotech");
+            helper.setFrom(senderAddress(), "MySlate");
             helper.setTo(toEmail);
             helper.setSubject("Course Association Request " + decisionLabel + ": " + safeCourseTitle);
 
@@ -711,9 +711,9 @@ public class EmailService {
             MimeMessage mimeMessage = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, true, "UTF-8");
 
-            helper.setFrom(senderAddress(), "Focotech");
+            helper.setFrom(senderAddress(), "MySlate");
             helper.setTo(toEmail);
-            helper.setSubject("Focotech [" + safeType + "]: " + safeTitle);
+            helper.setSubject("MySlate [" + safeType + "]: " + safeTitle);
 
             String linkBlock = (link != null && !link.isBlank())
                     ? "<div style=\"margin-top: 20px;\"><a href=\"" + escapeHtml(link.trim())
@@ -736,7 +736,7 @@ public class EmailService {
                                   <p style="color: #5a524c; font-size: 14px; margin: 0 0 12px 0;">Hello %s,</p>
                                   <p style="color: #443e3a; font-size: 14px; line-height: 22px; white-space: pre-wrap;">%s</p>
                                   %s
-                                  <p style="color: #8a817a; font-size: 12px; margin-top: 28px; border-top: 1px solid #eee7e2; padding-top: 14px;">Focotech Notification Centre</p>
+                                  <p style="color: #8a817a; font-size: 12px; margin-top: 28px; border-top: 1px solid #eee7e2; padding-top: 14px;">MySlate Notification Centre</p>
                                 </td>
                               </tr>
                             </table>
@@ -791,7 +791,7 @@ public class EmailService {
                               <p style="color: #5a524c; font-size: 14px;">Hello %s,</p>
                               <p style="color: #5a524c; font-size: 14px;">%s</p>
                               %s
-                              <p style="color: #8a817a; font-size: 12px; margin-top: 24px;">Focotech Platform Administration</p>
+                              <p style="color: #8a817a; font-size: 12px; margin-top: 24px;">MySlate Platform Administration</p>
                             </td>
                           </tr>
                         </table>
@@ -830,17 +830,17 @@ public class EmailService {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
-            helper.setFrom(senderAddress(), "Focotech");
+            helper.setFrom(senderAddress(), "MySlate");
             helper.setTo(toEmail);
-            helper.setSubject("Your Focotech " + safeRole + " account has been created");
+            helper.setSubject("Your MySlate " + safeRole + " account has been created");
 
             String html = "<div style=\"font-family: Arial, sans-serif; color: #333;\">"
-                    + "<h2>Welcome to Focotech</h2>"
+                    + "<h2>Welcome to MySlate</h2>"
                     + "<p>Hello " + escapeHtml(displayName) + ",</p>"
                     + "<p>An administrator has created a <strong>" + escapeHtml(safeRole) + "</strong> account for you.</p>"
                     + "<p><strong>Temporary Password:</strong> <code>" + escapeHtml(initialPassword) + "</code></p>"
                     + "<p>Please sign in and change your password right away.</p>"
-                    + "<p>Best regards,<br/>The Focotech Team</p>"
+                    + "<p>Best regards,<br/>The MySlate Team</p>"
                     + "</div>";
             helper.setText(html, true);
 
@@ -877,7 +877,7 @@ public class EmailService {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
-            helper.setFrom(senderAddress(), "Focotech");
+            helper.setFrom(senderAddress(), "MySlate");
             helper.setTo(toEmail);
             helper.setSubject("Course Instructor Update: " + safeCourseTitle + " (" + safeAction + ")");
 
@@ -886,7 +886,7 @@ public class EmailService {
                     + "<p>Hello " + escapeHtml(displayName) + ",</p>"
                     + "<p><strong>Course:</strong> " + escapeHtml(safeCourseTitle) + "</p>"
                     + "<p>" + escapeHtml(details != null ? details : "Your instructor assignment has been updated.") + "</p>"
-                    + "<p>Best regards,<br/>The Focotech Team</p>"
+                    + "<p>Best regards,<br/>The MySlate Team</p>"
                     + "</div>";
             helper.setText(html, true);
 
@@ -913,18 +913,18 @@ public class EmailService {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
-            helper.setFrom(senderAddress(), "Focotech");
+            helper.setFrom(senderAddress(), "MySlate");
             helper.setTo(toEmail);
-            helper.setSubject("Instructor Application " + decisionLabel + " — Focotech");
+            helper.setSubject("Instructor Application " + decisionLabel + " — MySlate");
 
             String statusText = approved
                     ? "Congratulations! Your instructor application has been approved. You can now sign in and start creating courses."
-                    : "Thank you for applying to teach on Focotech. Unfortunately, your instructor application was not approved at this time.";
+                    : "Thank you for applying to teach on MySlate. Unfortunately, your instructor application was not approved at this time.";
             String html = "<div style=\"font-family: Arial, sans-serif; color: #333;\">"
                     + "<h2>Instructor Application " + decisionLabel + "</h2>"
                     + "<p>Hello " + escapeHtml(displayName) + ",</p>"
                     + "<p>" + statusText + "</p>"
-                    + "<p>Best regards,<br/>The Focotech Team</p>"
+                    + "<p>Best regards,<br/>The MySlate Team</p>"
                     + "</div>";
             helper.setText(html, true);
 
@@ -970,7 +970,7 @@ public class EmailService {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
-            helper.setFrom(senderAddress(), "Focotech");
+            helper.setFrom(senderAddress(), "MySlate");
             helper.setTo(toEmail);
             helper.setSubject("Course Review Update: " + safeCourseTitle + " - " + decisionLabel);
 
@@ -1028,7 +1028,7 @@ public class EmailService {
                               <p style="color: #5a524c; font-size: 14px;">Hello %s,</p>
                               <p style="color: #5a524c; font-size: 14px;">%s</p>
                               %s
-                              <p style="color: #8a817a; font-size: 12px; margin-top: 24px;">Focotech Platform Administration</p>
+                              <p style="color: #8a817a; font-size: 12px; margin-top: 24px;">MySlate Platform Administration</p>
                             </td>
                           </tr>
                         </table>
@@ -1056,7 +1056,7 @@ public class EmailService {
     public void sendPasswordResetLinkEmail(String toEmail, String name, String resetLink, int expiryMinutes) {
         String htmlContent = buildResetLinkHtml(toEmail, name, resetLink, expiryMinutes);
         if (brevoEmailClient != null && brevoEmailClient.isConfigured()) {
-            brevoEmailClient.sendHtml(toEmail, name, "Focotech Password Reset Request", htmlContent);
+            brevoEmailClient.sendHtml(toEmail, name, "MySlate Password Reset Request", htmlContent);
             log.info("[EmailService] Successfully sent password reset link through HTTPS provider to: {}", toEmail);
             return;
         }
@@ -1073,9 +1073,9 @@ public class EmailService {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
-            helper.setFrom(senderAddress(), "Focotech");
+            helper.setFrom(senderAddress(), "MySlate");
             helper.setTo(toEmail);
-            helper.setSubject("Focotech Password Reset Request");
+            helper.setSubject("MySlate Password Reset Request");
 
             helper.setText(htmlContent, true);
 
@@ -1154,7 +1154,7 @@ public class EmailService {
                             <td>
                               <h2 style="color: #1e1b19; margin-top: 0;">Password Reset Request</h2>
                               <p style="color: #5a524c; font-size: 14px;">Hello %s,</p>
-                              <p style="color: #5a524c; font-size: 14px;">We received a request to reset your Focotech account password. Click the button below to choose a new password. This link is valid for %d minutes and can only be used once.</p>
+                              <p style="color: #5a524c; font-size: 14px;">We received a request to reset your MySlate account password. Click the button below to choose a new password. This link is valid for %d minutes and can only be used once.</p>
                               <div style="text-align: center; margin: 32px 0;">
                                 <a href="%s" style="background-color: #ff5a36; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: 600; display: inline-block;">Reset Password</a>
                               </div>
@@ -1261,7 +1261,7 @@ public class EmailService {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
-            helper.setFrom(senderAddress(), "Focotech");
+            helper.setFrom(senderAddress(), "MySlate");
             helper.setTo(toEmail);
             helper.setSubject("Subscription Confirmed: " + courseTitle + " (" + (planName != null ? planName : "Active Plan") + ")");
 
@@ -1367,7 +1367,7 @@ public class EmailService {
                           </tr>
                           <tr>
                             <td style="background-color: #faf6f2; padding: 16px 32px; text-align: center; font-size: 11px; color: #8c7e75; border-top: 1px solid #f0dfd3;">
-                              &copy; 2026 FOCOTECH Online Learning Technologies Pvt. Ltd. All rights reserved.
+                              &copy; 2026 MYSLATE Online Learning Technologies Pvt. Ltd. All rights reserved.
                             </td>
                           </tr>
                         </table>

@@ -418,7 +418,7 @@ class OtpAuthServiceTest {
                 AuthResponse response = otpAuthService.verifyRegistrationOtp(
                                 new VerifyRegistrationOtpRequest("  P@Example.com ", " 123456 "));
 
-                assertEquals("Account successfully verified! Welcome to Focotech.", response.getMessage());
+                assertEquals("Account successfully verified! Welcome to MySlate.", response.getMessage());
                 assertEquals("jwt-token", response.getToken());
                 assertEquals(2, response.getUser().getId());
                 assertEquals("p@example.com", response.getUser().getEmail());
@@ -997,7 +997,7 @@ class OtpAuthServiceTest {
                 "u@icloud.com, u***@icloud.com",
                 "u@dau.ac.in, u***@dau.ac.in",
                 "u@random.com, u***@random.com",
-                "u@focotech.com, u***@focotech.com",
+                "u@myslate.com, u***@myslate.com",
                 "u@test.com, u***@test.com"
         })
         void testSendRegistrationOtp_RecognizedDomainsAndMasking(String email, String expectedMask) {

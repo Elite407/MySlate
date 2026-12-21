@@ -111,7 +111,7 @@ class AdminPlatformConfigServiceTest {
 
         PlatformSettingsUpdateRequest req = new PlatformSettingsUpdateRequest();
         req.setCertificateTemplate("MODERN");
-        req.setCertificateIssuerName("Focotech Academy");
+        req.setCertificateIssuerName("MySlate Academy");
         req.setAiAssistantEnabled(true);
         req.setGamificationEnabled(false);
         java.util.Map<String, String> extras = new java.util.HashMap<>();

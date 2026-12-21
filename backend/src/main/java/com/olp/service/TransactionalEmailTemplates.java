@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter;
 import com.olp.dto.InvoiceResponse;
 import org.springframework.web.util.HtmlUtils;
 
-/** Email-safe tables and inline styles matching the Focotech sign-in palette. */
+/** Email-safe tables and inline styles matching the MySlate sign-in palette. */
 final class TransactionalEmailTemplates {
     private TransactionalEmailTemplates() {}
 
@@ -16,7 +16,7 @@ final class TransactionalEmailTemplates {
         String title = reset ? "Let's get you back in." : "Your next step starts here.";
         String content = """
                 <p style="margin:0 0 16px;font-size:16px;line-height:26px;color:#45413a;">Hello, <strong>%s</strong></p>
-                <p style="margin:0 0 24px;font-size:16px;line-height:26px;color:#45413a;">Enter this code on Focotech to complete your <strong>%s</strong>.</p>
+                <p style="margin:0 0 24px;font-size:16px;line-height:26px;color:#45413a;">Enter this code on MySlate to complete your <strong>%s</strong>.</p>
                 <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" style="border:2px solid #1d1c1a;border-radius:16px;background:#ede4d4;">
                   <tr><td align="center" style="padding:24px 12px;">
                     <p style="margin:0 0 12px;font-size:12px;font-weight:700;letter-spacing:2px;color:#45413a;">YOUR ONE-TIME CODE</p>
@@ -26,11 +26,11 @@ final class TransactionalEmailTemplates {
                 </table>
                 <p style="margin:20px 0 0;font-size:14px;line-height:22px;color:#6f6a61;word-break:break-word;">Requested for %s</p>
                 <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" style="margin-top:24px;background:#fff1c7;border-left:4px solid #ffc62e;">
-                  <tr><td style="padding:16px;font-size:14px;line-height:22px;color:#45413a;"><strong>Keep this code to yourself.</strong><br>Focotech staff will never ask for your verification code.</td></tr>
+                  <tr><td style="padding:16px;font-size:14px;line-height:22px;color:#45413a;"><strong>Keep this code to yourself.</strong><br>MySlate staff will never ask for your verification code.</td></tr>
                 </table>
                 <p style="margin:24px 0 0;font-size:14px;line-height:22px;color:#6f6a61;">If you didn't request this, you can safely ignore this email. Your password has not changed.</p>
                 """.formatted(escape(displayName), escape(purpose), escape(code), expiryMinutes, escape(email));
-        return layout("Your Focotech verification code", reset ? "ACCOUNT RECOVERY" : "ACCOUNT VERIFICATION", title,
+        return layout("Your MySlate verification code", reset ? "ACCOUNT RECOVERY" : "ACCOUNT VERIFICATION", title,
                 "A small step. Back to learning.", content);
     }
 
@@ -68,7 +68,7 @@ final class TransactionalEmailTemplates {
                 row("SGST", "₹" + tax.subtract(cgst).toPlainString()), total.toPlainString(),
                 row("Invoice", invoice), row("Order reference", order), row("Transaction", transaction),
                 row("Issued", issuedAt), escape(email));
-        return layout("Your Focotech enrollment and invoice", "ENROLLMENT CONFIRMED", "You're in. Keep growing.",
+        return layout("Your MySlate enrollment and invoice", "ENROLLMENT CONFIRMED", "You're in. Keep growing.",
                 "One more step towards what comes next.", content);
     }
 
@@ -146,7 +146,7 @@ final class TransactionalEmailTemplates {
                 <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" style="background:#f5efe4;"><tr><td class="email-outer" align="center" style="padding:40px 16px;">
                   <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#fffcf6;border:2px solid #1d1c1a;border-radius:20px;overflow:hidden;box-shadow:7px 7px 0 #1d1c1a;">
                     <tr><td class="email-pad" style="padding:30px 32px;background:#1d1c1a;color:#fffcf6;">
-                      <table role="presentation" cellspacing="0" cellpadding="0"><tr><td align="center" width="36" height="36" style="background:#ffc62e;border-radius:10px;color:#1d1c1a;font-size:23px;font-weight:800;">f.</td><td style="padding-left:10px;font-size:22px;font-weight:800;letter-spacing:-.5px;color:#fffcf6;">focotech</td></tr></table>
+                      <table role="presentation" cellspacing="0" cellpadding="0"><tr><td align="center" width="36" height="36" style="background:#ffc62e;border-radius:10px;color:#1d1c1a;font-size:23px;font-weight:800;">m.</td><td style="padding-left:10px;font-size:22px;font-weight:800;letter-spacing:-.5px;color:#fffcf6;">myslate</td></tr></table>
                       <p style="margin:30px 0 12px;font-size:12px;letter-spacing:2px;font-weight:700;color:#ffc62e;">%s</p>
                       <h1 class="email-title" style="margin:0;font-family:'Bricolage Grotesque','Plus Jakarta Sans',Arial,sans-serif;font-size:40px;line-height:46px;letter-spacing:-1.4px;font-weight:800;color:#fffcf6;">%s</h1>
                       <p style="margin:14px 0 0;font-size:16px;line-height:25px;color:#cfc8bb;">%s</p>
@@ -154,7 +154,7 @@ final class TransactionalEmailTemplates {
                     <tr><td><table role="presentation" width="100%%" cellspacing="0" cellpadding="0"><tr><td width="44%%" height="6" style="background:#2453e0;"></td><td width="28%%" style="background:#ffc62e;"></td><td width="28%%" style="background:#1e9a55;"></td></tr></table></td></tr>
                     <tr><td class="email-pad" style="padding:32px;">%s</td></tr>
                     <tr><td class="email-pad" style="padding:22px 32px;border-top:1px solid #e2d8c6;background:#ede4d4;">
-                      <p style="margin:0 0 6px;font-size:14px;font-weight:700;color:#1d1c1a;">Focotech &bull; Learn. Build. Become.</p>
+                      <p style="margin:0 0 6px;font-size:14px;font-weight:700;color:#1d1c1a;">MySlate &bull; Learn. Build. Become.</p>
                       <p style="margin:0;font-size:12px;line-height:20px;color:#6f6a61;">This is an automated email from your learning platform.</p>
                     </td></tr>
                   </table>

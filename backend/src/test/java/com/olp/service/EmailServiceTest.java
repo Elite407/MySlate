@@ -38,7 +38,7 @@ class EmailServiceTest {
     @BeforeEach
     void setUp() {
         emailService = new EmailService(mailSender);
-        ReflectionTestUtils.setField(emailService, "senderEmail", "noreply@focotech.com");
+        ReflectionTestUtils.setField(emailService, "senderEmail", "noreply@myslate.com");
         ReflectionTestUtils.setField(emailService, "brevoEmailClient", brevoEmailClient);
     }
 
@@ -114,7 +114,7 @@ class EmailServiceTest {
 
         verify(brevoEmailClient).sendHtml(
                 eq("user@example.com"), eq("Alice"),
-                eq("Focotech Verification Code: 123456"), contains("123456"));
+                eq("MySlate Verification Code: 123456"), contains("123456"));
         verifyNoInteractions(mailSender);
     }
 
@@ -159,11 +159,11 @@ class EmailServiceTest {
         emailService.sendOtpEmail("user@example.com", "Alice", "123456", "Password Reset", 10);
 
         verify(mailSender).send(message);
-        assertEquals("Focotech Verification Code: 123456", message.getSubject());
+        assertEquals("MySlate Verification Code: 123456", message.getSubject());
         Address[] recipients = message.getAllRecipients();
         assertEquals(1, recipients.length);
         assertEquals("user@example.com", recipients[0].toString());
-        assertTrue(message.getFrom()[0].toString().contains("noreply@focotech.com"));
+        assertTrue(message.getFrom()[0].toString().contains("noreply@myslate.com"));
     }
 
     @Test
@@ -310,7 +310,7 @@ class EmailServiceTest {
         emailService.sendPasswordResetLinkEmail("user@example.com", "Alice", "http://reset", 15);
 
         verify(mailSender).send(message);
-        assertEquals("Focotech Password Reset Request", message.getSubject());
+        assertEquals("MySlate Password Reset Request", message.getSubject());
     }
 
     @Test

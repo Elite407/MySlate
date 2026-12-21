@@ -354,7 +354,7 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
 
     setAlertMessage({
       type: 'success',
-      text: `Welcome to Focotech, ${user.name}! Workspace ready.`,
+      text: `Welcome to MySlate, ${user.name}! Workspace ready.`,
     });
 
     setTimeout(() => {
@@ -380,7 +380,7 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
   return (
     <div className={`au au-mode-${mode}`}>
       <section className="au-stage" aria-hidden="true">
-        <button type="button" className="au-brand" tabIndex={-1} onClick={onNavigateHome}><span className="au-mark">F</span>Focotech</button>
+        <button type="button" className="au-brand" tabIndex={-1} onClick={onNavigateHome}><span className="au-mark">M</span>MySlate</button>
         <p className="au-big"><span>{story[0]}</span><span>{story[1]}</span></p>
         <p className="au-story">{story[2]}</p>
         <div className="au-folders">
@@ -392,7 +392,7 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
 
       <main className="au-panel">
         <div className="au-top">
-          <button type="button" className="au-brand au-brand-sm" onClick={onNavigateHome}><span className="au-mark">F</span>Focotech</button>
+          <button type="button" className="au-brand au-brand-sm" onClick={onNavigateHome}><span className="au-mark">M</span>MySlate</button>
           <button type="button" className="au-back" onClick={onNavigateHome}><ArrowLeft size={16} aria-hidden="true" />Back to home</button>
         </div>
 
@@ -405,7 +405,7 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
           )}
 
           <div className="au-body">
-            <h1 className="au-title">{resetToken ? 'Choose a new password' : isForgotPassword ? 'Reset your password' : phoneSession ? 'Verify your mobile number' : isSignUp ? (role === 'instructor' ? 'Apply to teach' : 'Create your account') : 'Sign in to Focotech'}</h1>
+            <h1 className="au-title">{resetToken ? 'Choose a new password' : isForgotPassword ? 'Reset your password' : phoneSession ? 'Verify your mobile number' : isSignUp ? (role === 'instructor' ? 'Apply to teach' : 'Create your account') : 'Sign in to MySlate'}</h1>
 
             {alertMessage && (
               <div role={alertMessage.type === 'error' ? 'alert' : 'status'} className={`au-alert au-alert-${alertTone}`}>
@@ -539,7 +539,7 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
                 )}
 
                 <p className="au-switch">
-                  {isSignUp ? 'Already have an account? ' : 'New to Focotech? '}
+                  {isSignUp ? 'Already have an account? ' : 'New to MySlate? '}
                   <button type="button" className="au-link" onClick={() => { setIsSignUp(!isSignUp); setAlertMessage(null); }}>{isSignUp ? 'Sign in' : 'Create an account'}</button>
                 </p>
               </>

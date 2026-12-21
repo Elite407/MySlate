@@ -19,7 +19,7 @@ export default function Testimonials() {
       borderHover: 'hover:border-secondary-fixed/60'
     },
     {
-      quote: '"Having actual video reviews from staff engineers on my Webflow client deliverables gave me the confidence to charge $8k per project. Focotech is worth 100x its price."',
+      quote: '"Having actual video reviews from staff engineers on my Webflow client deliverables gave me the confidence to charge $8k per project. MySlate is worth 100x its price."',
       name: 'Sara Al-Mansoor',
       role: 'Freelance Design Director',
       avatar: 'SA',
@@ -39,7 +39,7 @@ export default function Testimonials() {
             From First Milestone to Dream Job Offer
           </h2>
           <p className="font-body-md text-body-md text-on-surface-variant">
-            Hear how designers and engineers accelerated their careers by staying consistent with Focotech streaks and project tracks.
+            Hear how designers and engineers accelerated their careers by staying consistent with MySlate streaks and project tracks.
           </p>
         </div>
 

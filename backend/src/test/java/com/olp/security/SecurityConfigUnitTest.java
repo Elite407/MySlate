@@ -39,11 +39,11 @@ class SecurityConfigUnitTest {
         assertTrue(defaultCors.getAllowedMethods().contains("PATCH"));
 
         // Non-blank comma-separated allowedOrigins appends trimmed non-empty origins
-        ReflectionTestUtils.setField(config, "allowedOrigins", " https://app.focotech.com , , https://admin.focotech.com ");
+        ReflectionTestUtils.setField(config, "allowedOrigins", " https://app.myslate.com , , https://admin.myslate.com ");
         CorsConfiguration customCors = config.corsConfigurationSource().getCorsConfiguration(req);
         assertNotNull(customCors);
         assertEquals(4, customCors.getAllowedOriginPatterns().size());
-        assertTrue(customCors.getAllowedOriginPatterns().contains("https://app.focotech.com"));
-        assertTrue(customCors.getAllowedOriginPatterns().contains("https://admin.focotech.com"));
+        assertTrue(customCors.getAllowedOriginPatterns().contains("https://app.myslate.com"));
+        assertTrue(customCors.getAllowedOriginPatterns().contains("https://admin.myslate.com"));
     }
 }

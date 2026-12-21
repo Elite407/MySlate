@@ -50,7 +50,7 @@ export default function Features() {
         {/* Section Heading */}
         <div className="flex flex-col items-center text-center max-w-3xl mx-auto gap-4">
           <span className="font-label-sm text-label-sm text-primary uppercase tracking-widest font-bold">
-            The Focotech Difference
+            The MySlate Difference
           </span>
           <h2 className="font-headline-xl text-headline-xl text-on-surface">
             Education Engineered for Real-World Mastery

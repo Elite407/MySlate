@@ -35,7 +35,7 @@ services:
       - key: MAIL_FROM_ADDRESS
         sync: false
       - key: MAIL_FROM_NAME
-        value: "Focotech"
+        value: "MySlate"
       - key: SMTP_HOST
         sync: false
       - key: SMTP_PORT

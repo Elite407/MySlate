@@ -336,7 +336,7 @@ export default function StudentDashboard({ onNavigateHome }) {
               <span className="material-symbols-outlined text-white text-[19px]">school</span>
             </div>
             <span className="text-[20px] font-black tracking-tight text-[#1e1916] group-hover:text-primary transition-colors">
-              Focotech
+              MySlate
             </span>
           </button>
 

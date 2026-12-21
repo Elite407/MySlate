@@ -63,7 +63,7 @@ class InstructorAnnouncementServiceTest {
         instructor = new User();
         instructor.setId(10);
         instructor.setName("Prof. Ada Lovelace");
-        instructor.setEmail("ada@focotech.edu");
+        instructor.setEmail("ada@myslate.edu");
 
         course = new Course();
         course.setId(101);
