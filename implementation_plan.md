@@ -68,7 +68,7 @@ Enterprise LMS v1 preservation: Tag commit `87f5024` (post-Phase 2 & Render depl
 
 ---
 
-## Phase 3 — AI Service Stabilization, Child-Safe Guardrails & Diagnostic Subtopic Engine (`COMPLETED on pranamya`)
+## Phase 3 — AI Service Stabilization, Child-Safe Guardrails & Diagnostic Subtopic Engine (`COMPLETED at 3f9bfcc; Remediated in Phase 3.5`)
 
 **Goal:** Make Python `ai-service` reliable, lock every AI boundary with COPPA/child-safe guardrails, and build the adaptive misconception-diagnosing engine calibrated for K–3 atomic skills.
 
@@ -108,32 +108,47 @@ Child attempts skill item (e.g., Arithmetic "42 - 17" or Reading "cake")
 - **Schema Additions (`V18__adaptive_diagnostics.sql` + [db/01-schema.sql](file:///d:/Project/MySlate/db/01-schema.sql)):** Add `misconception_tag`, `diagnosed_reason`, `isolated_concept`, and `remediation_mode` on `adaptive_served_questions` / `adaptive_quiz_sessions`.
 
 **Verification Gate (Phase 3):**
-- Python suite (`cd ai-service && python -m unittest discover -s . -p "test_*.py" -v`) passes 100% including zero-PII, child-safe guardrail, and K–3 misconception tests.
-- Backend suite (`cd backend && mvn test -B`) verifies consecutive misses trigger Subtopic Isolation Mode and store diagnostic breakdowns cleanly.
+- Python suite (`cd ai-service && python -m unittest discover -s . -p "test_*.py" -v`) passed locally (31 tests), and backend suite (`cd backend && mvn test -B`) passed (2,327 tests). *Post-merge audit:* while unit tests passed, `ai-service` was not yet packaged/deployed, auth failed open without a secret, and the K–3 algorithms still reflected adult CAT defaults — all remediated in **Phase 3.5** below.
 
 ---
 
-## Phase 4 — Parent/Child Accounts, "MySlate" Kids Studio & Multimodal Tutor (`P0 Startup Wedge`)
+## Phase 3.5 — Remediation & K–3 Algorithmic Recalibration (`COMPLETED — PRs #13–#15, #24–#27`)
 
-**Goal:** Rebuild the product surface 100% around Option B (**MySlate — Private K–3 AI Tutor**): React Router v7 navigation, Parent-Buyer / Child-Learner identity, full `"Focotech"` -> `"MySlate"` slate identity, and the 3 multimodal tutor experiences (starting with Reading + Arithmetic first, then Writing).
+**Goal:** Make `ai-service` deployable and fail-closed, close child-safety holes, land zero-PII child learner schema (`V19`–`V23`), and rebuild the mastery/classifier algorithms specifically for ages 4–9.
 
-### 4.1 Parent-Buyer / Child-Learner Identity & Family Billing
-- **Schema (`V19__parent_child_profiles.sql` + [db/01-schema.sql](file:///d:/Project/MySlate/db/01-schema.sql)):**
-  - Support `PARENT` user role (authenticated with email/Google OAuth) owning 1+ zero-PII `child_profiles` (`id`, `parent_id`, `nickname`, `age_band`, `avatar_key`, `quick_pin_hash`, `daily_goal_minutes`).
-  - Wire **single family monthly subscription** onto `PaymentSubscriptionService`; disable MOOC storefront cards, coupons, instructor onboarding, and exam proctoring routes from the app shell.
-- **Complete Brand Pivot & Routing Modernization (React Router v7, `BUG-28`, `BUG-30`–`BUG-34`):**
-  - Migrate [App.jsx](file:///d:/Project/MySlate/frontend/slate-react/src/App.jsx) from hash switching to `<BrowserRouter>`:
-    - `/` — Parent-focused **MySlate Private Tutor** landing page (outcome demo, safety/COPPA pledge, family pricing).
-    - `/parent/*` — Parent Dashboard: per-child daily streak, weekly mastery breakdown (*"Where your child is strong vs. practicing next"*), age-band controls, family subscription.
-    - `/slate/*` — Distraction-free Child Tutor Studio: large warm-toned tap targets, zero external links, streaks & sticker badges (`leaderboardEnabled = false`), audio prompts.
-    - `/internal/skills/*` — Admin-only curriculum & atomic subtopic seeder (reading/writing/arithmetic skill trees).
-  - Eliminate all `"Focotech"` references (`BUG-33`) across frontend, email templates, and PDFs.
+### 3.5.0–3.5.2 Deployment, Schema & Child-Safety Hardening (`PR #13`, `PR #14`, `PR #15`)
+- **Step 0 — Unbreak Production (`3deeddf`, `PR #13`):** Added `ai-service/Dockerfile`, `gunicorn.conf.py`, and `olp-ai-service` in [render.yaml](file:///d:/Project/MySlate/render.yaml); inverted auth to fail closed when `AI_SERVICE_SECRET` is blank; held a `3500ms` Python / `<= 5s` Java latency budget; added Micrometer fallback counters (`ai.service.fallback`); added cold-start `/actuator/health` warm ping.
+- **Step 1 — Parent/Child Learner Schema (`2f91d9d`, `PR #14`, `V19__parent_child_learners.sql`):** Added `parent` role (`chk_users_role`), zero-PII `child_profiles`, short-lived `child:<id>` JWTs confined to `/api/slate/**`, `family_subscriptions`, `child_safety_events`, `subtopics.band` (`4-5`/`6-7`/`8-9`), per-skill mastery columns, and platform-level `gamification.leaderboard_enabled = false`.
+- **Step 2 — Child-Safety Guardrails (`cb11d24`, `PR #15`, `V20__adaptive_session_paused.sql`):** Added `CHILD_DISTRESS` warm reply + parent alert + `PAUSED` session status; closed single-character spoiler & `diagnosedReason` leaks; scrubbed `correct_answer` and `skill_name` before prompts; added international phone redaction, age-band reading-level caps, and v2 nonce + SHA-256 body-hash `X-AI-Service-Token`.
 
-### 4.2 Multimodal Foundation Loops (Ages 4–9 — Beachhead Sequencing)
-Ship in strict wedge order (validate #1 + #2 before polishing #3):
-1. **Arithmetic Tutor (Manipulatives + Diagnostic Isolation — MVP #1):** Interactive base-10 blocks, number-line sliders, and step-by-step regrouping cards wired directly to Phase 3.3 `AdaptiveQuizService` + `/adaptive/diagnose-mistake` hints.
-2. **Reading Coach (Voice-First + Phoneme Alignment — MVP #2):** Spoken prompt synthesis (cached phonics audio + Web Speech/TTS) + child read-aloud mic capture highlighting tracked words and gently sounding out missed digraphs/vowels.
-3. **Writing Studio (Touch/Canvas Tracing + Stroke/OCR Check — MVP #3):** Digital slate canvas (`pointer` drawing pad + optional paper snapshot upload) checking letter directionality (`b`/`d`), spacing, and phonetic spelling -> updating `MasteryService`.
+### 3.5.3–3.5.4 K–3 Algorithmic Foundations & Shared Classifier (`PR #24`, `PR #25`/`#26`, `PR #27`)
+- **Step 3 — Adaptive Engine (`beb2daa`, `PR #24`, `V21__adaptive_engine_k3.sql`):** Externalized tuning into `K3TuningProperties`; developmental `theta_0` priors and band `P*` (`0.85`/`0.80`/`0.75`) with asymmetric `infoGain`; per-subtopic isolation trigger; 2-correct + latency + hysteresis (`theta > -0.20`) exit; `RAPID_GUESS` / `FATIGUE` / `CAREFUL` evidence classes + `restSuggested`; retrievability-weighted spacing capped at `30/60/90` days; **Remediation Ladder (`0` frontier -> `1` isolate -> `2` `prereq(s)` via `Subtopic.parent`/`findNeighbors` -> `3` `scaffold: true` manipulative)** with `CONFIDENCE_RESTORE` (`countsTowardLength: false`); `@Version` optimistic locking and single-pending-item guard.
+- **Step 4 — Shared Rule Table & Place-Value Traces (`bc1c545`, `PR #25` / `PR #26`, `V22__adaptive_probe.sql`):** Canonical `backend/src/main/resources/k3/k3-misconception-rules.v1.json` mirrored at `ai-service/k3/` with checksum + 44-fixture parity tests (`eval/datasets/k3-classifier-fixtures.jsonl`); early `CORRECT` guard; digit-vector column trace simulators resolving `42 - 17 -> 35` (`AMBIGUOUS_REGROUPING` + `/probe` disambiguating question) and `102 - 17 -> 95` (`SUBTRACTION_BORROW_ACROSS_ZERO`); `×`/`÷`, word problems, vowel teams, grapheme-aware digraphs (`school -> skool`), and versioned cache keys.
+- **CI & K–3 Seed Prerequisite (`5f6121c`, `PR #27`, `V23__seed_k3_arithmetic.sql`):** Added required `ai-service-tests` job to [.github/workflows/ci.yml](file:///d:/Project/MySlate/.github/workflows/ci.yml), seeded published free course `K-3 Arithmetic Foundations` (11 banded skills, `parent_id` links, 44 tagged questions, mirrored in [db/03-seed.sql](file:///d:/Project/MySlate/db/03-seed.sql)) with `K3ArithmeticSeedTest`, and split `BUG-34` vs `BUG-39`.
+
+**Verification Gate (Phase 3.5):**
+- Python suite: **87/87 passed**; Backend suite: **2,498 tests** (2,495 local sandbox / full pass in CI with PostgreSQL 16 + Flyway `V1`–`V23`).
+
+---
+
+## Phase 4 — Parent/Child Accounts, "MySlate" Kids Studio & Multimodal Tutor (`P0 Startup Wedge — #18, #19, #20`)
+
+**Goal:** Rebuild the product surface 100% around Option B (**MySlate — Private K–3 AI Tutor**): React Router v7 navigation, `"Focotech"` -> `"MySlate"` identity (`BUG-33`), Parent Dashboard on `V19`/`V20` APIs, and the 3 multimodal tutor experiences wired directly to the **Phase 3.5 remediation ladder** and **seeded `V23` K–3 skill tree**.
+
+### 4.1 Phase 4A Split (`#18`, 4 PRs)
+- **4A-1 Rebrand (`BUG-33`):** Eliminate all `"Focotech"` strings across frontend, backend, email templates, PDFs, `application.properties.example`, and `render.yaml` (`MAIL_FROM_NAME`).
+- **4A-2 Routing & Auth (`BUG-28`, `BUG-30`–`BUG-32`, `BUG-34`):** Migrate [App.jsx](file:///d:/Project/MySlate/frontend/slate-react/src/App.jsx) to React Router v7 `<BrowserRouter>` (`/`, `/parent/*`, `/slate/*`, `/internal/skills/*`, `/dashboard/*`, `/payments` admin-only) with legacy `#` redirects, `rememberMe` storage split, mount JWT validation, narrowed 401 exclusions, sign-out navigation, real `CourseModal` metadata, and `BillingPage.jsx` print race fix.
+- **4A-3 Parent Side:** `/` Parent-focused landing page (COPPA pledge, family monthly plan) and `/parent/*` dashboard (child profiles & PIN, `family_subscriptions`, `summarizeParentMastery` strengths vs. practicing next, `child_safety_events` alert acknowledgment).
+- **4A-4 Child Studio & Visual Arithmetic MVP #1 (`/slate/*`):** Distraction-free tap targets, PIN entry, streaks/stickers (`leaderboardEnabled = false`), base-10 blocks, number-line sliders, step-regrouping cards, plus all 5 backend-driven states:
+  1. Ladder Level 3 (`scaffold: true` + `interactionCompleted`)
+  2. Disambiguating Probe (`followUpProbe` + `POST /api/slate/sessions/{id}/probe`)
+  3. Fatigue Break (`restSuggested`)
+  4. Distress Pause (`PAUSED`)
+  5. Easy-Win Item (`countsTowardLength: false`, does not advance progress bar)
+
+### 4.2 Subsequent Multimodal Loops (`#19`, `#20`)
+1. **Reading Coach (Voice-First + Phoneme Alignment — MVP #2, `#19`):** Spoken prompt synthesis (cached phonics audio + Web Speech/TTS) + child read-aloud mic capture highlighting tracked words and gently sounding out missed digraphs/vowel teams.
+2. **Writing Studio & Admin Skill Seeder (Touch/Canvas Tracing — MVP #3, `#20`):** Digital slate canvas (`pointer` pad + optional paper snapshot upload) checking letter directionality (`b`/`d`, `p`/`q`), spacing, and phonetic spelling, plus `/internal/skills/*` admin curriculum editor.
 
 **Verification Gate (Phase 4):**
 - `Select-String` confirms `0` `"Focotech"` strings in active frontend/backend files; `npm run build` exits `0`.
@@ -154,7 +169,7 @@ Build runnable `eval/run_evals.py` + versioned datasets (`eval/datasets/*.jsonl`
 
 ### 5.2 Infra, Coverage & Real-Family Pilot Instrumentation
 - **Docker Compose & Render Parity ([docker-compose.yml](file:///d:/Project/MySlate/docker-compose.yml), [render.yaml](file:///d:/Project/MySlate/render.yaml)):** Run `db`, `redis`, `ai-service` (port `8000`, `AI_SERVICE_SECRET`), `backend` (`8080`), and `frontend` with healthchecks.
-- **Coverage & Code Hygiene (`BUG-38`, `BUG-34`):** Fix [check-payment-coverage.py](file:///d:/Project/MySlate/backend/scripts/check-payment-coverage.py) vs [backend/pom.xml](file:///d:/Project/MySlate/backend/pom.xml), clean empty `catch` blocks, remove untracked upload PDFs, and re-run latency/HikariCP checks on actual tutor endpoints ([README.md](file:///d:/Project/MySlate/README.md), [bugs.md](file:///d:/Project/MySlate/bugs.md)).
+- **Coverage & Code Hygiene (`BUG-38`, `BUG-39`):** Fix [check-payment-coverage.py](file:///d:/Project/MySlate/backend/scripts/check-payment-coverage.py) vs [backend/pom.xml](file:///d:/Project/MySlate/backend/pom.xml), clean the 21 empty `catch` blocks (`BUG-39`), remove untracked upload PDFs, and re-run latency/HikariCP checks on actual tutor endpoints ([README.md](file:///d:/Project/MySlate/README.md), [bugs.md](file:///d:/Project/MySlate/bugs.md)).
 - **10–20 Family Pilot Metrics:** Track D7/D30 child return rate, 10-min daily session completion %, parent NPS/digest open rate, and verified $\Delta\theta$ gains across seeded skills.
 
 **Final Verification Gate (Phase 5):**
