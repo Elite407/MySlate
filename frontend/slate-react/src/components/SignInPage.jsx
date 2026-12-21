@@ -103,14 +103,17 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
     }, 1000);
   };
 
-  // Check for email verification or password reset link in URL hash
+  // Check for email verification or password reset link in URL pathname/search or legacy hash
   useEffect(() => {
-    const hash = window.location.hash;
-    if (!hash) return;
-    const query = hash.includes('?') ? hash.split('?')[1] : '';
+    const { pathname, search, hash } = window.location;
+    const isVerify = pathname === '/verify-email' || (hash && hash.startsWith('#verify-email'));
+    const isReset = pathname === '/reset-password' || (hash && hash.startsWith('#reset-password'));
+    if (!isVerify && !isReset) return;
+
+    const query = search || (hash && hash.includes('?') ? `?${hash.split('?')[1]}` : '');
     const params = new URLSearchParams(query);
 
-    if (hash.startsWith('#verify-email')) {
+    if (isVerify) {
       const verified = params.get('verified');
       const verifyError = params.get('verify_error');
       const msg = params.get('message');
@@ -141,7 +144,7 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
           })
           .finally(() => setIsLoading(false));
       }
-    } else if (hash.startsWith('#reset-password')) {
+    } else if (isReset) {
       const token = params.get('token');
       if (token) {
         setResetToken(token);
@@ -205,9 +208,7 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
         return;
       }
 
-      localStorage.setItem('olp_token', data.token);
-      localStorage.setItem('olp_user', JSON.stringify(data.user));
-      if (setSession) setSession(data.token, data.user);
+      if (setSession) setSession(data.token, data.user, true);
 
       setAlertMessage({
         type: 'success',
@@ -247,7 +248,7 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
       setResetToken('');
       setResetNewPassword('');
       setResetConfirmPassword('');
-      window.history.replaceState(null, '', '#signin');
+      window.history.replaceState(null, '', '/signin');
       setAlertMessage({
         type: 'success',
         text: res.data?.message || 'Password has been reset successfully. Please sign in.',
@@ -316,7 +317,7 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
           });
         }
       } else {
-        const result = await login(email, password);
+        const result = await login(email, password, rememberMe);
         setIsLoading(false);
         if (result.success) {
           setAlertMessage({
@@ -348,9 +349,7 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
   };
 
   const handleOtpSuccess = (token, user) => {
-    localStorage.setItem('olp_token', token);
-    localStorage.setItem('olp_user', JSON.stringify(user));
-    if (setSession) setSession(token, user);
+    if (setSession) setSession(token, user, rememberMe);
 
     setAlertMessage({
       type: 'success',

@@ -87,10 +87,24 @@ function Purchases({ state }) {
     if (print && !win) { toast('Allow pop-ups to print your receipt.', 'error'); return; }
     try {
       const res = await portalAPI.receiptBlob(t.orderId);
-      const url = URL.createObjectURL(new Blob([res.data], { type: 'text/html' }));
-      if (print) { win.onload = () => win.print(); win.location.href = url; }
-      else { const a = document.createElement('a'); a.href = url; a.download = `Receipt-${t.invoiceNumber || t.orderId}.html`; document.body.appendChild(a); a.click(); a.remove(); }
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      const blob = new Blob([res.data], { type: 'text/html' });
+      if (print) {
+        const html = await blob.text();
+        win.document.open();
+        win.document.write(html);
+        win.document.close();
+        win.focus();
+        setTimeout(() => { try { win.print(); } catch { /* Popup may have been closed by user */ } }, 150);
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Receipt-${t.invoiceNumber || t.orderId}.html`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      }
     } catch (e) { win?.close(); toast(errorText(e, 'Could not load your receipt. Try again.'), 'error'); }
   };
   return (

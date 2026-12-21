@@ -71,7 +71,7 @@ function Portal({ onNavigateHome }) {
             </nav>
             <div className="sp-side-foot">
               <div className="sp-side-user"><span className="sp-avatar" aria-hidden="true">{initials(name)}</span><div style={{ minWidth: 0 }}><strong>{name}</strong><span>Instructor</span></div></div>
-              <button type="button" className="sp-btn sp-btn-ghost" style={{ color: '#f3eee4', borderColor: 'rgba(255,255,255,.18)' }} onClick={logout}><LogOut size={16} aria-hidden="true" /> Sign out</button>
+              <button type="button" className="sp-btn sp-btn-ghost" style={{ color: '#f3eee4', borderColor: 'rgba(255,255,255,.18)' }} onClick={() => { logout(); onNavigateHome?.(); }}><LogOut size={16} aria-hidden="true" /> Sign out</button>
             </div>
           </aside>
           <div className="sp-main">
@@ -79,7 +79,7 @@ function Portal({ onNavigateHome }) {
             <div className="sp-top">
               <CourseFinder list={list} />
               <Notifications />
-              <button type="button" className="sp-btn sp-btn-ghost sp-icon-btn" onClick={logout} aria-label="Sign out" title="Sign out"><LogOut size={18} /></button>
+              <button type="button" className="sp-btn sp-btn-ghost sp-icon-btn" onClick={() => { logout(); onNavigateHome?.(); }} aria-label="Sign out" title="Sign out"><LogOut size={18} /></button>
             </div>
             <main className="sp-content">
               <Suspense fallback={<div className="sp-panel"><Loading rows={4} label="Loading page" /></div>}>
