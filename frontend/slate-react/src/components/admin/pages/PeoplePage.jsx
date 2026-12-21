@@ -116,7 +116,7 @@ function Roles() {
   const [assign, setAssign] = useState(false); const [revoke, setRevoke] = useState(null);
   return (
     <div className="sp-grid sp-grid-main">
-      <Panel title="Who can administer Focotech" actions={<button type="button" className="sp-btn sp-btn-primary sp-btn-sm" onClick={() => setAssign(true)}><ShieldPlus size={14} aria-hidden="true" />Assign a role</button>}>
+      <Panel title="Who can administer MySlate" actions={<button type="button" className="sp-btn sp-btn-primary sp-btn-sm" onClick={() => setAssign(true)}><ShieldPlus size={14} aria-hidden="true" />Assign a role</button>}>
         <AsyncBlock state={{ ...list, data: list.data && rows(list.data) }} emptyTitle="No admin roles assigned" rows={3}>
           {(items) => (
             <ul className="sp-list">{items.map((r) => (

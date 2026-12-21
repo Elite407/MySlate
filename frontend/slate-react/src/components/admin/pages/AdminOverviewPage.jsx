@@ -30,7 +30,7 @@ export default function AdminOverviewPage() {
 
   return (
     <>
-      <PageHead eyebrow="Admin" title="Platform overview" description="What is happening across Focotech and what is waiting on you."
+      <PageHead eyebrow="Admin" title="Platform overview" description="What is happening across MySlate and what is waiting on you."
         actions={<button type="button" className="sp-btn sp-btn-ghost" onClick={exportCsv} disabled={busy}><Download size={15} aria-hidden="true" />{busy ? 'Downloading…' : 'Export report (CSV)'}</button>} />
 
       {stats.loading && !s ? <Panel><Loading rows={2} /></Panel> : (

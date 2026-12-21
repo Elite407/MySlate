@@ -54,7 +54,7 @@ app.google.client-id=${GOOGLE_CLIENT_ID:}
 app.mail.brevo-api-key=${BREVO_API_KEY:}
 # Verified sender address; separate from the SMTP authentication login below.
 app.mail.from-address=${MAIL_FROM_ADDRESS:}
-app.mail.from-name=${MAIL_FROM_NAME:Focotech}
+app.mail.from-name=${MAIL_FROM_NAME:MySlate}
 spring.mail.host=${SMTP_HOST:}
 spring.mail.port=${SMTP_PORT:587}
 spring.mail.username=${SMTP_USERNAME:}

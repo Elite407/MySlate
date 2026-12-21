@@ -56,7 +56,7 @@ export default function Header({
               scrolled ? 'text-lg sm:text-xl' : 'text-xl sm:text-2xl'
             }`}
           >
-            Focotech
+            MySlate
           </span>
         </a>
 

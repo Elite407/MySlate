@@ -620,7 +620,7 @@ public class PerformanceReportRenderer {
                     footer.beginText();
                     footer.setFont(regular, 8);
                     footer.newLineAtOffset(MARGIN, 28f);
-                    footer.showText("Focotech Online Learning Platform - Performance Report   |   Page "
+                    footer.showText("MySlate Online Learning Platform - Performance Report   |   Page "
                             + (i + 1) + " of " + totalPages);
                     footer.endText();
                 }

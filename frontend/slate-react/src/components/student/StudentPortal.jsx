@@ -95,7 +95,7 @@ function Portal({ onNavigateHome }) {
         <div className="sp-shell">
           <aside className="sp-side" aria-label="Student navigation">
             <button type="button" className="sp-brand" onClick={onNavigateHome} aria-label="Go to the home page">
-              <span className="sp-brand-mark" aria-hidden="true">F</span><span>Focotech</span>
+              <span className="sp-brand-mark" aria-hidden="true">M</span><span>MySlate</span>
             </button>
             <nav className="sp-nav" aria-label="Student portal">
               <div className="sp-nav-label">Learn</div>

@@ -11,7 +11,7 @@ export default function Footer() {
               <span className="material-symbols-outlined text-[20px]">school</span>
             </div>
             <span className="font-headline-md text-headline-md text-on-surface tracking-tight font-bold group-hover:text-primary transition-colors">
-              Focotech
+              MySlate
             </span>
           </div>
           <p className="font-body-md text-body-md text-on-surface-variant max-w-sm">
@@ -62,7 +62,7 @@ export default function Footer() {
       </div>
 
       <div className="max-w-7xl mx-auto px-6 lg:px-12 pt-8 border-t border-surface-container flex flex-col md:flex-row items-center justify-between gap-space-md text-on-surface-variant font-body-sm text-body-sm">
-        <p>© 2025 Focotech Inc. Designed for intentional craftsmanship.</p>
+        <p>© 2025 MySlate Inc. Designed for intentional craftsmanship.</p>
         <div className="flex items-center gap-space-lg">
           <a className="hover:text-on-surface transition-colors" href="#">Privacy Policy</a>
           <a className="hover:text-on-surface transition-colors" href="#">Terms of Service</a>

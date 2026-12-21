@@ -141,7 +141,7 @@ export default function CourseSyllabusTree({
       isDone,
       youtubeUrl,
       duration: '14:28 min',
-      instructor: 'Focotech Senior Educator'
+      instructor: 'MySlate Senior Educator'
     });
   };
 

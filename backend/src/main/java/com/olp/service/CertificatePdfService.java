@@ -100,7 +100,7 @@ public class CertificatePdfService {
 
             String issuerName = sanitizeWinAnsi(nonBlank(
                     platformConfigService != null ? platformConfigService.getCertificateIssuerName() : null,
-                    "Focotech Learning Platform"));
+                    "MySlate Learning Platform"));
 
             PDDocumentInformation info = doc.getDocumentInformation();
             info.setTitle("Course Completion Certificate - " + certificate.getCertificateCode());
@@ -153,7 +153,7 @@ public class CertificatePdfService {
 
                 // Header
                 drawCenteredText(cs, serifRegular, 24f, new Color(31, 41, 55),
-                        "FOCOTECH LEARNING PLATFORM", width, 505f);
+                        "MYSLATE LEARNING PLATFORM", width, 505f);
                 drawCenteredText(cs, serifRegular, 11.5f, new Color(107, 114, 128),
                         "CERTIFICATE OF COMPLETION", width, 480f);
 

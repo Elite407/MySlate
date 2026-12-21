@@ -318,7 +318,7 @@ class ApiErrorHandlingMockMvcTest {
 
     @Test
     void testVerifyRegistrationOtp_Success_Returns201() throws Exception {
-        AuthResponse authResponse = new AuthResponse("Account successfully verified! Welcome to Focotech.", "jwt-token",
+        AuthResponse authResponse = new AuthResponse("Account successfully verified! Welcome to MySlate.", "jwt-token",
                 new UserResponse(1, "Sam Student", "sam@example.com", "student"));
         when(otpAuthService.verifyRegistrationOtp(any())).thenReturn(authResponse);
 

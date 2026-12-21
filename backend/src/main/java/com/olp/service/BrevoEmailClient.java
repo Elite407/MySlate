@@ -32,14 +32,14 @@ public class BrevoEmailClient {
             RestTemplateBuilder builder,
             @Value("${app.mail.brevo-api-key:${BREVO_API_KEY:}}") String apiKey,
             @Value("${app.mail.from-address:${MAIL_FROM_ADDRESS:}}") String fromAddress,
-            @Value("${app.mail.from-name:${MAIL_FROM_NAME:Focotech}}") String fromName) {
+            @Value("${app.mail.from-name:${MAIL_FROM_NAME:MySlate}}") String fromName) {
         this.client = builder
                 .setConnectTimeout(Duration.ofSeconds(5))
                 .setReadTimeout(Duration.ofSeconds(10))
                 .build();
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.fromAddress = fromAddress == null ? "" : fromAddress.trim();
-        this.fromName = fromName == null || fromName.isBlank() ? "Focotech" : fromName.trim();
+        this.fromName = fromName == null || fromName.isBlank() ? "MySlate" : fromName.trim();
     }
 
     public boolean isConfigured() {

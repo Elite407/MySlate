@@ -7,7 +7,7 @@
 
 ## Running Checks Locally
 - **Backend:** `mvn test -B` inside `backend/`
-- **Frontend:** `npm run build` inside `frontend/focotech-react/`
+- **Frontend:** `npm run build` inside `frontend/slate-react/`
 
 ## Database Migrations
 - `spring.jpa.hibernate.ddl-auto=validate` is strictly enforced.

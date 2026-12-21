@@ -46,7 +46,7 @@ export default function LandingPage({ isAuthenticated, user, onSignIn, onSignUp,
     <div className="lp">
       <a className="lp-skip" href="#lp-main">Skip to content</a>
       <header className="lp-nav">
-        <a className="lp-brand" href="#" aria-label="Focotech home"><span className="lp-mark" aria-hidden="true">F</span>Focotech</a>
+        <a className="lp-brand" href="#" aria-label="MySlate home"><span className="lp-mark" aria-hidden="true">M</span>MySlate</a>
         <nav aria-label="Main" className={`lp-links ${menu ? 'is-open' : ''}`}>
           <button type="button" onClick={() => jump('lp-catalog')}>Courses</button>
           <button type="button" onClick={() => jump('lp-how')}>How it works</button>
@@ -117,7 +117,7 @@ export default function LandingPage({ isAuthenticated, user, onSignIn, onSignUp,
 
       <footer className="lp-foot">
         <div className="lp-foot-row">
-          <p>Focotech certificates confirm completion of a course on this platform. They are not degrees or accredited qualifications.</p>
+          <p>MySlate certificates confirm completion of a course on this platform. They are not degrees or accredited qualifications.</p>
           <nav aria-label="Footer" className="lp-foot-links">
             <button type="button" onClick={() => jump('lp-catalog')}>Courses</button>
             <button type="button" onClick={() => jump('lp-teach')}>Teach</button>
@@ -125,8 +125,8 @@ export default function LandingPage({ isAuthenticated, user, onSignIn, onSignUp,
             <button type="button" onClick={isAuthenticated ? onDashboard : onSignIn}>{isAuthenticated ? 'Open my account' : 'Sign in'}</button>
           </nav>
         </div>
-        <div className="lp-wordmark" aria-hidden="true">Focotech</div>
-        <span className="lp-copy">© {new Date().getFullYear()} Focotech</span>
+        <div className="lp-wordmark" aria-hidden="true">MySlate</div>
+        <span className="lp-copy">© {new Date().getFullYear()} MySlate</span>
       </footer>
     </div>
   );
@@ -257,7 +257,7 @@ function Verify() {
     <section id="lp-verify" className="lp-verify" aria-labelledby="lp-verify-title">
       <div className="lp-verify-copy">
         <h2 id="lp-verify-title">Is it real?<br />Check in one line.</h2>
-        <p>Employers and schools can confirm any Focotech certificate. Type the code printed on it.</p>
+        <p>Employers and schools can confirm any MySlate certificate. Type the code printed on it.</p>
       </div>
       <div className={`lp-cert ${ok ? 'is-valid' : ''} ${msg ? 'is-bad' : ''}`}>
         <div className="lp-cert-inner">

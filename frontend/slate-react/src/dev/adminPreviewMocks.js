@@ -9,7 +9,7 @@ let seq = 5000; const nextId = () => ++seq;
 const body = (c) => { try { return typeof c.data === 'string' ? JSON.parse(c.data) : c.data || {}; } catch { return {}; } };
 const paged = (list, p = {}) => { const size = Number(p.size || 10); const page = Number(p.page || 0); return { content: list.slice(page * size, page * size + size), totalElements: list.length, totalPages: Math.max(1, Math.ceil(list.length / size)), number: page }; };
 
-export const adminUser = { id: 1, name: 'Tara Shah', email: 'tara.shah@focotech.example', role: 'admin' };
+export const adminUser = { id: 1, name: 'Tara Shah', email: 'tara.shah@myslate.example', role: 'admin' };
 
 const users = [
   [12, 'Aarav Mehta', 'student', 'active'], [18, 'Maya Shah', 'instructor', 'active'], [24, 'Neha Rao', 'student', 'suspended'],
@@ -79,7 +79,7 @@ let coupons = [
   { id: 3, code: 'DECEMBER20', discountPercentage: 20, maxDiscountAmount: 400, timesUsed: 8, usageLimit: 75, isActive: true, validUntil: iso(28 * D) },
   { id: 4, code: 'SQLSTART', fixedDiscountAmount: 150, timesUsed: 4, usageLimit: 25, isActive: true, minOrderAmount: 500, validUntil: iso(14 * D) },
 ];
-let settings = { certificateIssuerName: 'Focotech', aiAssistantEnabled: false, gamificationEnabled: true };
+let settings = { certificateIssuerName: 'MySlate', aiAssistantEnabled: false, gamificationEnabled: true };
 let announcements = [{ id: 12, title: 'December instructor office hours', targetSegment: 'INSTRUCTORS', status: 'SENT', recipientCount: 12, sentAt: iso(-D) }, { id: 13, title: 'Certificates are ready for November completions', targetSegment: 'STUDENTS', status: 'SENT', recipientCount: 108, sentAt: iso(-10) }];
 let templates = [
   { id: 2, templateKey: 'enrollment', name: 'Enrolment confirmation', channel: 'EMAIL', subject: 'Welcome to {{courseTitle}}', bodyTemplate: 'Hi {{name}},\n\nYou are enrolled in {{courseTitle}}. Open your dashboard to start the first lesson.', active: true, placeholders: ['{{name}}', '{{courseTitle}}'] },

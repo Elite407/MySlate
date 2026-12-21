@@ -29,7 +29,7 @@ class BrevoEmailClientTest {
 
     private final MockServerRestTemplateCustomizer customizer = new MockServerRestTemplateCustomizer();
     private final BrevoEmailClient client = new BrevoEmailClient(new RestTemplateBuilder(customizer),
-            "test-api-key", "receipts@example.com", "Focotech");
+            "test-api-key", "receipts@example.com", "MySlate");
     private final MockRestServiceServer server = customizer.getServer();
 
     private RestTemplateBuilder builderReturning(RestTemplate template) {
@@ -71,7 +71,7 @@ class BrevoEmailClientTest {
                         && MediaType.APPLICATION_JSON.equals(req.getHeaders().getContentType())
                         && "Hello".equals(req.getBody().get("subject"))
                         && "<b>Body</b>".equals(req.getBody().get("htmlContent"))
-                        && "Focotech".equals(((Map<?, ?>) req.getBody().get("sender")).get("name"))),
+                        && "MySlate".equals(((Map<?, ?>) req.getBody().get("sender")).get("name"))),
                 eq(String.class));
 
         when(rt.postForEntity(anyString(), any(HttpEntity.class), eq(String.class)))
@@ -108,7 +108,7 @@ class BrevoEmailClientTest {
 
     @Test
     void missingApiKeyDoesNotMakeAnHttpRequest() {
-        BrevoEmailClient missing = new BrevoEmailClient(new RestTemplateBuilder(), "", "receipts@example.com", "Focotech");
+        BrevoEmailClient missing = new BrevoEmailClient(new RestTemplateBuilder(), "", "receipts@example.com", "MySlate");
         assertFalse(missing.isConfigured());
         assertThrows(MailDeliveryException.class, () -> missing.sendHtmlWithAttachment(
                 "student@example.com", "Student", "Invoice", "Paid", "Invoice.html", "Receipt"));
