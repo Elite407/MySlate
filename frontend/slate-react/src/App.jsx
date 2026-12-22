@@ -10,6 +10,7 @@ const StudentPortal = lazy(() => import('./components/student/StudentPortal'));
 const InstructorPortal = lazy(() => import('./components/instructor/InstructorPortal'));
 const AdminPortal = lazy(() => import('./components/admin/AdminPortal'));
 const ParentPortal = lazy(() => import('./components/parent/ParentPortal'));
+const SlateStudio = lazy(() => import('./components/slate/SlateStudio'));
 
 const LEGACY_HASH_ROUTES = {
   '#payments': '/payments',
@@ -246,13 +247,7 @@ export default function App() {
 
       <Route
         path="/slate/*"
-        element={(
-          <PlaceholderShell
-            title="MySlate Kids Studio"
-            subtitle="The distraction-free arithmetic studio with base-10 blocks, number lines, and PIN login ships in Phase 4A-4."
-            onHome={navigateHome}
-          />
-        )}
+        element={<SlateStudio />}
       />
 
       <Route
