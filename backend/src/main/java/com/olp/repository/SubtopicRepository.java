@@ -1,5 +1,6 @@
 package com.olp.repository;
 
+import com.olp.entity.Course;
 import com.olp.entity.Subtopic;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -15,4 +16,12 @@ public interface SubtopicRepository extends JpaRepository<Subtopic, Integer> {
 
     @Query("SELECT s FROM Subtopic s WHERE s.course.id = :courseId AND s.slug = :slug")
     Optional<Subtopic> findByCourseIdAndSlug(@Param("courseId") Integer courseId, @Param("slug") String slug);
+
+    @Query("SELECT DISTINCT s.course FROM Subtopic s "
+            + "WHERE s.band IS NOT NULL AND s.course.status = com.olp.entity.CourseStatus.PUBLISHED "
+            + "AND s.course.isDeleted = false ORDER BY s.course.id ASC")
+    List<Course> findPublishedCoursesWithBandedSubtopics();
+
+    @Query("SELECT s FROM Subtopic s WHERE s.course.id = :courseId AND s.band IS NOT NULL ORDER BY s.id ASC")
+    List<Subtopic> findBandedByCourseId(@Param("courseId") Integer courseId);
 }
