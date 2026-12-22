@@ -11,6 +11,7 @@ const InstructorPortal = lazy(() => import('./components/instructor/InstructorPo
 const AdminPortal = lazy(() => import('./components/admin/AdminPortal'));
 const ParentPortal = lazy(() => import('./components/parent/ParentPortal'));
 const SlateStudio = lazy(() => import('./components/slate/SlateStudio'));
+const ReadingCoach = lazy(() => import('./components/slate/ReadingCoach'));
 
 const LEGACY_HASH_ROUTES = {
   '#payments': '/payments',
@@ -243,6 +244,11 @@ export default function App() {
             <ParentPortal onNavigateHome={navigateHome} />
           </RequireRole>
         )}
+      />
+
+      <Route
+        path="/slate/reading"
+        element={<ReadingCoach />}
       />
 
       <Route
