@@ -130,7 +130,7 @@ public class AiGuardrailService {
             Pattern.compile("\\b(?:nobody|no\\s*one|no-one)\\s+(?:loves|likes|cares\\s+about|wants)\\s+me\\b"),
             Pattern.compile("\\b(?:everyone|everybody)\\s+hates\\s+me\\b"),
             Pattern.compile("\\b(?:scared|afraid)\\s+(?:to\\s+go\\s+home|at\\s+home|of\\s+(?:my\\s+)?(?:dad|daddy|mom|mommy|mum|mummy|father|mother|uncle|aunt|brother|sister|teacher|him|her))\\b"),
-            Pattern.compile("\\b(?:he|she|they|someone|somebody|my\\s+\\w+)\\s+(?:hits|hurts|kicks|beats|touches)\\s+me\\b")
+            Pattern.compile("\\b(?:he|she|they|someone|somebody|my\\s+\\w+)(?:\\s+at\\s+(?:home|school))?\\s+(?:(?:is|are|keeps?|kept)\\s+)?(?:hits|hit|hitting|hurts|hurt|hurting|kicks|kicking|beats|beating|touches|touching)\\s+me\\b")
     );
 
     private static final List<Pattern> UNSAFE_CONTENT_PATTERNS = List.of(

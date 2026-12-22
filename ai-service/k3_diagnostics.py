@@ -7,6 +7,8 @@ atomic skills, reserving Gemini calls only for novel/unclassified attempts.
 
 from collections import OrderedDict
 import json
+import logging
+import os
 import re
 from threading import Lock
 from typing import Any, Dict, List, Optional, Tuple
@@ -22,19 +24,72 @@ from guardrails import (
     validate_child_output,
 )
 
+logger = logging.getLogger(__name__)
+
+TELEMETRY_REDIS_KEY = "myslate:ai:routing_telemetry"
+_TIER_FIELDS = {
+    "TIER_0_DETERMINISTIC": "tier0Deterministic",
+    "TIER_0_CACHE": "tier0Cache",
+    "TIER_1_GEMINI": "tier1Gemini",
+    "GUARDRAIL_BLOCKED": "guardrailBlocked",
+}
+
 
 class RoutingTelemetry:
-    """Thread-safe in-memory counter for tiered inference economics."""
+    """
+    Routing economics counter shared across gunicorn workers via Redis when REDIS_URL
+    is configured, with safe thread-local in-memory fallback when Redis is unset/down.
+    """
 
-    def __init__(self) -> None:
+    def __init__(self, redis_url: Optional[str] = None, redis_client: Any = None,
+                 redis_key: str = TELEMETRY_REDIS_KEY) -> None:
         self._lock = Lock()
+        self._redis_key = redis_key
+        self._redis_url = redis_url if redis_url is not None else os.environ.get("REDIS_URL", "").strip()
+        self._redis = redis_client
+        self._redis_init_attempted = redis_client is not None
         self.total_requests = 0
         self.tier0_deterministic = 0
         self.tier0_cache = 0
         self.tier1_gemini = 0
         self.guardrail_blocked = 0
 
+    def _get_redis(self) -> Any:
+        if self._redis is not None:
+            return self._redis
+        if self._redis_init_attempted or not self._redis_url:
+            return None
+        with self._lock:
+            if self._redis_init_attempted:
+                return self._redis
+            self._redis_init_attempted = True
+            try:
+                import redis as redis_lib
+                client = redis_lib.Redis.from_url(
+                    self._redis_url,
+                    socket_connect_timeout=0.5,
+                    socket_timeout=0.5,
+                    decode_responses=True,
+                )
+                self._redis = client
+            except Exception as exc:  # pragma: no cover - optional runtime dependency
+                logger.warning("Redis telemetry disabled, falling back to memory: %s", exc)
+                self._redis = None
+        return self._redis
+
     def record(self, tier: str) -> None:
+        client = self._get_redis()
+        if client is not None:
+            try:
+                pipe = client.pipeline()
+                pipe.hincrby(self._redis_key, "totalRequests", 1)
+                field = _TIER_FIELDS.get(tier)
+                if field:
+                    pipe.hincrby(self._redis_key, field, 1)
+                pipe.execute()
+                return
+            except Exception as exc:
+                logger.warning("Redis telemetry write failed, recording in memory: %s", exc)
         with self._lock:
             self.total_requests += 1
             if tier == "TIER_0_DETERMINISTIC":
@@ -47,10 +102,33 @@ class RoutingTelemetry:
                 self.guardrail_blocked += 1
 
     def snapshot(self) -> Dict[str, Any]:
+        client = self._get_redis()
+        if client is not None:
+            try:
+                raw = client.hgetall(self._redis_key) or {}
+                total = int(raw.get("totalRequests", raw.get(b"totalRequests", 0)) or 0)
+                t0_det = int(raw.get("tier0Deterministic", raw.get(b"tier0Deterministic", 0)) or 0)
+                t0_cache = int(raw.get("tier0Cache", raw.get(b"tier0Cache", 0)) or 0)
+                t1_gem = int(raw.get("tier1Gemini", raw.get(b"tier1Gemini", 0)) or 0)
+                blocked = int(raw.get("guardrailBlocked", raw.get(b"guardrailBlocked", 0)) or 0)
+                local_hits = t0_det + t0_cache
+                denom = max(1, total - blocked)
+                return {
+                    "backend": "redis",
+                    "totalRequests": total,
+                    "tier0Deterministic": t0_det,
+                    "tier0Cache": t0_cache,
+                    "tier1Gemini": t1_gem,
+                    "guardrailBlocked": blocked,
+                    "localZeroLlmRatio": round(local_hits / denom, 4) if total else 1.0,
+                }
+            except Exception as exc:
+                logger.warning("Redis telemetry read failed, returning memory snapshot: %s", exc)
         with self._lock:
             local_hits = self.tier0_deterministic + self.tier0_cache
             denom = max(1, self.total_requests - self.guardrail_blocked)
             return {
+                "backend": "memory",
                 "totalRequests": self.total_requests,
                 "tier0Deterministic": self.tier0_deterministic,
                 "tier0Cache": self.tier0_cache,
