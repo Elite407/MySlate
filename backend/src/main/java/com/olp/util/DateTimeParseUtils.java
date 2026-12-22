@@ -54,22 +54,30 @@ public final class DateTimeParseUtils {
         try {
             ZonedDateTime zdt = ZonedDateTime.parse(cleaned, DateTimeFormatter.ISO_DATE_TIME);
             return zdt.withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
-        } catch (DateTimeParseException ignored) {}
+        } catch (DateTimeParseException ignored) {
+            // Try next supported date-time format.
+        }
 
         try {
             LocalDateTime ldt = LocalDateTime.parse(cleaned, DateTimeFormatter.ISO_LOCAL_DATE_TIME);
             return ldt.atZone(zone).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
-        } catch (DateTimeParseException ignored) {}
+        } catch (DateTimeParseException ignored) {
+            // Try next supported date-time format.
+        }
 
         try {
             LocalDateTime ldt = LocalDateTime.parse(cleaned, STANDARD_SPACE_FORMAT);
             return ldt.atZone(zone).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
-        } catch (DateTimeParseException ignored) {}
+        } catch (DateTimeParseException ignored) {
+            // Try next supported date-time format.
+        }
 
         try {
             LocalDate ld = LocalDate.parse(cleaned, DateTimeFormatter.ISO_LOCAL_DATE);
             return ld.atStartOfDay().atZone(zone).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
-        } catch (DateTimeParseException ignored) {}
+        } catch (DateTimeParseException ignored) {
+            // Try next supported date-time format.
+        }
 
         throw new IllegalArgumentException("Invalid date-time format for releaseAt: '" + input +
                 "'. Supported formats: ISO-8601 (yyyy-MM-dd'T'HH:mm:ss) or 'yyyy-MM-dd HH:mm:ss'");
@@ -86,20 +94,28 @@ public final class DateTimeParseUtils {
         try {
             LocalDate date = LocalDate.parse(cleaned);
             return isEndOfDay ? date.atTime(LocalTime.MAX) : date.atStartOfDay();
-        } catch (DateTimeParseException ignored) {}
+        } catch (DateTimeParseException ignored) {
+            // Try next supported date-time format.
+        }
 
         try {
             return LocalDateTime.parse(cleaned);
-        } catch (DateTimeParseException ignored) {}
+        } catch (DateTimeParseException ignored) {
+            // Try next supported date-time format.
+        }
 
         try {
             return LocalDateTime.parse(cleaned, STANDARD_SPACE_FORMAT);
-        } catch (DateTimeParseException ignored) {}
+        } catch (DateTimeParseException ignored) {
+            // Try next supported date-time format.
+        }
 
         try {
             Instant instant = Instant.parse(cleaned);
             return LocalDateTime.ofInstant(instant, ZoneId.systemDefault());
-        } catch (DateTimeParseException ignored) {}
+        } catch (DateTimeParseException ignored) {
+            // Try next supported date-time format.
+        }
 
         throw new IllegalArgumentException("Invalid date format: " + input + ". Expected yyyy-MM-dd or ISO date-time.");
     }

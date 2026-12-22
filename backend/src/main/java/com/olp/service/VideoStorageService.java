@@ -80,7 +80,9 @@ public class VideoStorageService {
                 String numStr = name.replace("chunk_", "").replace(".part", "");
                 try {
                     indices.add(Integer.parseInt(numStr));
-                } catch (NumberFormatException ignored) {}
+                } catch (NumberFormatException ex) {
+                    logger.debug("Skipping non-numeric chunk suffix '{}' for upload {}", numStr, uploadId);
+                }
             }
         } catch (IOException e) {
             logger.warn("Error reading chunk indices for upload {}: {}", uploadId, e.getMessage());
