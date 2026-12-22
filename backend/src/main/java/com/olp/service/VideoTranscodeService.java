@@ -235,7 +235,9 @@ public class VideoTranscodeService {
                             .forEach(File::delete);
                 }
             }
-        } catch (Exception ignored) {}
+        } catch (Exception ex) {
+            logger.debug("Failed to clean temp transcode directory {}: {}", dir, ex.getMessage());
+        }
     }
 
     private void notifyInstructor(VideoUpload upload, VideoUploadStatus status, String reason) {

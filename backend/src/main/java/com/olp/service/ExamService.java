@@ -7,6 +7,8 @@ import com.olp.exception.ExamIneligibleException;
 import com.olp.exception.InvalidCredentialsException;
 import com.olp.exception.ResourceNotFoundException;
 import com.olp.repository.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
@@ -27,6 +29,8 @@ import java.util.stream.Collectors;
  */
 @Service
 public class ExamService {
+
+    private static final Logger logger = LoggerFactory.getLogger(ExamService.class);
 
     private final ExamRepository examRepository;
     private final ExamQuestionRepository examQuestionRepository;
@@ -594,7 +598,9 @@ public class ExamService {
             if (!shuffleMap.isEmpty()) {
                 try {
                     attempt.setOptionShuffleMap(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(shuffleMap));
-                } catch (Exception ignored) {}
+                } catch (Exception ex) {
+                    logger.debug("Could not serialize option shuffle map for attempt {}: {}", attempt.getId(), ex.getMessage());
+                }
             }
         } else {
             List<ExamQuestion> examQuestions = examQuestionRepository.findByExamIdOrderByOrderIndexAsc(exam.getId());

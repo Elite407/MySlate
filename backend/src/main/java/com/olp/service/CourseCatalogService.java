@@ -15,6 +15,8 @@ import com.olp.entity.User;
 import com.olp.exception.InvalidCredentialsException;
 import com.olp.exception.ResourceNotFoundException;
 import com.olp.repository.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -35,6 +37,8 @@ import java.util.Set;
 
 @Service
 public class CourseCatalogService {
+
+    private static final Logger logger = LoggerFactory.getLogger(CourseCatalogService.class);
 
     private final CourseRepository courseRepository;
     private final LectureRepository lectureRepository;
@@ -197,13 +201,17 @@ public class CourseCatalogService {
                     try {
                         Set<Integer> enrolled = enrollmentRepository.findEnrolledCourseIds(currentUserId, matchedIds);
                         if (enrolled != null) enrolledIds.addAll(enrolled);
-                    } catch (Exception ignored) {}
+                    } catch (Exception ex) {
+                        logger.debug("Skipping enrolled-course enrichment for user {}: {}", currentUserId, ex.getMessage());
+                    }
                 }
                 if (bookmarkRepository != null) {
                     try {
                         Set<Integer> bookmarked = bookmarkRepository.findBookmarkedCourseIds(currentUserId, matchedIds);
                         if (bookmarked != null) bookmarkedIds.addAll(bookmarked);
-                    } catch (Exception ignored) {}
+                    } catch (Exception ex) {
+                        logger.debug("Skipping bookmark enrichment for user {}: {}", currentUserId, ex.getMessage());
+                    }
                 }
             }
 
@@ -348,7 +356,9 @@ public class CourseCatalogService {
                             }
                         }
                     }
-                } catch (Exception ignored) {}
+                } catch (Exception ex) {
+                    logger.debug("Skipping lecture-count enrichment: {}", ex.getMessage());
+                }
             }
 
             if (reviewRepository != null) {
@@ -363,7 +373,9 @@ public class CourseCatalogService {
                             }
                         }
                     }
-                } catch (Exception ignored) {}
+                } catch (Exception ex) {
+                    logger.debug("Skipping review-stats enrichment: {}", ex.getMessage());
+                }
             }
 
             if (currentUserId != null) {
@@ -373,7 +385,9 @@ public class CourseCatalogService {
                         if (enrolled != null) {
                             enrolledCourseIds.addAll(enrolled);
                         }
-                    } catch (Exception ignored) {}
+                    } catch (Exception ex) {
+                        logger.debug("Skipping enrolled-course lookup for user {}: {}", currentUserId, ex.getMessage());
+                    }
                 }
                 if (bookmarkRepository != null) {
                     try {
@@ -381,7 +395,9 @@ public class CourseCatalogService {
                         if (bookmarked != null) {
                             bookmarkedCourseIds.addAll(bookmarked);
                         }
-                    } catch (Exception ignored) {}
+                    } catch (Exception ex) {
+                        logger.debug("Skipping bookmark lookup for user {}: {}", currentUserId, ex.getMessage());
+                    }
                 }
             }
         }

@@ -7,6 +7,8 @@ import com.olp.entity.*;
 import com.olp.exception.InvalidCredentialsException;
 import com.olp.exception.ResourceNotFoundException;
 import com.olp.repository.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +24,8 @@ import java.util.stream.Collectors;
  */
 @Service
 public class ExamActivityLogService {
+
+    private static final Logger logger = LoggerFactory.getLogger(ExamActivityLogService.class);
 
     private final ExamAttemptRepository examAttemptRepository;
     private final ExamMonitoringLogRepository monitoringLogRepository;
@@ -225,7 +229,9 @@ public class ExamActivityLogService {
             for (String part : attempt.getQuestionOrder().split(",")) {
                 try {
                     orderedQuestionIds.add(Integer.parseInt(part.trim()));
-                } catch (NumberFormatException ignored) {}
+                } catch (NumberFormatException ex) {
+                    logger.debug("Ignoring malformed question id '{}' in exam attempt order: {}", part, ex.getMessage());
+                }
             }
         }
 
@@ -233,7 +239,9 @@ public class ExamActivityLogService {
         if (attempt.getOptionShuffleMap() != null && !attempt.getOptionShuffleMap().trim().isEmpty()) {
             try {
                 shuffleMap = objectMapper.readValue(attempt.getOptionShuffleMap(), new TypeReference<Map<String, List<Integer>>>() {});
-            } catch (Exception ignored) {}
+            } catch (Exception ex) {
+                logger.debug("Ignoring unreadable option shuffle map for attempt {}: {}", attempt.getId(), ex.getMessage());
+            }
         }
 
         List<ExamQuestionItemDto> result = new ArrayList<>();
