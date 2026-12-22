@@ -12,6 +12,8 @@ const AdminPortal = lazy(() => import('./components/admin/AdminPortal'));
 const ParentPortal = lazy(() => import('./components/parent/ParentPortal'));
 const SlateStudio = lazy(() => import('./components/slate/SlateStudio'));
 const ReadingCoach = lazy(() => import('./components/slate/ReadingCoach'));
+const WritingStudio = lazy(() => import('./components/slate/WritingStudio'));
+const InternalSkillsPage = lazy(() => import('./components/admin/InternalSkillsPage'));
 
 const LEGACY_HASH_ROUTES = {
   '#payments': '/payments',
@@ -252,6 +254,11 @@ export default function App() {
       />
 
       <Route
+        path="/slate/writing"
+        element={<WritingStudio />}
+      />
+
+      <Route
         path="/slate/*"
         element={<SlateStudio />}
       />
@@ -260,11 +267,7 @@ export default function App() {
         path="/internal/skills/*"
         element={(
           <RequireRole allowedRoles={['admin', 'sub_admin']}>
-            <PlaceholderShell
-              title="Internal K–3 Skill Seeder"
-              subtitle="The admin curriculum and prerequisite editor ships in Phase 4C (#20)."
-              onHome={navigateHome}
-            />
+            <InternalSkillsPage onHome={navigateHome} />
           </RequireRole>
         )}
       />
