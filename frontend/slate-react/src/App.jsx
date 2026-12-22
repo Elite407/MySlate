@@ -9,6 +9,7 @@ const PaymentSimulation = lazy(() => import('./components/PaymentSimulation'));
 const StudentPortal = lazy(() => import('./components/student/StudentPortal'));
 const InstructorPortal = lazy(() => import('./components/instructor/InstructorPortal'));
 const AdminPortal = lazy(() => import('./components/admin/AdminPortal'));
+const ParentPortal = lazy(() => import('./components/parent/ParentPortal'));
 
 const LEGACY_HASH_ROUTES = {
   '#payments': '/payments',
@@ -33,6 +34,21 @@ function resolveLegacyHash(hash) {
     return '/dashboard';
   }
   return null;
+}
+
+function SignupRoute({ onNavigateHome, onNavigateDashboard }) {
+  const { search } = useLocation();
+  const requested = new URLSearchParams(search).get('role');
+  const initialRole = ['parent', 'student', 'instructor'].includes(requested) ? requested : 'parent';
+  return (
+    <SignInPage
+      key={`signup-${initialRole}`}
+      initialMode="signup"
+      initialRole={initialRole}
+      onNavigateHome={onNavigateHome}
+      onNavigateDashboard={onNavigateDashboard}
+    />
+  );
 }
 
 function PlaceholderShell({ title, subtitle, onHome }) {
@@ -198,10 +214,7 @@ export default function App() {
       <Route
         path="/signup"
         element={(
-          <SignInPage
-            key="signup"
-            initialMode="signup"
-            initialRole="student"
+          <SignupRoute
             onNavigateHome={navigateHome}
             onNavigateDashboard={() => navigate('/dashboard')}
           />
@@ -226,11 +239,7 @@ export default function App() {
         path="/parent/*"
         element={(
           <RequireRole allowedRoles={['parent', 'admin', 'sub_admin']}>
-            <PlaceholderShell
-              title="Parent Dashboard"
-              subtitle="Family profiles, mastery summaries, subscription billing, and child-safety alerts ship in Phase 4A-3."
-              onHome={navigateHome}
-            />
+            <ParentPortal onNavigateHome={navigateHome} />
           </RequireRole>
         )}
       />

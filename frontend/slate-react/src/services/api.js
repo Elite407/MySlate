@@ -333,3 +333,83 @@ export const aiLectureSynthesisAPI = {
     api.get(`/student/lessons/${lessonId}/study-guide`),
 };
 
+// ─── Option B: Parent Family Dashboard API ──────────────────────────────────
+export const parentAPI = {
+  listChildren: () => api.get('/parent/children'),
+  createChild: (data) => api.post('/parent/children', data),
+  updateChild: (childId, data) => api.patch(`/parent/children/${childId}`, data),
+  archiveChild: (childId) => api.delete(`/parent/children/${childId}`),
+  startChildSession: (childId, pin = null) =>
+    api.post(`/parent/children/${childId}/session`, pin ? { pin } : {}),
+  listK3Courses: () => api.get('/parent/courses'),
+  getChildMastery: (childId, courseId = null) =>
+    api.get(`/parent/children/${childId}/mastery`, { params: courseId ? { courseId } : undefined }),
+  listSafetyEvents: () => api.get('/parent/safety-events'),
+  acknowledgeSafetyEvent: (eventId) => api.post(`/parent/safety-events/${eventId}/acknowledge`),
+  getSubscription: () => api.get('/parent/subscription'),
+};
+
+// ─── Option B: Isolated Child Studio Session Storage & Client (/slate/*) ────
+const SLATE_TOKEN_KEY = 'olp_slate_token';
+const SLATE_CHILD_KEY = 'olp_slate_child';
+
+export function getSlateSession() {
+  try {
+    const token = sessionStorage.getItem(SLATE_TOKEN_KEY);
+    const childRaw = sessionStorage.getItem(SLATE_CHILD_KEY);
+    if (!token) return null;
+    return { token, child: childRaw ? JSON.parse(childRaw) : null };
+  } catch {
+    return null;
+  }
+}
+
+export function saveSlateSession(token, child) {
+  try {
+    sessionStorage.setItem(SLATE_TOKEN_KEY, token);
+    if (child) sessionStorage.setItem(SLATE_CHILD_KEY, JSON.stringify(child));
+  } catch {
+    // Ignore storage errors in restricted contexts.
+  }
+}
+
+export function clearSlateSession() {
+  try {
+    sessionStorage.removeItem(SLATE_TOKEN_KEY);
+    sessionStorage.removeItem(SLATE_CHILD_KEY);
+  } catch {
+    // Ignore storage errors in restricted contexts.
+  }
+}
+
+// Separate axios instance so child-token expiry NEVER clears the parent's olp_token.
+export const slateApi = axios.create({
+  baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
+  headers: { 'Content-Type': 'application/json' },
+  timeout: 12000,
+});
+
+slateApi.interceptors.request.use(
+  (config) => {
+    const session = getSlateSession();
+    if (session?.token && !config.headers.Authorization) {
+      config.headers.Authorization = `Bearer ${session.token}`;
+    }
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
+
+export const slateAPI = {
+  me: () => slateApi.get('/slate/me'),
+  listCourses: () => slateApi.get('/slate/courses'),
+  startSession: (courseId, targetLength = 6) =>
+    slateApi.post('/slate/sessions', { courseId, targetLength }),
+  nextQuestion: (sessionId) => slateApi.get(`/slate/sessions/${sessionId}/next`),
+  submitAnswer: (sessionId, data) => slateApi.post(`/slate/sessions/${sessionId}/answers`, data),
+  submitProbe: (sessionId, data) => slateApi.post(`/slate/sessions/${sessionId}/probe`, data),
+  completeSession: (sessionId) => slateApi.post(`/slate/sessions/${sessionId}/complete`),
+  checkReading: (data) => slateApi.post('/slate/reading/check', data),
+  checkWriting: (data) => slateApi.post('/slate/writing/check', data),
+};
+

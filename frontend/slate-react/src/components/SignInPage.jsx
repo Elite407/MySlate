@@ -1,6 +1,6 @@
 import { authErrorMessage } from '../utils/authError';
 import React, { useState, useEffect, useRef } from 'react';
-import { ArrowLeft, Eye, EyeOff, GraduationCap, Presentation } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, GraduationCap, HeartHandshake, Presentation } from 'lucide-react';
 import './auth/auth.css';
 import OtpAuthModal from './OtpAuthModal';
 import { useAuth } from '../context/AuthContext';
@@ -366,9 +366,10 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
     }, 1400);
   };
 
-  const mode = isForgotPassword ? 'recover' : phoneSession ? 'phone' : isSignUp ? (role === 'instructor' ? 'teach' : 'join') : 'signin';
+  const mode = isForgotPassword ? 'recover' : phoneSession ? 'phone' : isSignUp ? (role === 'instructor' ? 'teach' : role === 'parent' ? 'family' : 'join') : 'signin';
   const story = {
-    signin: ['Back to', 'it.', 'Your courses, progress and certificates are where you left them.'],
+    signin: ['Welcome', 'back.', 'Pick up your child’s progress, daily learning streaks, or courses right where you left off.'],
+    family: ['Every child,', 'one calm tutor.', 'Create zero-PII child profiles in seconds — nicknames and age bands only, never ads or birthdates.'],
     join: ['Start a', 'folder.', 'Free courses open straight away. Paid ones always show the full price first.'],
     teach: ['Open your', 'classroom.', 'Instructor accounts are reviewed by an admin before your first course goes live.'],
     recover: ['Let’s get', 'you back in.', 'We’ll send a code to your email or mobile number.'],
@@ -404,7 +405,7 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
           )}
 
           <div className="au-body">
-            <h1 className="au-title">{resetToken ? 'Choose a new password' : isForgotPassword ? 'Reset your password' : phoneSession ? 'Verify your mobile number' : isSignUp ? (role === 'instructor' ? 'Apply to teach' : 'Create your account') : 'Sign in to MySlate'}</h1>
+            <h1 className="au-title">{resetToken ? 'Choose a new password' : isForgotPassword ? 'Reset your password' : phoneSession ? 'Verify your mobile number' : isSignUp ? (role === 'instructor' ? 'Apply to teach' : role === 'parent' ? 'Create your family account' : 'Create your account') : 'Sign in to MySlate'}</h1>
 
             {alertMessage && (
               <div role={alertMessage.type === 'error' ? 'alert' : 'status'} className={`au-alert au-alert-${alertTone}`}>
@@ -452,6 +453,10 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
                   {isSignUp && (
                     <fieldset className="au-roles">
                       <legend>I want to</legend>
+                      <label className={`au-role ${role === 'parent' ? 'is-on' : ''}`}>
+                        <input type="radio" name="au-role" value="parent" checked={role === 'parent'} onChange={() => setRole('parent')} />
+                        <HeartHandshake size={26} aria-hidden="true" /><b>Parent</b><span>Set up a private AI tutor (ages 4–9)</span>
+                      </label>
                       <label className={`au-role ${role === 'student' ? 'is-on' : ''}`}>
                         <input type="radio" name="au-role" value="student" checked={role === 'student'} onChange={() => setRole('student')} />
                         <GraduationCap size={26} aria-hidden="true" /><b>Learn</b><span>Take courses and earn certificates</span>
