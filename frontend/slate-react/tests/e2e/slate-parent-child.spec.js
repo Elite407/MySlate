@@ -1,0 +1,102 @@
+import { test, expect } from '@playwright/test';
+
+const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:5173';
+
+test.describe('Option B Parent -> Child Slate Arithmetic MVP', () => {
+  test('parent launches child, completes scaffold + probe + easy-win, views mastery & safety alert', async ({ page }) => {
+    const errors = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(msg.text());
+    });
+
+    await page.route('**/api/auth/me', (r) =>
+      r.fulfill({ json: { id: 7, name: 'Pat Parent', email: 'pat@family.test', role: 'parent' } }));
+    await page.route('**/api/parent/children', (r) =>
+      r.fulfill({ json: [{ id: 100, nickname: 'Mia', ageBand: '6-7', avatarKey: 'owl', dailyGoalMinutes: 10, hasPin: true, active: true }] }));
+    await page.route('**/api/parent/safety-events', (r) =>
+      r.fulfill({ json: [{ id: 55, childNickname: 'Mia', category: 'CHILD_DISTRESS', source: 'TUTOR_INPUT', guidance: 'Check in warmly with Mia.' }] }));
+    await page.route('**/api/parent/safety-events/55/acknowledge', (r) =>
+      r.fulfill({ json: { id: 55, acknowledged: true } }));
+    await page.route('**/api/parent/subscription', (r) =>
+      r.fulfill({ json: { hasSubscription: false, planCode: 'FAMILY_FREE_PILOT', status: 'PILOT', maxChildren: 4 } }));
+    await page.route('**/api/parent/children/100/mastery', (r) =>
+      r.fulfill({
+        json: {
+          childProfileId: 100, nickname: 'Mia', ageBand: '6-7',
+          courses: [{
+            courseId: 12, courseTitle: 'K-3 Arithmetic Foundations',
+            strengths: ['Strong grasp of Counting to 10'],
+            focusGaps: ['Practicing next: Two-Digit Subtraction'],
+            skills: [{ subtopicId: 1, name: 'Counting to 10', band: '4-5', attempts: 4, masteryPercent: 80, status: 'STRONG' }],
+          }],
+        },
+      }));
+    await page.route('**/api/parent/children/100/session', (r) =>
+      r.fulfill({ json: { token: 'child-jwt', child: { childProfileId: 100, nickname: 'Mia', ageBand: '6-7', avatarKey: 'owl', dailyGoalMinutes: 10 } } }));
+
+    await page.route('**/api/slate/me', (r) =>
+      r.fulfill({ json: { childProfileId: 100, nickname: 'Mia', ageBand: '6-7', avatarKey: 'owl', dailyGoalMinutes: 10 } }));
+    await page.route('**/api/slate/courses', (r) =>
+      r.fulfill({ json: [{ id: 12, title: 'K-3 Arithmetic Foundations', skillCount: 11, bands: ['4-5', '6-7', '8-9'] }] }));
+    await page.route('**/api/slate/sessions', (r) =>
+      r.fulfill({ status: 201, json: { sessionId: 500, courseId: 12, targetLength: 4, status: 'ACTIVE' } }));
+
+    let nextCalls = 0;
+    await page.route('**/api/slate/sessions/500/next', (r) => {
+      nextCalls += 1;
+      if (nextCalls === 1) {
+        return r.fulfill({ json: { questionId: 1, questionText: '42 - 17 = ?', scaffold: false, countsTowardLength: false, optionsJson: '["25","35"]' } });
+      }
+      return r.fulfill({ json: { questionId: 2, questionText: 'Build 23 with blocks', scaffold: true, countsTowardLength: true, remediationLevel: 3 } });
+    });
+
+    await page.route('**/api/slate/sessions/500/answers', async (r) => {
+      const body = JSON.parse(r.request().postData() || '{}');
+      if (body.questionId === 1) {
+        return r.fulfill({ json: { questionId: 1, evaluationStatus: 'INCORRECT', gentleHint: 'Check the ones column!', followUpProbe: 'Which is bigger: 2 or 7?' } });
+      }
+      return r.fulfill({ json: { questionId: 2, evaluationStatus: 'CORRECT', attemptEvidence: 'SCAFFOLD', restSuggested: true } });
+    });
+    await page.route('**/api/slate/sessions/500/probe', (r) =>
+      r.fulfill({ json: { questionId: 1, resolved: true, probeCorrect: true, gentleHint: 'Nice catch!' } }));
+
+    await page.addInitScript(() => {
+      localStorage.setItem('olp_token', 'parent-jwt');
+      localStorage.setItem('olp_user', JSON.stringify({ id: 7, name: 'Pat Parent', role: 'parent' }));
+    });
+
+    await page.goto(`${BASE_URL}/parent`);
+    await expect(page.getByText('Mia')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Safety alerts' }).click();
+    await expect(page.getByText('Check in warmly with Mia.')).toBeVisible();
+    await page.getByRole('button', { name: 'Acknowledge' }).click();
+
+    await page.getByRole('button', { name: 'Children' }).click();
+    await page.getByRole('button', { name: 'Open Slate' }).click();
+    await page.locator('#child-pin-input').fill('1234');
+    await page.getByRole('dialog').getByRole('button', { name: 'Open Slate' }).click();
+
+    await expect(page.getByText('Hi, Mia!')).toBeVisible();
+    await page.getByText('K-3 Arithmetic Foundations').click();
+
+    // Easy-win item must NOT advance progress bar.
+    await expect(page.getByText('Warm-up star')).toBeVisible();
+    await page.getByRole('button', { name: '35' }).click();
+    await page.getByRole('button', { name: 'Check my answer' }).click();
+    await expect(page.getByText('Quick detective question!')).toBeVisible();
+    await page.getByLabel('Detective answer').fill('7');
+    await page.getByRole('button', { name: 'Send detective answer' }).click();
+    await expect(page.getByText('Nice catch!')).toBeVisible();
+    await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
+
+    // Level-3 scaffold manipulative submits interactionCompleted -> restSuggested calm break.
+    await page.getByRole('button', { name: 'Next question' }).click();
+    await expect(page.getByText('Hands-on blocks mode')).toBeVisible();
+    await page.getByRole('button', { name: '+ 1 cube' }).click();
+    await page.getByRole('button', { name: 'I tried it with blocks!' }).click();
+    await expect(page.getByText('Let’s take a cozy break!')).toBeVisible();
+
+    expect(errors).toEqual([]);
+  });
+});
