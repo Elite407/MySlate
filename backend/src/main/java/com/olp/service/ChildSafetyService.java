@@ -27,6 +27,8 @@ public class ChildSafetyService {
     private static final Logger log = LoggerFactory.getLogger(ChildSafetyService.class);
 
     public static final String SOURCE_TUTOR_INPUT = "TUTOR_INPUT";
+    public static final String SOURCE_VOICE_INPUT = "VOICE_INPUT";
+    public static final String SOURCE_WRITING_INPUT = "WRITING_INPUT";
 
     private final ChildSafetyEventRepository eventRepository;
 
@@ -50,13 +52,20 @@ public class ChildSafetyService {
 
     @Transactional
     public ChildSafetyEvent record(ChildProfile child, AdaptiveQuizSession session, String category) {
+        return record(child, session, category, SOURCE_TUTOR_INPUT);
+    }
+
+    @Transactional
+    public ChildSafetyEvent record(ChildProfile child, AdaptiveQuizSession session, String category, String source) {
         if (child == null || category == null) {
             return null;
         }
-        ChildSafetyEvent saved = eventRepository.save(new ChildSafetyEvent(child, session, category, SOURCE_TUTOR_INPUT));
-        // Ids and category only: nothing the child typed reaches the logs.
-        log.warn("Child safety event {} recorded for child profile {} (session {})",
-                category, child.getId(), session != null ? session.getId() : null);
+        String safeSource = (SOURCE_VOICE_INPUT.equals(source) || SOURCE_WRITING_INPUT.equals(source))
+                ? source : SOURCE_TUTOR_INPUT;
+        ChildSafetyEvent saved = eventRepository.save(new ChildSafetyEvent(child, session, category, safeSource));
+        // Ids, source, and category only: nothing the child typed or said reaches the logs.
+        log.warn("Child safety event {} ({}) recorded for child profile {} (session {})",
+                category, safeSource, child.getId(), session != null ? session.getId() : null);
         return saved;
     }
 
