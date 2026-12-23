@@ -14,6 +14,9 @@ public class AiTokenUsage {
     @Column(name = "user_id", nullable = false)
     private Integer userId;
 
+    @Column(name = "child_profile_id")
+    private Integer childProfileId;
+
     @Column(nullable = false, length = 50)
     private String feature;
 
@@ -37,6 +40,9 @@ public class AiTokenUsage {
 
     public Integer getUserId() { return userId; }
     public void setUserId(Integer userId) { this.userId = userId; }
+
+    public Integer getChildProfileId() { return childProfileId; }
+    public void setChildProfileId(Integer childProfileId) { this.childProfileId = childProfileId; }
 
     public String getFeature() { return feature; }
     public void setFeature(String feature) { this.feature = feature; }

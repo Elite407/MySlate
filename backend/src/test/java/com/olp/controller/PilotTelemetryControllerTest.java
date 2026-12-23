@@ -5,8 +5,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.ArgumentMatchers.contains;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -14,25 +14,31 @@ import static org.mockito.Mockito.when;
 class PilotTelemetryControllerTest {
 
     @Test
-    void computesAggregateZeroPiiCohortMetrics() {
+    void returnsNullForInsufficientDenominatorsNeverFakeZero() {
         JdbcTemplate jdbc = mock(JdbcTemplate.class);
-        when(jdbc.queryForObject(contains("DISTINCT parent_id"), eq(Long.class))).thenReturn(12L);
-        when(jdbc.queryForObject(contains("COUNT(*) FROM child_profiles"), eq(Long.class))).thenReturn(20L);
-        when(jdbc.queryForObject(contains("WHERE child_profile_id IS NOT NULL"), eq(Long.class))).thenReturn(100L);
-        when(jdbc.queryForObject(contains("status = 'COMPLETED'"), eq(Long.class))).thenReturn(75L);
-        when(jdbc.queryForObject(contains("status = 'PAUSED'"), eq(Long.class))).thenReturn(2L);
-        when(jdbc.queryForObject(contains("INTERVAL '7 days'"), eq(Long.class))).thenReturn(15L);
-        when(jdbc.queryForObject(contains("acknowledged_at IS NULL"), eq(Long.class))).thenReturn(1L);
-        when(jdbc.queryForObject(contains("ai_token_usage"), eq(Long.class))).thenReturn(1_000_000L);
+        when(jdbc.queryForObject(anyString(), eq(Long.class))).thenReturn(0L);
+        when(jdbc.queryForMap(anyString())).thenReturn(Map.of(
+                "eligible_count", 0L,
+                "returned_count", 0L,
+                "active_days", 0L,
+                "completed_days", 0L,
+                "total_delta", 0.0,
+                "total_secs", 0L,
+                "total_resp", 0L,
+                "ok_resp", 0L));
 
-        PilotTelemetryController controller = new PilotTelemetryController(jdbc);
-        Map<String, Object> out = controller.summary();
+        Map<String, Object> out = new PilotTelemetryController(jdbc).summary();
 
-        assertEquals(12L, out.get("activeFamilies"));
-        assertEquals(20L, out.get("activeChildren"));
-        assertEquals(0.75, out.get("sessionCompletionRate"));
-        assertEquals(0.75, out.get("d7ActiveRatio"));
-        assertEquals(0.3, out.get("estimatedAiCostUsd30d"));
-        assertEquals(0.015, out.get("estimatedAiCostPerChildUsd"));
+        assertEquals(0L, out.get("activeChildren"));
+        assertNull(out.get("sessionCompletionRate"));
+        assertNull(out.get("weeklyActiveRatio"));
+        assertNull(out.get("d7ReturnRate"));
+        assertNull(out.get("d30ReturnRate"));
+        assertNull(out.get("daily10MinCompletionRate"));
+        assertNull(out.get("deltaThetaPerPracticeHour"));
+        assertNull(out.get("parentDigestOpenRate"));
+        assertNull(out.get("parentDigestComprehensionRate"));
+        assertNull(out.get("childAiCostPerActiveChildUsd"));
+        assertTrue(out.get("metricDefinitions") instanceof Map<?, ?> defs && defs.containsKey("d7ReturnRate"));
     }
 }

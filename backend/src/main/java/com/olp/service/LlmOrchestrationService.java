@@ -637,7 +637,13 @@ public class LlmOrchestrationService {
                         safeHint,
                         tier,
                         body.path("llmCalled").asBoolean(false)
-                ).withConfidence(body.path("confidence").asDouble(0.0)).withProbe(readProbe(body.path("probe")));
+                ).withConfidence(body.path("confidence").asDouble(0.0))
+                        .withProbe(readProbe(body.path("probe")))
+                        .withUsage(
+                                body.path("promptTokens").asInt(0),
+                                body.path("completionTokens").asInt(0),
+                                body.path("model").isMissingNode() || body.path("model").isNull()
+                                        ? null : body.path("model").asText(null));
             }
         } catch (HttpStatusCodeException ex) {
             if (ex.getStatusCode().value() == 422) {
@@ -740,20 +746,30 @@ public class LlmOrchestrationService {
             boolean llmCalled,
             boolean pauseSession,
             double confidence,
-            K3MisconceptionClassifier.Probe probe) {
+            K3MisconceptionClassifier.Probe probe,
+            int promptTokens,
+            int completionTokens,
+            String model) {
+
+        public DiagnosticResult(boolean blocked, String reasonCode, String misconceptionTag, String whyItHappened,
+                                String isolatedMicroSkill, String gentleHint, String tier, boolean llmCalled,
+                                boolean pauseSession, double confidence, K3MisconceptionClassifier.Probe probe) {
+            this(blocked, reasonCode, misconceptionTag, whyItHappened, isolatedMicroSkill, gentleHint, tier, llmCalled,
+                    pauseSession, confidence, probe, 0, 0, null);
+        }
 
         public DiagnosticResult(boolean blocked, String reasonCode, String misconceptionTag, String whyItHappened,
                                 String isolatedMicroSkill, String gentleHint, String tier, boolean llmCalled,
                                 boolean pauseSession, double confidence) {
             this(blocked, reasonCode, misconceptionTag, whyItHappened, isolatedMicroSkill, gentleHint, tier, llmCalled,
-                    pauseSession, confidence, null);
+                    pauseSession, confidence, null, 0, 0, null);
         }
 
         public DiagnosticResult(boolean blocked, String reasonCode, String misconceptionTag, String whyItHappened,
                                 String isolatedMicroSkill, String gentleHint, String tier, boolean llmCalled,
                                 boolean pauseSession) {
             this(blocked, reasonCode, misconceptionTag, whyItHappened, isolatedMicroSkill, gentleHint, tier, llmCalled,
-                    pauseSession, 0.0);
+                    pauseSession, 0.0, null, 0, 0, null);
         }
 
         /** 4.2: the classifier found the answer right, so there is no misconception to report. */
@@ -767,7 +783,13 @@ public class LlmOrchestrationService {
 
         public DiagnosticResult withProbe(K3MisconceptionClassifier.Probe value) {
             return new DiagnosticResult(blocked, reasonCode, misconceptionTag, whyItHappened, isolatedMicroSkill,
-                    gentleHint, tier, llmCalled, pauseSession, confidence, value);
+                    gentleHint, tier, llmCalled, pauseSession, confidence, value, promptTokens, completionTokens, model);
+        }
+
+        public DiagnosticResult withUsage(int prompt, int completion, String modelName) {
+            return new DiagnosticResult(blocked, reasonCode, misconceptionTag, whyItHappened, isolatedMicroSkill,
+                    gentleHint, tier, llmCalled, pauseSession, confidence, probe,
+                    Math.max(0, prompt), Math.max(0, completion), modelName);
         }
 
         public DiagnosticResult(boolean blocked, String reasonCode, String misconceptionTag, String whyItHappened,
@@ -777,7 +799,8 @@ public class LlmOrchestrationService {
 
         public DiagnosticResult withConfidence(double value) {
             return new DiagnosticResult(blocked, reasonCode, misconceptionTag, whyItHappened, isolatedMicroSkill,
-                    gentleHint, tier, llmCalled, pauseSession, Math.max(0.0, Math.min(1.0, value)), probe);
+                    gentleHint, tier, llmCalled, pauseSession, Math.max(0.0, Math.min(1.0, value)), probe,
+                    promptTokens, completionTokens, model);
         }
 
         public static DiagnosticResult blocked(String reasonCode, String safeMessage, String skillName) {

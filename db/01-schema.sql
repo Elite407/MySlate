@@ -2133,12 +2133,38 @@ CREATE TABLE IF NOT EXISTS content_reports (
 CREATE TABLE IF NOT EXISTS ai_token_usage (
     id                BIGSERIAL PRIMARY KEY,
     user_id           INTEGER      NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    child_profile_id  INTEGER      REFERENCES child_profiles(id) ON DELETE SET NULL,
     feature           VARCHAR(50)  NOT NULL,
     provider          VARCHAR(50)  NOT NULL,
     prompt_tokens     INTEGER      NOT NULL DEFAULT 0,
     completion_tokens INTEGER      NOT NULL DEFAULT 0,
     used_byok         BOOLEAN      NOT NULL DEFAULT FALSE,
     created_at        TIMESTAMP    NOT NULL DEFAULT NOW()
+);
+
+-- Option B (#40): Child mastery history for delta-theta/hour, cohort retention, and R/W activity
+CREATE TABLE IF NOT EXISTS mastery_snapshots (
+    id               BIGSERIAL PRIMARY KEY,
+    child_profile_id INTEGER      NOT NULL REFERENCES child_profiles(id) ON DELETE CASCADE,
+    subtopic_id      INTEGER      NOT NULL REFERENCES subtopics(id) ON DELETE CASCADE,
+    course_id        INTEGER      REFERENCES courses(id) ON DELETE SET NULL,
+    theta_before     NUMERIC(6,3) NOT NULL,
+    theta_after      NUMERIC(6,3) NOT NULL,
+    delta_theta      NUMERIC(6,3) NOT NULL,
+    source           VARCHAR(40)  NOT NULL DEFAULT 'PRACTICE',
+    response_seconds INTEGER,
+    created_at       TIMESTAMP    NOT NULL DEFAULT NOW()
+);
+
+-- Option B (#40): Parent mastery digest opens & comprehension checks
+CREATE TABLE IF NOT EXISTS parent_digest_events (
+    id               BIGSERIAL PRIMARY KEY,
+    parent_id        INTEGER     NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    child_profile_id INTEGER     NOT NULL REFERENCES child_profiles(id) ON DELETE CASCADE,
+    event_type       VARCHAR(30) NOT NULL,
+    understood       BOOLEAN,
+    created_at       TIMESTAMP   NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_parent_digest_event_type CHECK (event_type IN ('OPENED', 'COMPREHENSION_CHECK'))
 );
 
 CREATE TABLE IF NOT EXISTS ai_user_api_keys (

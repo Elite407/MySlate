@@ -94,6 +94,11 @@ class GeminiKeyRotator:
             time.sleep(sleep_for)
 
     def generate_content(self, prompt: str, models: Optional[List[str]] = None) -> str:
+        text, _usage = self.generate_content_with_usage(prompt, models=models)
+        return text
+
+    def generate_content_with_usage(self, prompt: str, models: Optional[List[str]] = None):
+        """Returns (text, usage_dict) where usage_dict has promptTokens, completionTokens, and model."""
         if not self.api_keys:
             raise ValueError("No Gemini API keys configured in GEMINI_API_KEYS or GEMINI_API_KEY.")
 
@@ -124,7 +129,16 @@ class GeminiKeyRotator:
                         config=self._request_config(remaining_ms),
                     )
                     if response and response.text:
-                        return response.text
+                        meta = getattr(response, "usage_metadata", None)
+                        prompt_tokens = int(getattr(meta, "prompt_token_count", 0) or 0) if meta is not None else 0
+                        completion_tokens = (
+                            int(getattr(meta, "candidates_token_count", 0) or 0) if meta is not None else 0
+                        )
+                        return response.text, {
+                            "promptTokens": max(0, prompt_tokens),
+                            "completionTokens": max(0, completion_tokens),
+                            "model": model_name,
+                        }
                 except APIError as e:
                     last_error = e
                     err_msg = str(e)
