@@ -7,18 +7,28 @@ import com.olp.entity.ChildProfile;
 import com.olp.entity.ChildSafetyEvent;
 import com.olp.entity.Course;
 import com.olp.entity.CourseStatus;
+import com.olp.entity.Question;
+import com.olp.entity.QuestionStats;
+import com.olp.entity.QuestionSubtopic;
+import com.olp.entity.QuestionType;
 import com.olp.entity.Subtopic;
 import com.olp.entity.User;
 import com.olp.repository.ChildProfileRepository;
 import com.olp.repository.CourseRepository;
+import com.olp.repository.QuestionRepository;
+import com.olp.repository.QuestionStatsRepository;
+import com.olp.repository.QuestionSubtopicRepository;
 import com.olp.repository.SubtopicRepository;
 import com.olp.security.ChildPrincipal;
 import com.olp.service.AiGuardrailService;
+import com.olp.service.AttemptEvidence;
 import com.olp.service.ChildSafetyService;
+import com.olp.service.MasteryService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
 
+import java.math.BigDecimal;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -28,18 +38,30 @@ import static org.mockito.Mockito.*;
 class SlateWritingAndSeederTest {
 
     private ChildSafetyService safetyService;
+    private QuestionRepository questionRepository;
+    private QuestionSubtopicRepository questionSubtopicRepository;
+    private QuestionStatsRepository questionStatsRepository;
+    private MasteryService masteryService;
     private SlateWritingController writingController;
     private CourseRepository courseRepository;
     private SubtopicRepository subtopicRepository;
     private InternalSkillController seederController;
     private ChildPrincipal principal;
     private ChildProfile child;
+    private Course writingCourse;
 
     @BeforeEach
     void setUp() {
         safetyService = mock(ChildSafetyService.class);
         ChildProfileRepository childRepo = mock(ChildProfileRepository.class);
-        writingController = new SlateWritingController(new AiGuardrailService(), safetyService, childRepo);
+        questionRepository = mock(QuestionRepository.class);
+        questionSubtopicRepository = mock(QuestionSubtopicRepository.class);
+        questionStatsRepository = mock(QuestionStatsRepository.class);
+        masteryService = mock(MasteryService.class);
+        subtopicRepository = mock(SubtopicRepository.class);
+        writingController = new SlateWritingController(
+                new AiGuardrailService(), safetyService, childRepo,
+                questionRepository, subtopicRepository, questionSubtopicRepository, masteryService);
 
         User parent = new User("Pat", "pat@family.test", "hash", "parent", "active");
         parent.setId(7);
@@ -47,10 +69,13 @@ class SlateWritingAndSeederTest {
         child.setId(100);
         principal = new ChildPrincipal(100, 7, "4-5");
         when(childRepo.findByIdAndParentId(100, 7)).thenReturn(Optional.of(child));
+        writingCourse = new Course(parent, "K-3 Writing Foundations", "K-3 Writing", CourseStatus.PUBLISHED);
+        writingCourse.setCategory("K-3 Writing");
+        writingCourse.setId(22);
 
         courseRepository = mock(CourseRepository.class);
-        subtopicRepository = mock(SubtopicRepository.class);
-        seederController = new InternalSkillController(courseRepository, subtopicRepository);
+        seederController = new InternalSkillController(
+                courseRepository, subtopicRepository, questionRepository, questionSubtopicRepository, questionStatsRepository);
     }
 
     @Test
@@ -112,6 +137,54 @@ class SlateWritingAndSeederTest {
 
         assertFalse(writingController.checkWriting(
                 principal, new WritingCheckRequest("boy", "bay", "forward")).correct());
+    }
+
+    @Test
+    void recordsMasteryForValidChecksOnlyAndNeverForBlockedOrEmpty() {
+        Question q = new Question(writingCourse, null, "Trace b and spell: boy", QuestionType.SHORT_ANSWER,
+                null, "boy", BigDecimal.ONE, BigDecimal.ZERO);
+        q.setId(77);
+        when(questionRepository.findByIdWithDetails(77)).thenReturn(Optional.of(q));
+
+        assertTrue(writingController.checkWriting(
+                principal, new WritingCheckRequest(77, "wrong-word", "boy", "forward", 9)).correct());
+        verify(masteryService).recordOutcome(
+                eq(MasteryService.Learner.child(child)), eq(q), eq(BigDecimal.ONE), eq(9),
+                eq(AttemptEvidence.CAREFUL), isNull());
+
+        assertFalse(writingController.checkWriting(
+                principal, new WritingCheckRequest(77, "boy", "doy", "reversed", 11)).correct());
+        verify(masteryService).recordOutcome(
+                eq(MasteryService.Learner.child(child)), eq(q), eq(BigDecimal.ZERO), eq(11),
+                eq(AttemptEvidence.CAREFUL), eq("LETTER_REVERSAL_BD"));
+
+        reset(masteryService);
+        writingController.checkWriting(principal, new WritingCheckRequest(77, "boy", "", "", 3));
+        writingController.checkWriting(principal, new WritingCheckRequest(77, "boy", "", "unclear", 4));
+        writingController.checkWriting(principal, new WritingCheckRequest(77, "boy", "I hate myself", "forward", 5));
+        verifyNoInteractions(masteryService);
+    }
+
+    @Test
+    void seederCreatesTaggedQuestionWithStats() {
+        Subtopic skill = new Subtopic(writingCourse, null, "CVC Spelling", "cvc-spelling");
+        skill.setId(15);
+        when(subtopicRepository.findById(15)).thenReturn(Optional.of(skill));
+        when(questionRepository.save(any(Question.class))).thenAnswer(inv -> {
+            Question saved = inv.getArgument(0);
+            saved.setId(201);
+            return saved;
+        });
+
+        ResponseEntity<InternalSkillController.SkillQuestionDto> created = seederController.createQuestion(
+                15,
+                new InternalSkillController.CreateQuestionRequest("Spell: sun", "sun", "MEDIUM", "Blend s-u-n."),
+                new User("Admin", "a@olp.com", "h", "admin", "active"));
+        assertEquals(201, created.getStatusCode().value());
+        assertEquals(201, created.getBody().questionId());
+        assertEquals("MEDIUM", created.getBody().difficulty());
+        verify(questionSubtopicRepository).save(any(QuestionSubtopic.class));
+        verify(questionStatsRepository).save(any(QuestionStats.class));
     }
 
     @Test

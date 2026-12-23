@@ -8,6 +8,10 @@ export default function InternalSkillsPage({ onHome }) {
   const [name, setName] = useState('');
   const [band, setBand] = useState('4-5');
   const [parentId, setParentId] = useState('');
+  const [qSubtopicId, setQSubtopicId] = useState('');
+  const [qText, setQText] = useState('');
+  const [qAnswer, setQAnswer] = useState('');
+  const [qDifficulty, setQDifficulty] = useState('EASY');
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
 
@@ -25,6 +29,9 @@ export default function InternalSkillsPage({ onHome }) {
   useEffect(() => { loadTrees(); }, [loadTrees]);
 
   const activeTree = trees.find((t) => String(t.courseId) === String(courseId)) || trees[0] || null;
+  const effectiveQSubtopicId = qSubtopicId && (activeTree?.skills || []).some((s) => String(s.id) === String(qSubtopicId))
+    ? qSubtopicId
+    : String(activeTree?.skills?.[0]?.id || '');
 
   const submit = async (e) => {
     e.preventDefault();
@@ -43,6 +50,27 @@ export default function InternalSkillsPage({ onHome }) {
       await loadTrees();
     } catch (err) {
       setNotice({ ok: false, text: err.response?.data?.message || 'Could not save skill.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitQuestion = async (e) => {
+    e.preventDefault();
+    if (!effectiveQSubtopicId || !qText.trim() || !qAnswer.trim()) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await api.post(`/admin/k3-skills/subtopics/${effectiveQSubtopicId}/questions`, {
+        questionText: qText.trim(),
+        correctAnswer: qAnswer.trim(),
+        difficulty: qDifficulty,
+      });
+      setQText('');
+      setQAnswer('');
+      setNotice({ ok: true, text: 'Practice question added to skill.' });
+    } catch (err) {
+      setNotice({ ok: false, text: err.response?.data?.message || 'Could not save practice question.' });
     } finally {
       setBusy(false);
     }
@@ -95,6 +123,34 @@ export default function InternalSkillsPage({ onHome }) {
           </label>
           <button type="submit" disabled={busy || !activeTree} className="md:col-span-4 justify-self-start inline-flex items-center gap-2 rounded-full bg-[#ff5a36] text-white px-5 py-2.5 text-sm font-bold">
             <Plus size={16} /> Add / Update Skill
+          </button>
+        </form>
+
+        <form onSubmit={submitQuestion} className="rounded-3xl bg-white border border-[#f2ece4] p-5 shadow-sm grid gap-4 md:grid-cols-4 items-end">
+          <label className="flex flex-col gap-1 text-sm font-bold">
+            Skill
+            <select className="rounded-xl border border-[#e3d8cd] bg-[#fdfbf9] px-3 py-2" value={effectiveQSubtopicId} onChange={(e) => setQSubtopicId(e.target.value)}>
+              {(activeTree?.skills || []).map((s) => <option key={s.id} value={s.id}>{s.name} ({s.band})</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-sm font-bold">
+            Prompt Text
+            <input className="rounded-xl border border-[#e3d8cd] bg-[#fdfbf9] px-3 py-2" required value={qText} onChange={(e) => setQText(e.target.value)} placeholder='e.g. Read aloud: "rain"' />
+          </label>
+          <label className="flex flex-col gap-1 text-sm font-bold">
+            Answer Word
+            <input className="rounded-xl border border-[#e3d8cd] bg-[#fdfbf9] px-3 py-2" required value={qAnswer} onChange={(e) => setQAnswer(e.target.value)} placeholder="e.g. rain" />
+          </label>
+          <label className="flex flex-col gap-1 text-sm font-bold">
+            Difficulty
+            <select className="rounded-xl border border-[#e3d8cd] bg-[#fdfbf9] px-3 py-2" value={qDifficulty} onChange={(e) => setQDifficulty(e.target.value)}>
+              <option value="EASY">EASY</option>
+              <option value="MEDIUM">MEDIUM</option>
+              <option value="HARD">HARD</option>
+            </select>
+          </label>
+          <button type="submit" disabled={busy || !effectiveQSubtopicId} className="md:col-span-4 justify-self-start inline-flex items-center gap-2 rounded-full bg-[#1e1b19] text-white px-5 py-2.5 text-sm font-bold">
+            <Plus size={16} /> Add Practice Question
           </button>
         </form>
 

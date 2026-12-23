@@ -1,21 +1,39 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Heart, Mic, MicOff, Volume2 } from 'lucide-react';
 import { getSlateSession, slateAPI } from '../../services/api';
 import './slate.css';
 
-const STORIES_BY_BAND = {
+const SENTENCE_BY_WORD = {
+  red: 'A red fox can hop fast',
+  sun: 'The warm sun is up today',
+  cat: 'The cat sat on the mat',
+  hop: 'A red fox can hop fast',
+  cake: 'Sam will bake a cake at home',
+  cape: 'She put on a red cape',
+  ship: 'We sail the boat to the ship',
+  thin: 'She drew a thin shape on the phone',
+  boat: 'We sail the boat to the ship',
+  seed: 'Read the bright seed book on the beach',
+  bright: 'Read the bright seed book on the beach',
+  beach: 'Read the bright seed book on the beach',
+};
+
+const FALLBACK_PROMPTS_BY_BAND = {
   '4-5': [
-    { sentence: 'The cat sat on the mat', words: ['cat', 'sat', 'mat'] },
-    { sentence: 'A red fox can hop fast', words: ['fox', 'hop', 'red'] },
+    { questionId: null, targetWord: 'cat', sentence: 'The cat sat on the mat', band: '4-5', skillName: 'CVC Short Vowels' },
+    { questionId: null, targetWord: 'hop', sentence: 'A red fox can hop fast', band: '4-5', skillName: 'CVC Short Vowels' },
+    { questionId: null, targetWord: 'red', sentence: 'A red fox can hop fast', band: '4-5', skillName: 'Letter Sounds' },
   ],
   '6-7': [
-    { sentence: 'We sail the boat to the ship', words: ['boat', 'ship', 'sail'] },
-    { sentence: 'Sam will bake a cake at home', words: ['bake', 'cake', 'home'] },
+    { questionId: null, targetWord: 'boat', sentence: 'We sail the boat to the ship', band: '6-7', skillName: 'Vowel Teams' },
+    { questionId: null, targetWord: 'ship', sentence: 'We sail the boat to the ship', band: '6-7', skillName: 'Digraphs (sh, th, ch)' },
+    { questionId: null, targetWord: 'cake', sentence: 'Sam will bake a cake at home', band: '6-7', skillName: 'Silent-E Words' },
   ],
   '8-9': [
-    { sentence: 'Read the bright seed book on the beach', words: ['read', 'seed', 'beach'] },
-    { sentence: 'She drew a thin shape on the phone', words: ['thin', 'shape', 'phone'] },
+    { questionId: null, targetWord: 'seed', sentence: 'Read the bright seed book on the beach', band: '8-9', skillName: 'Vowel Teams' },
+    { questionId: null, targetWord: 'beach', sentence: 'Read the bright seed book on the beach', band: '8-9', skillName: 'Reading Fluency' },
+    { questionId: null, targetWord: 'thin', sentence: 'She drew a thin shape on the phone', band: '8-9', skillName: 'Digraphs (sh, th, ch)' },
   ],
 };
 
@@ -36,27 +54,66 @@ export default function ReadingCoach() {
   const navigate = useNavigate();
   const learner = getSlateSession()?.child || null;
   const band = learner?.ageBand || '6-7';
-  const stories = STORIES_BY_BAND[band] || STORIES_BY_BAND['6-7'];
+  const fallbackPrompts = FALLBACK_PROMPTS_BY_BAND[band] || FALLBACK_PROMPTS_BY_BAND['6-7'];
 
-  const [storyIdx, setStoryIdx] = useState(0);
-  const [wordIdx, setWordIdx] = useState(0);
+  const [prompts, setPrompts] = useState(fallbackPrompts);
+  const [promptIdx, setPromptIdx] = useState(0);
   const [listening, setListening] = useState(false);
   const [spokenInput, setSpokenInput] = useState('');
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [paused, setPaused] = useState(false);
   const recogRef = useRef(null);
+  const promptShownAtRef = useRef(Date.now());
 
-  const story = stories[storyIdx % stories.length];
-  const tokens = useMemo(() => story.sentence.split(' '), [story.sentence]);
-  const targetWord = story.words[wordIdx % story.words.length];
+  useEffect(() => {
+    let active = true;
+    slateAPI.readingPrompts?.()
+      .then((res) => {
+        if (!active || !Array.isArray(res?.data) || res.data.length === 0) return;
+        const normalized = res.data
+          .filter((p) => p?.targetWord)
+          .map((p) => {
+            const word = String(p.targetWord).trim().toLowerCase();
+            return {
+              questionId: p.questionId ?? null,
+              targetWord: word,
+              sentence: SENTENCE_BY_WORD[word] || p.promptText || `Read aloud: ${word}`,
+              band: p.band || band,
+              skillName: p.skillName || 'Reading Practice',
+            };
+          });
+        if (normalized.length === 0) return;
+        const matchingBand = normalized.filter((p) => p.band === band);
+        const others = normalized.filter((p) => p.band !== band);
+        setPrompts([...matchingBand, ...others]);
+        setPromptIdx(0);
+      })
+      .catch(() => {
+        // Keep local fallback prompts when offline or unseeded.
+      });
+    return () => { active = false; };
+  }, [band]);
+
+  const activePrompt = prompts[promptIdx % prompts.length] || fallbackPrompts[0];
+  const tokens = useMemo(() => activePrompt.sentence.split(' '), [activePrompt.sentence]);
+  const targetWord = activePrompt.targetWord;
+
+  useEffect(() => {
+    promptShownAtRef.current = Date.now();
+  }, [promptIdx, activePrompt.questionId, targetWord]);
 
   const checkWord = async (rawText) => {
     const text = String(rawText || '').trim();
     if (!text) return;
+    const responseSeconds = Math.max(1, Math.min(3600, Math.round((Date.now() - promptShownAtRef.current) / 1000)));
     setBusy(true);
     try {
-      const res = await slateAPI.checkReading({ targetWord, spokenText: text });
+      const payload = { targetWord, spokenText: text, responseSeconds };
+      if (activePrompt.questionId != null) {
+        payload.questionId = activePrompt.questionId;
+      }
+      const res = await slateAPI.checkReading(payload);
       setResult(res.data);
       if (res.data.sessionPaused) setPaused(true);
     } catch {
@@ -97,12 +154,7 @@ export default function ReadingCoach() {
   const nextWord = () => {
     setResult(null);
     setSpokenInput('');
-    if (wordIdx + 1 < story.words.length) {
-      setWordIdx(wordIdx + 1);
-    } else {
-      setStoryIdx((storyIdx + 1) % stories.length);
-      setWordIdx(0);
-    }
+    setPromptIdx((idx) => (idx + 1) % prompts.length);
   };
 
   if (paused) {
