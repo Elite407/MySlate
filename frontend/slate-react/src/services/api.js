@@ -344,6 +344,8 @@ export const parentAPI = {
   listK3Courses: () => api.get('/parent/courses'),
   getChildMastery: (childId, courseId = null) =>
     api.get(`/parent/children/${childId}/mastery`, { params: courseId ? { courseId } : undefined }),
+  recordDigestOpen: (childId, understood = null) =>
+    api.post(`/parent/children/${childId}/digest-open`, understood === null ? {} : { understood }),
   listSafetyEvents: () => api.get('/parent/safety-events'),
   acknowledgeSafetyEvent: (eventId) => api.post(`/parent/safety-events/${eventId}/acknowledge`),
   getSubscription: () => api.get('/parent/subscription'),

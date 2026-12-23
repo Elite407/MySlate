@@ -309,7 +309,13 @@ def diagnose_k3_mistake(
             f"Target Answer (DO NOT REVEAL): {prompt_corr}\n"
         )
         try:
-            raw = active_rotator.generate_content(prompt)
+            usage: Dict[str, Any] = {"promptTokens": 0, "completionTokens": 0, "model": None}
+            if hasattr(active_rotator, "generate_content_with_usage"):
+                raw, reported = active_rotator.generate_content_with_usage(prompt)
+                if isinstance(reported, dict):
+                    usage = reported
+            else:
+                raw = active_rotator.generate_content(prompt)
             cleaned_raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", (raw or "").strip(), flags=re.MULTILINE)
             parsed = json.loads(cleaned_raw)
             if isinstance(parsed, dict) and parsed.get("gentleHint"):
@@ -332,6 +338,9 @@ def diagnose_k3_mistake(
                     "confidence": 0.80,
                     "tier": "TIER_1_GEMINI",
                     "llmCalled": True,
+                    "promptTokens": int(usage.get("promptTokens") or 0),
+                    "completionTokens": int(usage.get("completionTokens") or 0),
+                    "model": usage.get("model"),
                 }
                 _cache_put(cache_key, result)
                 ROUTING_TELEMETRY.record("TIER_1_GEMINI")

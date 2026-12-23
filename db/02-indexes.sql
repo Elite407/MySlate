@@ -401,4 +401,11 @@ CREATE INDEX IF NOT EXISTS idx_student_leaderboard_pref_course_lookup
 
 -- Issue #313: AI Token Usage & BYOK indexes
 CREATE INDEX IF NOT EXISTS idx_ai_token_usage_user_created ON ai_token_usage(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ai_token_usage_child_created
+    ON ai_token_usage(child_profile_id, created_at DESC)
+    WHERE child_profile_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_mastery_snapshots_child_created
+    ON mastery_snapshots(child_profile_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_parent_digest_events_child_created
+    ON parent_digest_events(child_profile_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ai_user_api_keys_user ON ai_user_api_keys(user_id);

@@ -70,6 +70,7 @@ public class AdaptiveQuizService {
     private ChildSafetyService childSafetyService;
     private ChildProfileRepository childProfileRepository;
     private SubtopicCooccurrenceRepository cooccurrenceRepository;
+    private AiTokenUsageRepository aiTokenUsageRepository;
     private K3TuningProperties tuning = new K3TuningProperties();
 
     public AdaptiveQuizService(
@@ -100,6 +101,11 @@ public class AdaptiveQuizService {
     @Autowired(required = false)
     public void setLlmOrchestrationService(LlmOrchestrationService llmOrchestrationService) {
         this.llmOrchestrationService = llmOrchestrationService;
+    }
+
+    @Autowired(required = false)
+    public void setAiTokenUsageRepository(AiTokenUsageRepository aiTokenUsageRepository) {
+        this.aiTokenUsageRepository = aiTokenUsageRepository;
     }
 
     @Autowired(required = false)
@@ -513,6 +519,18 @@ public class AdaptiveQuizService {
         }
 
         if (diag != null) {
+            if (diag.llmCalled() && learner.isChild() && aiTokenUsageRepository != null
+                    && learner.child().getParent() != null && learner.child().getParent().getId() != null) {
+                AiTokenUsage usage = new AiTokenUsage();
+                usage.setUserId(learner.child().getParent().getId());
+                usage.setChildProfileId(learner.child().getId());
+                usage.setFeature("K3_CHILD_DIAGNOSIS");
+                usage.setProvider("GEMINI");
+                usage.setPromptTokens(Math.max(0, diag.promptTokens()));
+                usage.setCompletionTokens(Math.max(0, diag.completionTokens()));
+                usage.setUsedByok(false);
+                aiTokenUsageRepository.save(usage);
+            }
             servedRecord.setMisconceptionTag(diag.misconceptionTag());
             servedRecord.setDiagnosedReason(diag.whyItHappened());
             servedRecord.setIsolatedConcept(session.getIsolatedConcept() != null

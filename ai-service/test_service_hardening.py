@@ -218,6 +218,26 @@ class TestGeminiBudget(unittest.TestCase):
             rotator._client_for("k1")
         self.assertEqual(client_cls.call_count, 1)
 
+    def test_generate_content_with_usage_reports_token_metadata(self):
+        class _Usage:
+            prompt_token_count = 120
+            candidates_token_count = 45
+
+        class _WithUsage:
+            def generate_content(self, model, contents, config):
+                class R:
+                    text = "hello"
+                    usage_metadata = _Usage()
+                return R()
+
+        rotator = GeminiKeyRotator(api_keys=["k1"], timeout_ms=2000, retry_delay_s=0.0)
+        rotator._clients["k1"] = _FakeClient(_WithUsage())
+        text, usage = rotator.generate_content_with_usage("hi", models=["gemini-2.5-flash"])
+        self.assertEqual(text, "hello")
+        self.assertEqual(usage["promptTokens"], 120)
+        self.assertEqual(usage["completionTokens"], 45)
+        self.assertEqual(usage["model"], "gemini-2.5-flash")
+
 
 if __name__ == "__main__":
     unittest.main()

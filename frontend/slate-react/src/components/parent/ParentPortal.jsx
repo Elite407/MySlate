@@ -47,6 +47,7 @@ export default function ParentPortal({ onNavigateHome }) {
   const [subscription, setSubscription] = useState(null);
   const [selectedChildId, setSelectedChildId] = useState(null);
   const [mastery, setMastery] = useState(null);
+  const [digestFeedback, setDigestFeedback] = useState({});
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState(null);
 
@@ -85,6 +86,23 @@ export default function ParentPortal({ onNavigateHome }) {
       .catch(() => alive && setMastery(null));
     return () => { alive = false; };
   }, [selectedChildId]);
+
+  useEffect(() => {
+    if (tab !== 'progress' || !selectedChildId) return;
+    parentAPI.recordDigestOpen?.(selectedChildId).catch(() => {
+      // Telemetry is best-effort and must never interrupt the parent dashboard.
+    });
+  }, [tab, selectedChildId]);
+
+  const handleDigestCheck = async (understood) => {
+    if (!selectedChildId) return;
+    try {
+      await parentAPI.recordDigestOpen?.(selectedChildId, understood);
+      setDigestFeedback((prev) => ({ ...prev, [selectedChildId]: understood ? 'yes' : 'no' }));
+    } catch {
+      // Ignore telemetry failures cleanly.
+    }
+  };
 
   const handleLaunchChild = async (child, pin = null) => {
     setBusy(true);
@@ -269,6 +287,30 @@ export default function ParentPortal({ onNavigateHome }) {
             )}
 
             {!selectedChild && <div className="pr-card">Add a child profile first to track mastery.</div>}
+
+            {selectedChild && (
+              <div className="pr-card" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '14px 18px' }}>
+                <span style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--muted)' }}>
+                  Was this progress summary clear and easy to follow?
+                </span>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    className={`pr-btn ${digestFeedback[selectedChild.id] === 'yes' ? 'pr-btn-primary' : 'pr-btn-soft'}`}
+                    onClick={() => handleDigestCheck(true)}
+                  >
+                    Yes, clear
+                  </button>
+                  <button
+                    type="button"
+                    className={`pr-btn ${digestFeedback[selectedChild.id] === 'no' ? 'pr-btn-primary' : 'pr-btn-ghost'}`}
+                    onClick={() => handleDigestCheck(false)}
+                  >
+                    Needs detail
+                  </button>
+                </div>
+              </div>
+            )}
 
             {selectedChild && mastery?.courses?.length > 0 && mastery.courses.map((course) => (
               <article key={course.courseId} className="pr-card">

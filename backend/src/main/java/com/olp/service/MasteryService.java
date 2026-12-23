@@ -7,6 +7,7 @@ import com.olp.repository.QuestionSubtopicRepository;
 import com.olp.repository.StudentSubtopicMasteryRepository;
 import com.olp.repository.SubtopicRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +28,7 @@ public class MasteryService {
     private final QuestionStatsRepository questionStatsRepository;
     private final SubtopicRepository subtopicRepository;
     private final QuestionSubtopicRepository questionSubtopicRepository;
+    private JdbcTemplate jdbcTemplate;
     private K3TuningProperties tuning = new K3TuningProperties();
 
     public MasteryService(
@@ -43,6 +45,11 @@ public class MasteryService {
     @Autowired(required = false)
     public void setTuning(K3TuningProperties tuning) {
         if (tuning != null) this.tuning = tuning;
+    }
+
+    @Autowired(required = false)
+    public void setJdbcTemplate(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     public K3TuningProperties tuning() {
@@ -154,8 +161,22 @@ public class MasteryService {
 
             int attempts = m.getAttempts() != null ? m.getAttempts() : 0;
             double k = K0 / (1.0 + attempts / 10.0) * gain;
-            m.setTheta(BigDecimal.valueOf(m.getTheta().doubleValue() + k * normalizedW * error).setScale(3, RoundingMode.HALF_UP));
+            BigDecimal thetaBefore = m.getTheta().setScale(3, RoundingMode.HALF_UP);
+            BigDecimal thetaAfter = BigDecimal.valueOf(m.getTheta().doubleValue() + k * normalizedW * error)
+                    .setScale(3, RoundingMode.HALF_UP);
+            m.setTheta(thetaAfter);
             m.setAttempts(attempts + 1);
+
+            if (learner.isChild() && jdbcTemplate != null && qs.getSubtopic().getId() != null) {
+                BigDecimal deltaTheta = thetaAfter.subtract(thetaBefore).setScale(3, RoundingMode.HALF_UP);
+                jdbcTemplate.update(
+                        "INSERT INTO mastery_snapshots "
+                                + "(child_profile_id, subtopic_id, course_id, theta_before, theta_after, delta_theta, source, response_seconds) "
+                                + "SELECT ?, s.id, s.course_id, ?, ?, ?, COALESCE(NULLIF(UPPER(c.category), ''), 'PRACTICE'), ? "
+                                + "FROM subtopics s LEFT JOIN courses c ON c.id = s.course_id WHERE s.id = ?",
+                        learner.child().getId(), thetaBefore, thetaAfter, deltaTheta, responseSeconds,
+                        qs.getSubtopic().getId());
+            }
 
             String previousTag = m.getLastMisconceptionTag();
             int misses = m.getConsecutiveMisses() != null ? m.getConsecutiveMisses() : 0;

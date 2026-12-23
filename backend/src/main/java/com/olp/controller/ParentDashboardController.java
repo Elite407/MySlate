@@ -16,11 +16,16 @@ import com.olp.repository.SubtopicRepository;
 import com.olp.security.UserRoles;
 import com.olp.service.ChildProfileService;
 import com.olp.service.MasteryService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -43,6 +48,7 @@ public class ParentDashboardController {
     private final SubtopicRepository subtopicRepository;
     private final FamilySubscriptionRepository familySubscriptionRepository;
     private final MasteryService masteryService;
+    private JdbcTemplate jdbcTemplate;
 
     public ParentDashboardController(ChildProfileRepository childProfileRepository,
                                      SubtopicRepository subtopicRepository,
@@ -52,6 +58,33 @@ public class ParentDashboardController {
         this.subtopicRepository = subtopicRepository;
         this.familySubscriptionRepository = familySubscriptionRepository;
         this.masteryService = masteryService;
+    }
+
+    @Autowired(required = false)
+    public void setJdbcTemplate(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    public record DigestEventRequest(Boolean understood) {}
+
+    @PostMapping("/children/{childId}/digest-open")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> recordDigestEvent(@AuthenticationPrincipal User parent,
+                                                                 @PathVariable Integer childId,
+                                                                 @RequestBody(required = false) DigestEventRequest request) {
+        requireParent(parent);
+        ChildProfile child = childProfileRepository.findByIdAndParentId(childId, parent.getId())
+                .filter(c -> Boolean.TRUE.equals(c.getActive()))
+                .orElseThrow(() -> new ResourceNotFoundException("Child profile not found"));
+        boolean isCheck = request != null && request.understood() != null;
+        String eventType = isCheck ? "COMPREHENSION_CHECK" : "OPENED";
+        if (jdbcTemplate != null) {
+            jdbcTemplate.update(
+                    "INSERT INTO parent_digest_events (parent_id, child_profile_id, event_type, understood) "
+                            + "VALUES (?, ?, ?, ?)",
+                    parent.getId(), child.getId(), eventType, isCheck ? request.understood() : null);
+        }
+        return ResponseEntity.ok(Map.of("recorded", true, "eventType", eventType));
     }
 
     @GetMapping("/courses")
