@@ -1,70 +1,113 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Heart, Mic, MicOff, Volume2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  BookOpen,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Heart,
+  Info,
+  Mic,
+  MicOff,
+  Sparkles,
+  Volume2,
+} from 'lucide-react';
 import { getSlateSession, slateAPI } from '../../services/api';
+import {
+  buildBlendSequence,
+  buildTrackedTokens,
+  computeMicNotice,
+  getBandFallbackPrompts,
+  getBandPace,
+  normalizeBand,
+  normalizeReadingPrompt,
+  splitIntoPhonemeChunks,
+} from './readingPhonics';
 import './slate.css';
 
-const SENTENCE_BY_WORD = {
-  red: 'A red fox can hop fast',
-  sun: 'The warm sun is up today',
-  cat: 'The cat sat on the mat',
-  hop: 'A red fox can hop fast',
-  cake: 'Sam will bake a cake at home',
-  cape: 'She put on a red cape',
-  ship: 'We sail the boat to the ship',
-  thin: 'She drew a thin shape on the phone',
-  boat: 'We sail the boat to the ship',
-  seed: 'Read the bright seed book on the beach',
-  bright: 'Read the bright seed book on the beach',
-  beach: 'Read the bright seed book on the beach',
+const CHUNK_STYLES = {
+  digraph: {
+    background: '#e0f2fe',
+    color: '#0369a1',
+    border: '2px solid #bae6fd',
+  },
+  'vowel-team': {
+    background: '#fef3c7',
+    color: '#92400e',
+    border: '2px solid #fde68a',
+  },
+  'silent-e': {
+    background: '#ede9fe',
+    color: '#5b21b6',
+    border: '2px dashed #c4b5fd',
+  },
+  letter: {
+    background: '#faf2ee',
+    color: '#5b403a',
+    border: '2px solid #e8d6ca',
+  },
 };
 
-const FALLBACK_PROMPTS_BY_BAND = {
-  '4-5': [
-    { questionId: null, targetWord: 'cat', sentence: 'The cat sat on the mat', band: '4-5', skillName: 'CVC Short Vowels' },
-    { questionId: null, targetWord: 'hop', sentence: 'A red fox can hop fast', band: '4-5', skillName: 'CVC Short Vowels' },
-    { questionId: null, targetWord: 'red', sentence: 'A red fox can hop fast', band: '4-5', skillName: 'Letter Sounds' },
-  ],
-  '6-7': [
-    { questionId: null, targetWord: 'boat', sentence: 'We sail the boat to the ship', band: '6-7', skillName: 'Vowel Teams' },
-    { questionId: null, targetWord: 'ship', sentence: 'We sail the boat to the ship', band: '6-7', skillName: 'Digraphs (sh, th, ch)' },
-    { questionId: null, targetWord: 'cake', sentence: 'Sam will bake a cake at home', band: '6-7', skillName: 'Silent-E Words' },
-  ],
-  '8-9': [
-    { questionId: null, targetWord: 'seed', sentence: 'Read the bright seed book on the beach', band: '8-9', skillName: 'Vowel Teams' },
-    { questionId: null, targetWord: 'beach', sentence: 'Read the bright seed book on the beach', band: '8-9', skillName: 'Reading Fluency' },
-    { questionId: null, targetWord: 'thin', sentence: 'She drew a thin shape on the phone', band: '8-9', skillName: 'Digraphs (sh, th, ch)' },
-  ],
-};
-
-function speakWord(text, band) {
-  if (typeof window === 'undefined' || !window.speechSynthesis) return;
+function speakText(text, rate = 0.86, onEnd) {
+  if (!text || typeof window === 'undefined' || !window.speechSynthesis) {
+    return false;
+  }
   try {
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
-    utter.rate = band === '4-5' ? 0.78 : band === '6-7' ? 0.86 : 0.94;
+    utter.rate = rate;
     utter.pitch = 1.05;
+    if (typeof onEnd === 'function') {
+      utter.onend = onEnd;
+      utter.onerror = onEnd;
+    }
     window.speechSynthesis.speak(utter);
+    return true;
   } catch {
-    // Web Speech synthesis unavailable in this browser.
+    return false;
   }
 }
 
 export default function ReadingCoach() {
   const navigate = useNavigate();
   const learner = getSlateSession()?.child || null;
-  const band = learner?.ageBand || '6-7';
-  const fallbackPrompts = FALLBACK_PROMPTS_BY_BAND[band] || FALLBACK_PROMPTS_BY_BAND['6-7'];
+  const band = normalizeBand(learner?.ageBand);
+  const fallbackPrompts = useMemo(() => getBandFallbackPrompts(band), [band]);
+  const micNotice = useMemo(() => computeMicNotice(), []);
 
   const [prompts, setPrompts] = useState(fallbackPrompts);
   const [promptIdx, setPromptIdx] = useState(0);
+  const [cursorIdx, setCursorIdx] = useState(0);
+  const [activeChunkIdx, setActiveChunkIdx] = useState(null);
+  const [isBlending, setIsBlending] = useState(false);
   const [listening, setListening] = useState(false);
   const [spokenInput, setSpokenInput] = useState('');
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [paused, setPaused] = useState(false);
   const recogRef = useRef(null);
+  const blendTimersRef = useRef([]);
   const promptShownAtRef = useRef(Date.now());
+
+  const cancelBlending = useCallback(() => {
+    blendTimersRef.current.forEach((id) => clearTimeout(id));
+    blendTimersRef.current = [];
+    setIsBlending(false);
+    setActiveChunkIdx(null);
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore browser speech cancel errors.
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    setPrompts(fallbackPrompts);
+    setPromptIdx(0);
+  }, [fallbackPrompts]);
 
   useEffect(() => {
     let active = true;
@@ -72,17 +115,8 @@ export default function ReadingCoach() {
       .then((res) => {
         if (!active || !Array.isArray(res?.data) || res.data.length === 0) return;
         const normalized = res.data
-          .filter((p) => p?.targetWord)
-          .map((p) => {
-            const word = String(p.targetWord).trim().toLowerCase();
-            return {
-              questionId: p.questionId ?? null,
-              targetWord: word,
-              sentence: SENTENCE_BY_WORD[word] || p.promptText || `Read aloud: ${word}`,
-              band: p.band || band,
-              skillName: p.skillName || 'Reading Practice',
-            };
-          });
+          .map((item) => normalizeReadingPrompt(item, band))
+          .filter(Boolean);
         if (normalized.length === 0) return;
         const matchingBand = normalized.filter((p) => p.band === band);
         const others = normalized.filter((p) => p.band !== band);
@@ -90,22 +124,114 @@ export default function ReadingCoach() {
         setPromptIdx(0);
       })
       .catch(() => {
-        // Keep local fallback prompts when offline or unseeded.
+        // Keep local decodable story prompts when offline or unseeded.
       });
     return () => { active = false; };
   }, [band]);
 
   const activePrompt = prompts[promptIdx % prompts.length] || fallbackPrompts[0];
-  const tokens = useMemo(() => activePrompt.sentence.split(' '), [activePrompt.sentence]);
   const targetWord = activePrompt.targetWord;
+  const tokens = useMemo(
+    () => buildTrackedTokens(activePrompt.sentence, targetWord),
+    [activePrompt.sentence, targetWord],
+  );
+  const targetTokenIdx = useMemo(() => {
+    const found = tokens.findIndex((t) => t.isTarget);
+    return found >= 0 ? found : 0;
+  }, [tokens]);
 
   useEffect(() => {
     promptShownAtRef.current = Date.now();
-  }, [promptIdx, activePrompt.questionId, targetWord]);
+    cancelBlending();
+    setCursorIdx(targetTokenIdx);
+  }, [promptIdx, activePrompt.questionId, targetWord, targetTokenIdx, cancelBlending]);
+
+  useEffect(() => () => {
+    blendTimersRef.current.forEach((id) => clearTimeout(id));
+    blendTimersRef.current = [];
+    if (recogRef.current) {
+      try {
+        recogRef.current.stop();
+      } catch {
+        // Ignore stop errors during unmount.
+      }
+    }
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore cancel errors during unmount.
+      }
+    }
+  }, []);
+
+  const safeCursorIdx = tokens.length > 0 ? Math.min(cursorIdx, tokens.length - 1) : 0;
+  const focusedToken = tokens[safeCursorIdx] || null;
+  const focusedWord = focusedToken?.clean || targetWord;
+  const chunks = useMemo(() => splitIntoPhonemeChunks(focusedWord), [focusedWord]);
+  const hasSpecialChunk = chunks.some((c) => c.kind !== 'letter');
+  const progressPct = tokens.length > 0 ? Math.round(((safeCursorIdx + 1) / tokens.length) * 100) : 0;
+
+  const focusAndSpeakWord = (idx) => {
+    const token = tokens[idx];
+    if (!token) return;
+    cancelBlending();
+    setCursorIdx(idx);
+    if (token.clean) speakText(token.clean, getBandPace(band, 'word'));
+  };
+
+  const stepCursor = (delta) => {
+    if (tokens.length === 0) return;
+    const nextIdx = Math.max(0, Math.min(tokens.length - 1, safeCursorIdx + delta));
+    focusAndSpeakWord(nextIdx);
+  };
+
+  const speakChunk = (chunk, idx) => {
+    cancelBlending();
+    setActiveChunkIdx(idx);
+    const phrase = chunk.spoken ? chunk.say : 'silent e';
+    speakText(phrase, getBandPace(band, 'blend'));
+    const clearId = setTimeout(() => setActiveChunkIdx(null), 700);
+    blendTimersRef.current.push(clearId);
+  };
+
+  const soundItOut = () => {
+    if (isBlending) {
+      cancelBlending();
+      return;
+    }
+    const sequence = buildBlendSequence(focusedWord);
+    if (sequence.length === 0) return;
+
+    cancelBlending();
+    setIsBlending(true);
+    const blendRate = getBandPace(band, 'blend');
+    const stepMs = band === '4-5' ? 820 : band === '6-7' ? 720 : 620;
+
+    sequence.forEach((step, order) => {
+      const id = setTimeout(() => {
+        setActiveChunkIdx(step.chunkIndex);
+        speakText(step.say, blendRate);
+      }, order * stepMs);
+      blendTimersRef.current.push(id);
+    });
+
+    const blendWholeId = setTimeout(() => {
+      setActiveChunkIdx(null);
+      speakText(focusedWord, getBandPace(band, 'word'));
+    }, sequence.length * stepMs + 180);
+    blendTimersRef.current.push(blendWholeId);
+
+    const finishId = setTimeout(() => {
+      setIsBlending(false);
+    }, sequence.length * stepMs + 1000);
+    blendTimersRef.current.push(finishId);
+  };
 
   const checkWord = async (rawText) => {
     const text = String(rawText || '').trim();
     if (!text) return;
+    cancelBlending();
     const responseSeconds = Math.max(1, Math.min(3600, Math.round((Date.now() - promptShownAtRef.current) / 1000)));
     setBusy(true);
     try {
@@ -123,35 +249,67 @@ export default function ReadingCoach() {
     }
   };
 
+  const handleFormSubmit = (e) => {
+    e.preventDefault();
+    if (busy || !spokenInput.trim()) return;
+    checkWord(spokenInput);
+  };
+
   const toggleMic = () => {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    cancelBlending();
+    const SpeechRecognition =
+      typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
     if (!SpeechRecognition) {
-      setResult({ correct: false, gentleHint: 'Mic reading isn’t available here — type the word you read below!' });
+      setResult({
+        correct: false,
+        gentleHint: 'Mic reading isn’t available here — read aloud with a grown-up and type the word below!',
+      });
       return;
     }
     if (listening && recogRef.current) {
-      recogRef.current.stop();
+      try {
+        recogRef.current.stop();
+      } catch {
+        // Ignore stop errors.
+      }
       setListening(false);
       return;
     }
-    const recog = new SpeechRecognition();
-    recog.lang = 'en-US';
-    recog.interimResults = false;
-    recog.maxAlternatives = 1;
-    recog.onresult = (event) => {
-      const transcript = event.results?.[0]?.[0]?.transcript || '';
-      setSpokenInput(transcript);
+    try {
+      const recog = new SpeechRecognition();
+      recog.lang = 'en-US';
+      recog.interimResults = false;
+      recog.maxAlternatives = 1;
+      recog.onresult = (event) => {
+        const transcript = event.results?.[0]?.[0]?.transcript || '';
+        setSpokenInput(transcript);
+        setListening(false);
+        checkWord(transcript);
+      };
+      recog.onerror = (event) => {
+        setListening(false);
+        if (event?.error === 'not-allowed' || event?.error === 'service-not-allowed') {
+          setResult({
+            correct: false,
+            gentleHint: 'Microphone permission is off — you can read aloud with a grown-up and type the word below!',
+          });
+        }
+      };
+      recog.onend = () => setListening(false);
+      recogRef.current = recog;
+      setListening(true);
+      recog.start();
+    } catch {
       setListening(false);
-      checkWord(transcript);
-    };
-    recog.onerror = () => setListening(false);
-    recog.onend = () => setListening(false);
-    recogRef.current = recog;
-    setListening(true);
-    recog.start();
+      setResult({
+        correct: false,
+        gentleHint: 'We couldn’t start the mic right now — type the word you read below!',
+      });
+    }
   };
 
   const nextWord = () => {
+    cancelBlending();
     setResult(null);
     setSpokenInput('');
     setPromptIdx((idx) => (idx + 1) % prompts.length);
@@ -180,7 +338,12 @@ export default function ReadingCoach() {
     <div className="sl-shell">
       <header className="sl-top">
         <div className="sl-who">
-          <button type="button" className="sl-btn sl-btn-ghost" style={{ minHeight: 44, padding: '8px 14px' }} onClick={() => navigate('/slate')}>
+          <button
+            type="button"
+            className="sl-btn sl-btn-ghost"
+            style={{ minHeight: 44, padding: '8px 14px' }}
+            onClick={() => navigate('/slate')}
+          >
             <ArrowLeft size={16} aria-hidden="true" /> Studio
           </button>
           <div>
@@ -192,47 +355,214 @@ export default function ReadingCoach() {
 
       <main className="sl-main">
         <section className="sl-card">
-          <span className="sl-pill sl-pill-hands" style={{ alignSelf: 'flex-start' }}>
-            Read aloud &amp; track every word
-          </span>
+          <div className="sl-badge-row" style={{ justifyContent: 'space-between' }}>
+            <div className="sl-badge-row">
+              <span className="sl-pill sl-pill-hands">
+                Read aloud &amp; track every word
+              </span>
+              {activePrompt.storyTitle && (
+                <span className="sl-pill">
+                  <BookOpen size={14} aria-hidden="true" /> {activePrompt.storyTitle}
+                </span>
+              )}
+            </div>
+            {activePrompt.skillName && (
+              <span className="sl-pill sl-pill-star">{activePrompt.skillName}</span>
+            )}
+          </div>
 
-          <p className="sl-question" aria-label="Sentence to read">
-            {tokens.map((word, idx) => {
-              const clean = word.toLowerCase().replace(/[^a-z]/g, '');
-              const isActive = clean === targetWord;
+          <div className="sl-progress-wrap" aria-label="Word reading progress">
+            <div className="sl-progress-meta">
+              <span>Tap any word to hear it &amp; see its sounds</span>
+              <span>Word {tokens.length > 0 ? safeCursorIdx + 1 : 0} of {tokens.length}</span>
+            </div>
+            <div
+              className="sl-progress-bar"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={tokens.length}
+              aria-valuenow={tokens.length > 0 ? safeCursorIdx + 1 : 0}
+              aria-label="Sentence cursor progress"
+            >
+              <i style={{ width: `${progressPct}%` }} />
+            </div>
+          </div>
+
+          <p className="sl-question" aria-label="Sentence to read" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+            {tokens.map((token) => {
+              const isCursor = token.index === safeCursorIdx;
+              const isTarget = token.isTarget;
               return (
                 <button
-                  key={`${word}-${idx}`}
+                  key={`${token.text}-${token.index}`}
                   type="button"
-                  onClick={() => speakWord(clean, band)}
+                  onClick={() => focusAndSpeakWord(token.index)}
+                  aria-current={isCursor ? 'step' : undefined}
+                  aria-label={`${token.text}${isTarget ? ' (target word)' : ''}`}
                   style={{
-                    border: 0,
-                    background: isActive ? '#ffe4d6' : 'transparent',
-                    color: isActive ? '#b52603' : 'inherit',
-                    borderRadius: 12,
-                    padding: '4px 8px',
-                    margin: '0 2px',
+                    border: isCursor
+                      ? '3px solid #ff5a36'
+                      : isTarget
+                        ? '2px solid #ffb89e'
+                        : '2px solid transparent',
+                    background: isTarget
+                      ? '#ffe4d6'
+                      : isCursor
+                        ? '#e0f2fe'
+                        : 'transparent',
+                    color: isTarget
+                      ? '#b52603'
+                      : isCursor
+                        ? '#0369a1'
+                        : 'inherit',
+                    borderRadius: 14,
+                    padding: '4px 10px',
                     font: 'inherit',
                     cursor: 'pointer',
+                    boxShadow: isCursor ? '0 4px 12px rgba(255, 90, 54, 0.2)' : 'none',
+                    transform: isCursor ? 'translateY(-1px)' : 'none',
+                    transition: 'background 0.15s ease, border-color 0.15s ease, transform 0.15s ease',
                   }}
                 >
-                  {word}
+                  {token.text}
                 </button>
               );
             })}
           </p>
 
+          {tokens.length > 1 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+              <button
+                type="button"
+                className="sl-mini-btn"
+                aria-label="Move cursor back"
+                disabled={safeCursorIdx <= 0}
+                onClick={() => stepCursor(-1)}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 4, opacity: safeCursorIdx <= 0 ? 0.45 : 1 }}
+              >
+                <ChevronLeft size={16} aria-hidden="true" /> Back
+              </button>
+              <button
+                type="button"
+                className="sl-mini-btn"
+                aria-label="Move cursor forward"
+                disabled={safeCursorIdx >= tokens.length - 1}
+                onClick={() => stepCursor(1)}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 4, opacity: safeCursorIdx >= tokens.length - 1 ? 0.45 : 1 }}
+              >
+                Forward <ChevronRight size={16} aria-hidden="true" />
+              </button>
+              {focusedWord !== targetWord && (
+                <button
+                  type="button"
+                  className="sl-mini-btn"
+                  onClick={() => focusAndSpeakWord(targetTokenIdx)}
+                  style={{ borderColor: '#ffb89e', color: '#b52603', background: '#fff1e8' }}
+                >
+                  Back to “{targetWord}”
+                </button>
+              )}
+            </div>
+          )}
+
+          {chunks.length > 0 && (
+            <div
+              aria-label={`Sound chunks for ${focusedWord}`}
+              style={{
+                background: '#faf2ee',
+                border: '2px solid #f0e3da',
+                borderRadius: 22,
+                padding: '14px 16px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+              }}
+            >
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: '0.9rem', fontWeight: 800, color: '#5b403a' }}>
+                  Sound chunks in “{focusedWord}”
+                </span>
+                {hasSpecialChunk && (
+                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#5b403a' }}>
+                    Tap any chunk to hear its sound
+                  </span>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                {chunks.map((chunk, idx) => {
+                  const styleSpec = CHUNK_STYLES[chunk.kind] || CHUNK_STYLES.letter;
+                  const isHighlighted = activeChunkIdx === idx;
+                  return (
+                    <button
+                      key={`${focusedWord}-${chunk.text}-${idx}`}
+                      type="button"
+                      onClick={() => speakChunk(chunk, idx)}
+                      aria-label={`${chunk.text}${chunk.kind !== 'letter' ? ` (${chunk.label})` : ''}`}
+                      style={{
+                        ...styleSpec,
+                        minWidth: chunk.kind === 'letter' ? 46 : 64,
+                        minHeight: 54,
+                        borderRadius: 16,
+                        padding: '6px 12px',
+                        display: 'inline-flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 2,
+                        cursor: 'pointer',
+                        font: 'inherit',
+                        transform: isHighlighted ? 'scale(1.08) translateY(-2px)' : 'none',
+                        boxShadow: isHighlighted ? '0 0 0 3px #ff5a36' : 'none',
+                        transition: 'transform 0.14s ease, box-shadow 0.14s ease',
+                      }}
+                    >
+                      <span style={{ fontSize: '1.25rem', fontWeight: 800, lineHeight: 1.1 }}>
+                        {chunk.text}
+                      </span>
+                      {chunk.kind !== 'letter' && (
+                        <span style={{ fontSize: '0.68rem', fontWeight: 800, opacity: 0.9, letterSpacing: '0.02em' }}>
+                          {chunk.label}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div className="sl-manip-controls">
-            <button type="button" className="sl-btn sl-btn-soft" onClick={() => speakWord(targetWord, band)}>
+            <button
+              type="button"
+              className="sl-btn sl-btn-soft"
+              onClick={() => {
+                cancelBlending();
+                speakText(targetWord, getBandPace(band, 'word'));
+              }}
+            >
               <Volume2 size={20} aria-hidden="true" /> Hear “{targetWord}”
             </button>
-            <button type="button" className="sl-btn sl-btn-primary" onClick={toggleMic} disabled={busy}>
+            <button
+              type="button"
+              className={`sl-btn ${band === '4-5' ? 'sl-btn-primary' : 'sl-btn-ghost'}`}
+              onClick={soundItOut}
+              disabled={chunks.length === 0}
+            >
+              <Sparkles size={20} aria-hidden="true" /> {isBlending ? 'Stop sounding out' : 'Sound it out'}
+            </button>
+            <button
+              type="button"
+              className={`sl-btn ${band === '4-5' ? 'sl-btn-soft' : 'sl-btn-primary'}`}
+              onClick={toggleMic}
+              disabled={busy}
+            >
               {listening ? <MicOff size={20} aria-hidden="true" /> : <Mic size={20} aria-hidden="true" />}
               {listening ? 'Listening… tap to stop' : 'Tap to read aloud'}
             </button>
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+          <form onSubmit={handleFormSubmit} style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
             <input
               type="text"
               className="sl-answer-input"
@@ -240,12 +570,47 @@ export default function ReadingCoach() {
               aria-label="Or type what you read"
               placeholder={`Try typing or reading "${targetWord}"`}
               value={spokenInput}
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               onChange={(e) => setSpokenInput(e.target.value)}
             />
-            <button type="button" className="sl-btn sl-btn-soft" disabled={busy || !spokenInput.trim()} onClick={() => checkWord(spokenInput)}>
+            <button
+              type="submit"
+              className="sl-btn sl-btn-soft"
+              disabled={busy || !spokenInput.trim()}
+            >
               Check word
             </button>
-          </div>
+          </form>
+
+          <aside
+            role="note"
+            aria-label={micNotice.title}
+            style={{
+              background: micNotice.tone === 'fallback' ? '#f0f9f7' : '#fff7ed',
+              border: micNotice.tone === 'fallback' ? '1.5px solid #bfe5dc' : '1.5px solid #fed7aa',
+              color: micNotice.tone === 'fallback' ? '#115e59' : '#9a3412',
+              borderRadius: 18,
+              padding: '12px 16px',
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: 10,
+              fontSize: '0.9rem',
+              lineHeight: 1.45,
+              fontWeight: 600,
+            }}
+          >
+            <Info size={18} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
+            <div>
+              <strong style={{ display: 'block', fontWeight: 800 }}>{micNotice.title}</strong>
+              <span>{micNotice.message}</span>
+              {micNotice.audioHint && (
+                <span style={{ display: 'block', marginTop: 4 }}>{micNotice.audioHint}</span>
+              )}
+            </div>
+          </aside>
 
           {result && (
             result.correct ? (
