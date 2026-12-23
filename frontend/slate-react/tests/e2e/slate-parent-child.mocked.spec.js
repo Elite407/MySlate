@@ -1,13 +1,14 @@
 import { test, expect } from '@playwright/test';
 
-const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:5173';
+const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:3000';
 
-test.describe('Option B Parent -> Child Slate Arithmetic MVP', () => {
+test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
   test('parent launches child, completes scaffold + probe + easy-win, views mastery & safety alert', async ({ page }) => {
     const errors = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error') errors.push(msg.text());
     });
+    page.on('pageerror', (err) => errors.push(String(err)));
 
     await page.route('**/api/auth/me', (r) =>
       r.fulfill({ json: { id: 7, name: 'Pat Parent', email: 'pat@family.test', role: 'parent' } }));
@@ -31,6 +32,8 @@ test.describe('Option B Parent -> Child Slate Arithmetic MVP', () => {
           }],
         },
       }));
+    await page.route('**/api/parent/children/100/digest-open', (r) =>
+      r.fulfill({ json: { recorded: true, eventType: 'OPENED' } }));
     await page.route('**/api/parent/children/100/session', (r) =>
       r.fulfill({ json: { token: 'child-jwt', child: { childProfileId: 100, nickname: 'Mia', ageBand: '6-7', avatarKey: 'owl', dailyGoalMinutes: 10 } } }));
 
@@ -39,7 +42,7 @@ test.describe('Option B Parent -> Child Slate Arithmetic MVP', () => {
     await page.route('**/api/slate/courses', (r) =>
       r.fulfill({ json: [{ id: 12, title: 'K-3 Arithmetic Foundations', skillCount: 11, bands: ['4-5', '6-7', '8-9'] }] }));
     await page.route('**/api/slate/sessions', (r) =>
-      r.fulfill({ status: 201, json: { sessionId: 500, courseId: 12, targetLength: 4, status: 'ACTIVE' } }));
+      r.fulfill({ status: 201, json: { sessionId: 500, courseId: 12, targetLength: 4, status: 'IN_PROGRESS' } }));
 
     let nextCalls = 0;
     await page.route('**/api/slate/sessions/500/next', (r) => {
@@ -81,7 +84,7 @@ test.describe('Option B Parent -> Child Slate Arithmetic MVP', () => {
     await page.getByText('K-3 Arithmetic Foundations').click();
 
     // Easy-win item must NOT advance progress bar.
-    await expect(page.getByText('Warm-up star')).toBeVisible();
+    await expect(page.locator('.sl-pill-star', { hasText: 'Warm-up star' })).toBeVisible();
     await page.getByRole('button', { name: '35' }).click();
     await page.getByRole('button', { name: 'Check my answer' }).click();
     await expect(page.getByText('Quick detective question!')).toBeVisible();

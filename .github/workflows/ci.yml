@@ -332,31 +332,80 @@ jobs:
           cache-from: type=gha,scope=ai-service
           cache-to: type=gha,mode=max,scope=ai-service
 
-      - name: Validate full-stack docker-compose healthchecks
+      - name: Validate docker-compose configuration syntax
+        run: docker compose config --quiet
+
+  # ============================================================================
+  # 4. Playwright E2E Verification (Mocked UI + Real Full-Stack) (#43)
+  # ============================================================================
+  e2e-playwright:
+    name: E2E / Playwright (Mocked UI & Full-Stack)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [container-validation]
+    if: ${{ !cancelled() && (needs.container-validation.result == 'success' || needs.container-validation.result == 'skipped') }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22 with npm cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: './frontend/slate-react/package-lock.json'
+
+      - name: Install frontend dependencies and Playwright Chromium
+        working-directory: ./frontend/slate-react
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run mocked UI Playwright suite
+        working-directory: ./frontend/slate-react
+        run: npm run test:e2e
+
+      - name: Start full-stack docker-compose environment
         run: |
           export AI_SERVICE_SECRET="$(openssl rand -hex 24)"
           export JWT_SECRET="$(openssl rand -base64 36 | tr -d '\n')"
-          docker compose config --quiet
-          docker compose up -d --build --wait --wait-timeout 180
+          docker compose up -d --build --wait --wait-timeout 240
           curl -sf http://127.0.0.1:8080/actuator/health | grep -qE '"status":[[:space:]]*"UP"'
           curl -sf http://127.0.0.1:8000/health | grep -qE '"telemetryStore":[[:space:]]*"redis"'
           curl -sf http://127.0.0.1:3000/ >/dev/null
+
+      - name: Run full-stack Playwright suite (no mocked APIs)
+        working-directory: ./frontend/slate-react
+        env:
+          PLAYWRIGHT_BASE_URL: http://localhost:3000
+        run: npm run test:e2e:fullstack
+
+      - name: Upload Playwright report and traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-artifacts
+          path: |
+            frontend/slate-react/test-results/
+            frontend/slate-react/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Tear down docker-compose stack
         if: always()
         run: |
           if [ "${{ job.status }}" = "failure" ]; then
-            docker compose logs --tail=120 || true
+            docker compose logs --tail=150 || true
           fi
           docker compose down -v --remove-orphans || true
 
   # ============================================================================
-  # 4. Centralized Quality Gate
+  # 5. Centralized Quality Gate
   # ============================================================================
   quality-gate:
     name: CI / Quality Gate
     runs-on: ubuntu-latest
-    needs: [detect-changes, security-secret-scan, frontend-check, backend-and-db-tests, ai-service-tests, container-validation]
+    needs: [detect-changes, security-secret-scan, frontend-check, backend-and-db-tests, ai-service-tests, container-validation, e2e-playwright]
     if: always()
     steps:
       - name: Evaluate pipeline execution status
@@ -368,6 +417,7 @@ jobs:
           echo "backend-and-db-tests: ${{ needs.backend-and-db-tests.result }}"
           echo "ai-service-tests:     ${{ needs.ai-service-tests.result }}"
           echo "container-validation: ${{ needs.container-validation.result }}"
+          echo "e2e-playwright:       ${{ needs.e2e-playwright.result }}"
           echo "==========================="
 
           is_required_ok() {
@@ -386,6 +436,7 @@ jobs:
           ! is_required_ok "${{ needs.security-secret-scan.result }}" && FAILED="$FAILED security-secret-scan"
           ! is_required_ok "${{ needs.backend-and-db-tests.result }}" && FAILED="$FAILED backend-and-db-tests"
           ! is_required_ok "${{ needs.ai-service-tests.result }}" && FAILED="$FAILED ai-service-tests"
+          ! is_required_ok "${{ needs.e2e-playwright.result }}" && FAILED="$FAILED e2e-playwright"
           ! is_optional_ok "${{ needs.frontend-check.result }}" && FAILED="$FAILED frontend-check"
           ! is_optional_ok "${{ needs.container-validation.result }}" && FAILED="$FAILED container-validation"
 
