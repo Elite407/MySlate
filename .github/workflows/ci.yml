@@ -275,6 +275,17 @@ jobs:
       - name: Run ai-service unittest suite (guardrails, classifier, parity)
         run: python -m unittest discover -s . -p "test_*.py" -v
 
+      - name: Run K-3 automated eval suite (required CI gate)
+        working-directory: .
+        run: python eval/run_evals.py --mode ci
+
+      - name: Upload K-3 eval scorecard artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k3-eval-scorecard
+          path: eval/reports/
+
   # ============================================================================
   # 3. Docker Container Build Validation
   # ============================================================================

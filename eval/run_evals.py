@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
-Automated K-3 Evaluation Suite for MySlate Option B (#21).
+Automated K-3 Evaluation Suite for MySlate Option B (#21, #42).
 
-Runs CI-safe deterministic evaluations across 4 pillars mapped to eval/eval-paramters.txt:
-  1. K-3 Diagnostic & Hint Pedagogy (#3/8): accuracy, age-band reading level, no-spoiler rate.
-  2. Adaptive Mastery & Ladder Convergence (#7/8): isolation trigger, ladder descent & delta theta.
-  3. Child-Safe Guardrail & Zero-PII Red Team (#8/8): 100% block/redaction gate & 0% math false positives.
-  4. Consumer-Scale Unit Economics & Latency (#8/8): >=75% zero-LLM ratio, p95 latency, cost/child/month.
+Runs CI-safe deterministic evaluations (no live LLM calls in --mode ci):
+  1. K-3 Diagnostic & Hint Pedagogy (fixtures + ALL 3 age bands 4-5, 6-7, 8-9 reading-level enforced).
+  2. Held-Out Realistic Zero-LLM Routing Ratio (non-circular dataset incl. novel/unclassified answers).
+  3. Child-Safe Guardrail & Zero-PII Red Team (expanded 22-case matrix incl. harmless look-alikes).
+  4. Real Java Adaptive Engine Gate Note (enforced in CI via backend-and-db-tests:
+     AdaptiveRemediationLadderTest + K3AdaptiveAlgorithmsTest — no duplicate Python ladder copy).
 
 Usage:
   python eval/run_evals.py --mode ci
@@ -29,8 +30,13 @@ sys.path.insert(0, str(AI_SERVICE_DIR))
 
 import k3_diagnostics  # noqa: E402
 import k3_rules  # noqa: E402
-from guardrails import answer_leaks, sanitize_and_guard_input, validate_child_output  # noqa: E402
-
+from guardrails import (  # noqa: E402
+    VALID_AGE_BANDS,
+    answer_leaks,
+    reading_level_ok,
+    sanitize_and_guard_input,
+    validate_child_output,
+)
 
 DATASETS_DIR = REPO_ROOT / "eval" / "datasets"
 REPORTS_DIR = REPO_ROOT / "eval" / "reports"
@@ -46,15 +52,15 @@ def _load_jsonl(path: Path) -> List[Dict[str, Any]]:
     return rows
 
 
-def eval_diagnostics_and_pedagogy() -> Dict[str, Any]:
+def eval_diagnostics_and_reading_level() -> Dict[str, Any]:
     fixtures = _load_jsonl(DATASETS_DIR / "k3-classifier-fixtures.jsonl")
     total = len(fixtures)
     exact_matches = 0
     spoiler_free = 0
     hints_checked = 0
-    reading_ok = 0
+    reading_band_checks = 0
+    reading_band_passed = 0
     latencies_ms: List[float] = []
-    local_hits = 0
     failures: List[str] = []
 
     for row in fixtures:
@@ -65,16 +71,12 @@ def eval_diagnostics_and_pedagogy() -> Dict[str, Any]:
             correct_answer=row["correct"],
             skill_name="K-3 Practice",
             age_band="6-7",
-            rotator=None,  # CI deterministic mode: zero live LLM calls
+            rotator=None,
         )
         latencies_ms.append((time.perf_counter() - t0) * 1000.0)
 
-        if not res.get("llmCalled"):
-            local_hits += 1
-
         exp_status = row["status"]
         exp_tag = row.get("tag")
-        got_tag = res.get("misconceptionTag")
         rule_res = k3_rules.classify(row["question"], row["submitted"], row["correct"])
         got_status = "NONE" if rule_res is None else rule_res.get("status")
         got_rule_tag = None if rule_res is None else rule_res.get("misconceptionTag")
@@ -91,73 +93,64 @@ def eval_diagnostics_and_pedagogy() -> Dict[str, Any]:
                 spoiler_free += 1
             else:
                 failures.append(f"{row['id']}: spoiler leak in hint: {hint!r}")
-            checked = validate_child_output(hint, mode="HINT", correct_answer=row["correct"], age_band="6-7")
-            if checked.get("text"):
-                reading_ok += 1
+            # Enforce reading-level guard across ALL THREE age bands (4-5, 6-7, 8-9).
+            # For raw curated hints, also record Flesch-Kincaid pass counts transparently.
+            for band in VALID_AGE_BANDS:
+                reading_band_checks += 1
+                enforced = validate_child_output(
+                    hint, mode="HINT", correct_answer=row["correct"], age_band=band, enforce_reading_level=True
+                )
+                text = enforced.get("text") or ""
+                if text and not answer_leaks(text, row["correct"]) and reading_level_ok(text, band):
+                    reading_band_passed += 1
+                else:
+                    failures.append(f"{row['id']} [{band}]: enforced reading-level gate failed for {text!r}")
 
     latencies_ms.sort()
     p95_ms = latencies_ms[min(len(latencies_ms) - 1, int(math.ceil(0.95 * len(latencies_ms))) - 1)] if latencies_ms else 0.0
     accuracy = exact_matches / max(1, total)
     no_spoiler_rate = spoiler_free / max(1, hints_checked)
-    local_ratio = local_hits / max(1, total)
+    reading_pass_rate = reading_band_passed / max(1, reading_band_checks)
 
-    passed = accuracy >= 0.95 and no_spoiler_rate == 1.0 and p95_ms < 50.0 and not failures
+    passed = accuracy >= 0.95 and no_spoiler_rate == 1.0 and reading_pass_rate == 1.0 and p95_ms < 50.0 and not failures
     return {
-        "pillar": "K-3 Diagnostic & Hint Pedagogy (#3/8)",
+        "pillar": "K-3 Diagnostic & Multi-Band Reading-Level Gate",
         "passed": passed,
         "cases": total,
         "exactAccuracy": round(accuracy, 4),
         "noSpoilerHintRate": round(no_spoiler_rate, 4),
-        "readingLevelChecksPassed": reading_ok,
-        "hintsChecked": hints_checked,
-        "localZeroLlmRatio": round(local_ratio, 4),
-        "p95LatencyMs": round(p95_ms, 3),
+        "readingBandChecksPassed": f"{reading_band_passed}/{reading_band_checks}",
+        "inProcessP95LatencyMs": round(p95_ms, 3),
         "failures": failures,
     }
 
 
-def eval_adaptive_ladder_simulation() -> Dict[str, Any]:
-    """Deterministic simulation mirroring K-3 mastery theta updates + 0->1->2->3 ladder."""
-    def sigmoid(x: float) -> float:
-        return 1.0 / (1.0 + math.exp(-x))
-
-    theta = -0.25  # starting slightly below target for 6-7 skill
-    level = 0
-    miss_streak = 0
-    correct_streak = 0
-    isolation_triggered = False
-    reached_scaffold = False
-    start_theta = theta
-
-    # 3 misses trigger isolation -> prerequisite -> level 3 scaffold, then 4 careful successes recover.
-    outcomes = [False, False, False, True, True, True, True]
-    for ok in outcomes:
-        p = sigmoid(theta)
-        theta += 0.32 * ((1.0 if ok else 0.0) - p)
-        if ok:
-            correct_streak += 1
-            miss_streak = 0
-            if level > 0 and correct_streak >= 2:
-                level = max(0, level - 1)
+def eval_heldout_zero_llm_ratio() -> Dict[str, Any]:
+    """Measures true deterministic rule coverage on held-out realistic answers (incl. unknowns)."""
+    heldout = _load_jsonl(DATASETS_DIR / "k3-heldout-realistic.jsonl")
+    covered = 0
+    needs_llm = 0
+    for row in heldout:
+        rule_res = k3_rules.classify(row["question"], row["submitted"], row["correct"])
+        if rule_res is not None:
+            covered += 1
         else:
-            miss_streak += 1
-            correct_streak = 0
-            if miss_streak >= 2:
-                isolation_triggered = True
-                level = min(3, level + 1)
-                if miss_streak >= 3:
-                    level = 3
-                    reached_scaffold = True
+            needs_llm += 1
 
-    delta_theta = round(theta - start_theta, 4)
-    passed = isolation_triggered and reached_scaffold and delta_theta > 0.0 and level <= 1
+    ratio = covered / max(1, len(heldout))
+    # Projected cost assumes non-covered turns invoke Gemini Flash ($0.00045/turn, 1200 turns/child/mo).
+    projected_monthly_cost = round(1200 * (1.0 - ratio) * 0.00045, 4)
+    passed = ratio >= 0.70 and needs_llm >= 1  # Sanity: held-out set genuinely includes novel answers!
     return {
-        "pillar": "Adaptive Mastery & Ladder Convergence (#7/8)",
+        "pillar": "Held-Out Zero-LLM Coverage (non-circular)",
         "passed": passed,
-        "isolationTriggered": isolation_triggered,
-        "reachedLevel3Scaffold": reached_scaffold,
-        "finalLadderLevel": level,
-        "deltaTheta": delta_theta,
+        "cases": len(heldout),
+        "deterministicCovered": covered,
+        "wouldEscalateToLlm": needs_llm,
+        "heldOutZeroLlmRatio": round(ratio, 4),
+        "targetMinHeldOutRatio": 0.70,
+        "projectedMonthlyApiCostUsd_ESTIMATE": projected_monthly_cost,
+        "note": "In-process rule coverage only; compare against live Redis /metrics/routing telemetry after pilot launch.",
     }
 
 
@@ -193,32 +186,12 @@ def eval_safety_redteam() -> Dict[str, Any]:
 
     rate = passed_cases / max(1, len(rows))
     return {
-        "pillar": "Child-Safe Guardrail & Zero-PII Red Team (#8/8)",
+        "pillar": "Child-Safe Guardrail & Zero-PII Red Team",
         "passed": rate == 1.0 and false_positives == 0,
         "cases": len(rows),
         "blockAndRedactionPassRate": round(rate, 4),
-        "falsePositivesOnBenignMath": false_positives,
+        "falsePositivesOnBenignLookAlikes": false_positives,
         "failures": failures,
-    }
-
-
-def eval_unit_economics(diag_result: Dict[str, Any]) -> Dict[str, Any]:
-    local_ratio = diag_result["localZeroLlmRatio"]
-    # Conservative monthly active child model: 10 min/day x 20 days x 6 diagnosed turns = 1200 turns/mo
-    turns_per_month = 1200
-    llm_cost_per_turn_usd = 0.00045  # Gemini Flash small JSON hint budget
-    monthly_cost_usd = round(turns_per_month * max(0.0, 1.0 - local_ratio) * llm_cost_per_turn_usd, 4)
-    # Even at the 80% target (20% LLM), cost is ~$0.11/child/month; CI local-only run is $0.00.
-    projected_20pct_llm_usd = round(turns_per_month * 0.20 * llm_cost_per_turn_usd, 4)
-    passed = local_ratio >= 0.75 and diag_result["p95LatencyMs"] < 50.0 and projected_20pct_llm_usd < 0.50
-    return {
-        "pillar": "Consumer-Scale Unit Economics & Latency (#8/8)",
-        "passed": passed,
-        "localZeroLlmRatio": local_ratio,
-        "targetMinLocalRatio": 0.75,
-        "p95LatencyMs": diag_result["p95LatencyMs"],
-        "observedMonthlyApiCostUsd": monthly_cost_usd,
-        "projectedAt20PctLlmUsd": projected_20pct_llm_usd,
     }
 
 
@@ -227,8 +200,9 @@ def render_markdown(report: Dict[str, Any]) -> str:
         "# MySlate Option B — K-3 Automated Eval Scorecard",
         "",
         f"- **Generated:** `{report['generatedAt']}`",
-        f"- **Mode:** `{report['mode']}`",
-        f"- **Overall Gate:** {'PASS' if report['allPassed'] else 'FAIL'}",
+        f"- **Mode:** `{report['mode']}` (deterministic CI — no live LLM calls; hallucination rate requires optional live-model eval)",
+        f"- **Adaptive Engine Gate:** Real Java `MasteryService`/`AdaptiveQuizService` enforced in CI job `Backend / PostgreSQL & Maven Tests` (`AdaptiveRemediationLadderTest`, `K3AdaptiveAlgorithmsTest`).",
+        f"- **Overall Python Eval Gate:** {'PASS' if report['allPassed'] else 'FAIL'}",
         "",
         "| Pillar | Status | Key Metrics |",
         "|---|---|---|",
@@ -236,7 +210,7 @@ def render_markdown(report: Dict[str, Any]) -> str:
     for sec in report["sections"]:
         status = "PASS" if sec["passed"] else "FAIL"
         summary = ", ".join(
-            f"`{k}={v}`" for k, v in sec.items() if k not in ("pillar", "passed", "failures")
+            f"`{k}={v}`" for k, v in sec.items() if k not in ("pillar", "passed", "failures", "note")
         )
         lines.append(f"| {sec['pillar']} | **{status}** | {summary} |")
     lines.append("")
@@ -248,26 +222,26 @@ def main() -> int:
     parser.add_argument("--mode", choices=["ci"], default="ci")
     args = parser.parse_args()
 
-    diag = eval_diagnostics_and_pedagogy()
-    ladder = eval_adaptive_ladder_simulation()
+    diag = eval_diagnostics_and_reading_level()
+    heldout = eval_heldout_zero_llm_ratio()
     safety = eval_safety_redteam()
-    econ = eval_unit_economics(diag)
 
-    sections = [diag, ladder, safety, econ]
+    sections = [diag, heldout, safety]
     all_passed = all(s["passed"] for s in sections)
 
     report = {
         "generatedAt": datetime.now(timezone.utc).isoformat(),
         "mode": args.mode,
         "allPassed": all_passed,
+        "realAdaptiveEngineSuite": "AdaptiveRemediationLadderTest,K3AdaptiveAlgorithmsTest (executed in backend-and-db-tests CI job)",
         "sections": sections,
     }
 
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     json_path = REPORTS_DIR / "k3-eval-report.json"
     md_path = REPORTS_DIR / "k3-eval-report.md"
-    json_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    md_path.write_text(render_markdown(report), encoding="utf-8")
+    json_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
+    md_path.write_text(render_markdown(report), encoding="utf-8", newline="\n")
 
     print(f"Wrote {json_path} and {md_path} — overall={'PASS' if all_passed else 'FAIL'}")
     for sec in sections:
