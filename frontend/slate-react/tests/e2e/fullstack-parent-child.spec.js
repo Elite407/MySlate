@@ -10,7 +10,17 @@ test.describe('Option B Full-Stack Parent -> Child E2E (no mocks)', () => {
   test('signup, child profile + PIN, arithmetic ladder L3, reading & writing, distress pause, parent mastery & alert', async ({ page, request }) => {
     const errors = [];
     page.on('console', (msg) => {
-      if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
+      if (msg.type() !== 'error') return;
+      const text = msg.text();
+      const locUrl = msg.location()?.url || '';
+      // External Google Sign-In GSI widget emits an origin-mismatch 403 on headless CI runners.
+      if (text.includes('[GSI_LOGGER]') || locUrl.startsWith('https://accounts.google.com/')) return;
+      errors.push(`console.error: ${text} (${locUrl})`);
+    });
+    page.on('response', (res) => {
+      if (res.status() >= 400 && res.url().startsWith(BASE_URL)) {
+        errors.push(`http ${res.status()}: ${res.url()}`);
+      }
     });
     page.on('pageerror', (err) => errors.push(`pageerror: ${String(err)}`));
 
