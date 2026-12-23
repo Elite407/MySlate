@@ -409,7 +409,9 @@ export const slateAPI = {
   submitAnswer: (sessionId, data) => slateApi.post(`/slate/sessions/${sessionId}/answers`, data),
   submitProbe: (sessionId, data) => slateApi.post(`/slate/sessions/${sessionId}/probe`, data),
   completeSession: (sessionId) => slateApi.post(`/slate/sessions/${sessionId}/complete`),
+  readingPrompts: () => slateApi.get('/slate/reading/prompts'),
   checkReading: (data) => slateApi.post('/slate/reading/check', data),
+  writingPrompts: () => slateApi.get('/slate/writing/prompts'),
   checkWriting: (data) => slateApi.post('/slate/writing/check', data),
 };
 

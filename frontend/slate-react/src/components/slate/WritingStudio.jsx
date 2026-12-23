@@ -5,11 +5,24 @@ import { getSlateSession, slateAPI } from '../../services/api';
 import { summarizeStrokes } from './strokeAnalysis';
 import './slate.css';
 
-const PROMPTS = [
-  { letter: 'b', word: 'boy', cue: 'Tall bat down first, then bounce the ball to the right!' },
-  { letter: 'd', word: 'dog', cue: 'Make the round curve to the left first, then the tall stick up!' },
-  { letter: 'p', word: 'pen', cue: 'Straight line down, then hop around to the right!' },
-  { letter: 'q', word: 'quit', cue: 'Curve left first, then drop the tail straight down!' },
+const CUE_BY_WORD = {
+  boy: { letter: 'b', cue: 'Tall bat down first, then bounce the ball to the right!' },
+  dog: { letter: 'd', cue: 'Make the round curve to the left first, then the tall stick up!' },
+  pen: { letter: 'p', cue: 'Straight line down, then hop around to the right!' },
+  quit: { letter: 'q', cue: 'Curve left first, then drop the tail straight down!' },
+  cat: { letter: 'c', cue: 'Listen to all three sounds: c-a-t.' },
+  pin: { letter: 'p', cue: 'Straight line down for p, then short i and n.' },
+  phone: { letter: 'p', cue: 'ph makes the /f/ sound at the start!' },
+  school: { letter: 's', cue: 'sch makes the /sk/ sound here.' },
+  hope: { letter: 'h', cue: 'Add silent e at the end so o says its name.' },
+  cake: { letter: 'c', cue: 'Add silent e at the end for long a.' },
+};
+
+const FALLBACK_PROMPTS = [
+  { questionId: null, letter: 'b', word: 'boy', cue: CUE_BY_WORD.boy.cue, band: '4-5' },
+  { questionId: null, letter: 'd', word: 'dog', cue: CUE_BY_WORD.dog.cue, band: '4-5' },
+  { questionId: null, letter: 'p', word: 'pen', cue: CUE_BY_WORD.pen.cue, band: '4-5' },
+  { questionId: null, letter: 'q', word: 'quit', cue: CUE_BY_WORD.quit.cue, band: '4-5' },
 ];
 
 const COLORS = ['#1e1b19', '#ff5a36', '#0284c7', '#10b981'];
@@ -21,6 +34,8 @@ export default function WritingStudio() {
 
   const canvasRef = useRef(null);
   const drawingRef = useRef(false);
+  const promptShownAtRef = useRef(Date.now());
+  const [prompts, setPrompts] = useState(FALLBACK_PROMPTS);
   const [strokes, setStrokes] = useState([]);
   const [color, setColor] = useState(COLORS[0]);
   const [promptIdx, setPromptIdx] = useState(0);
@@ -30,8 +45,42 @@ export default function WritingStudio() {
   const [paused, setPaused] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const prompt = PROMPTS[promptIdx % PROMPTS.length];
+  useEffect(() => {
+    let active = true;
+    slateAPI.writingPrompts?.()
+      .then((res) => {
+        if (!active || !Array.isArray(res?.data) || res.data.length === 0) return;
+        const normalized = res.data
+          .filter((p) => p?.targetWord)
+          .map((p) => {
+            const word = String(p.targetWord).trim().toLowerCase();
+            const meta = CUE_BY_WORD[word];
+            return {
+              questionId: p.questionId ?? null,
+              letter: meta?.letter || word.charAt(0),
+              word,
+              cue: meta?.cue || p.promptText || `Trace and spell "${word}"`,
+              band: p.band || band,
+            };
+          });
+        if (normalized.length === 0) return;
+        const matchingBand = normalized.filter((p) => p.band === band);
+        const others = normalized.filter((p) => p.band !== band);
+        setPrompts([...matchingBand, ...others]);
+        setPromptIdx(0);
+      })
+      .catch(() => {
+        // Keep local fallback prompts when offline or unseeded.
+      });
+    return () => { active = false; };
+  }, [band]);
+
+  const prompt = prompts[promptIdx % prompts.length] || FALLBACK_PROMPTS[0];
   const hasSomethingToCheck = strokes.some((st) => st.points.length > 1) || Boolean(writtenText.trim());
+
+  useEffect(() => {
+    promptShownAtRef.current = Date.now();
+  }, [promptIdx, prompt.questionId, prompt.word]);
 
   useEffect(() => () => {
     if (localPreview) URL.revokeObjectURL(localPreview);
@@ -84,7 +133,7 @@ export default function WritingStudio() {
   useEffect(() => {
     redraw(strokes);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [strokes, promptIdx]);
+  }, [strokes, promptIdx, prompt.letter]);
 
   const getPoint = (e) => {
     const rect = canvasRef.current.getBoundingClientRect();
@@ -136,13 +185,19 @@ export default function WritingStudio() {
 
   const checkAttempt = async () => {
     if (!hasSomethingToCheck) return;
+    const responseSeconds = Math.max(1, Math.min(3600, Math.round((Date.now() - promptShownAtRef.current) / 1000)));
     setBusy(true);
     try {
-      const res = await slateAPI.checkWriting({
+      const payload = {
         targetWord: prompt.word,
         writtenText: writtenText.trim(),
         strokeSummary: summarizeStrokes(strokes, prompt.letter),
-      });
+        responseSeconds,
+      };
+      if (prompt.questionId != null) {
+        payload.questionId = prompt.questionId;
+      }
+      const res = await slateAPI.checkWriting(payload);
       setResult(res.data);
       if (res.data.sessionPaused) setPaused(true);
     } catch {
@@ -153,7 +208,7 @@ export default function WritingStudio() {
   };
 
   const nextLetter = () => {
-    setPromptIdx((i) => (i + 1) % PROMPTS.length);
+    setPromptIdx((i) => (i + 1) % prompts.length);
     setStrokes([]);
     setWrittenText('');
     setResult(null);
