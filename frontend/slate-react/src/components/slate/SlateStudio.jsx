@@ -128,6 +128,11 @@ export default function SlateStudio() {
 
   const handleExitToParent = () => {
     clearSlateSession();
+    try {
+      sessionStorage.setItem('olp_parent_gate_locked', '1');
+    } catch {
+      // Ignore storage errors in restricted contexts.
+    }
     navigate('/parent');
   };
 

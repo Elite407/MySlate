@@ -16,8 +16,28 @@ import {
   Users,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { parentAPI, saveSlateSession } from '../../services/api';
+import { clearSlateSession, parentAPI, saveSlateSession } from '../../services/api';
+import ParentGateModal from './ParentGateModal';
 import './parent.css';
+
+const PARENT_GATE_LOCK_KEY = 'olp_parent_gate_locked';
+
+function isParentGateLocked() {
+  try {
+    return sessionStorage.getItem(PARENT_GATE_LOCK_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setParentGateLocked(locked) {
+  try {
+    if (locked) sessionStorage.setItem(PARENT_GATE_LOCK_KEY, '1');
+    else sessionStorage.removeItem(PARENT_GATE_LOCK_KEY);
+  } catch {
+    // Ignore storage errors in restricted contexts.
+  }
+}
 
 const AVATAR_EMOJI = {
   owl: '🦉',
@@ -42,6 +62,7 @@ export default function ParentPortal({ onNavigateHome }) {
   const navigate = useNavigate();
 
   const [tab, setTab] = useState('children');
+  const [gateLocked, setGateLocked] = useState(() => isParentGateLocked());
   const [children, setChildren] = useState([]);
   const [safetyEvents, setSafetyEvents] = useState([]);
   const [subscription, setSubscription] = useState(null);
@@ -76,23 +97,31 @@ export default function ParentPortal({ onNavigateHome }) {
     }
   }, []);
 
-  useEffect(() => { loadAll(); }, [loadAll]);
+  useEffect(() => {
+    const syncGate = () => setGateLocked(isParentGateLocked());
+    window.addEventListener('pageshow', syncGate);
+    return () => window.removeEventListener('pageshow', syncGate);
+  }, []);
 
   useEffect(() => {
-    if (!selectedChildId) { setMastery(null); return; }
+    if (!gateLocked) loadAll();
+  }, [gateLocked, loadAll]);
+
+  useEffect(() => {
+    if (gateLocked || !selectedChildId) { setMastery(null); return; }
     let alive = true;
     parentAPI.getChildMastery(selectedChildId)
       .then((res) => alive && setMastery(res.data))
       .catch(() => alive && setMastery(null));
     return () => { alive = false; };
-  }, [selectedChildId]);
+  }, [gateLocked, selectedChildId]);
 
   useEffect(() => {
-    if (tab !== 'progress' || !selectedChildId) return;
+    if (gateLocked || tab !== 'progress' || !selectedChildId) return;
     parentAPI.recordDigestOpen?.(selectedChildId).catch(() => {
       // Telemetry is best-effort and must never interrupt the parent dashboard.
     });
-  }, [tab, selectedChildId]);
+  }, [gateLocked, tab, selectedChildId]);
 
   const handleDigestCheck = async (understood) => {
     if (!selectedChildId) return;
@@ -110,6 +139,8 @@ export default function ParentPortal({ onNavigateHome }) {
     try {
       const res = await parentAPI.startChildSession(child.id, pin);
       saveSlateSession(res.data.token, res.data.child);
+      setParentGateLocked(true);
+      setGateLocked(true);
       setPinModalChild(null);
       setPinInput('');
       navigate('/slate');
@@ -146,6 +177,25 @@ export default function ParentPortal({ onNavigateHome }) {
 
   const selectedChild = children.find((k) => k.id === selectedChildId) || null;
 
+  if (gateLocked) {
+    return (
+      <ParentGateModal
+        parentName={user?.name}
+        parentEmail={user?.email}
+        onVerified={() => {
+          setParentGateLocked(false);
+          setGateLocked(false);
+        }}
+        onSignOut={() => {
+          setParentGateLocked(false);
+          clearSlateSession();
+          logout();
+          navigate('/signin');
+        }}
+      />
+    );
+  }
+
   return (
     <div className="pr-shell">
       <aside className="pr-rail" aria-label="Parent navigation">
@@ -178,7 +228,7 @@ export default function ParentPortal({ onNavigateHome }) {
           <button type="button" className="pr-btn pr-btn-ghost" onClick={onNavigateHome}>
             <Home size={16} aria-hidden="true" /> Home
           </button>
-          <button type="button" className="pr-btn pr-btn-ghost" onClick={() => { logout(); onNavigateHome?.(); }}>
+          <button type="button" className="pr-btn pr-btn-ghost" onClick={() => { setParentGateLocked(false); logout(); onNavigateHome?.(); }}>
             <LogOut size={16} aria-hidden="true" /> Sign out
           </button>
         </div>
