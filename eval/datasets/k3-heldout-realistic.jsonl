@@ -1,0 +1,20 @@
+{"id": "ho-math-borrow", "question": "What is 63 - 28?", "submitted": "45", "correct": "35", "expectLocalRule": true}
+{"id": "ho-math-carry", "question": "What is 39 + 14?", "submitted": "43", "correct": "53", "expectLocalRule": true}
+{"id": "ho-math-idk", "question": "What is 54 - 19?", "submitted": "idk", "correct": "35", "expectLocalRule": false}
+{"id": "ho-math-word", "question": "What is 7 + 8?", "submitted": "fifteen", "correct": "15", "expectLocalRule": false}
+{"id": "ho-math-random", "question": "What is 36 / 6?", "submitted": "maybe 9", "correct": "6", "expectLocalRule": false}
+{"id": "ho-math-zero-borrow", "question": "What is 205 - 18?", "submitted": "197", "correct": "187", "expectLocalRule": true}
+{"id": "ho-math-mult-add", "question": "What is 5 x 3?", "submitted": "8", "correct": "15", "expectLocalRule": true}
+{"id": "ho-math-correct", "question": "What is 12 + 9?", "submitted": "21", "correct": "21", "expectLocalRule": true}
+{"id": "ho-math-off1", "question": "What is 8 + 5?", "submitted": "12", "correct": "13", "expectLocalRule": true}
+{"id": "ho-read-silent-e", "question": "Spell hope", "submitted": "hop", "correct": "hope", "expectLocalRule": true}
+{"id": "ho-read-digraph-ch", "question": "Spell chip", "submitted": "cip", "correct": "chip", "expectLocalRule": true}
+{"id": "ho-read-guess", "question": "Spell kite", "submitted": "flying", "correct": "kite", "expectLocalRule": false}
+{"id": "ho-math-op-swap", "question": "What is 31 - 14?", "submitted": "45", "correct": "17", "expectLocalRule": true}
+{"id": "ho-math-swap", "question": "What is 29 + 15?", "submitted": "44", "correct": "44", "expectLocalRule": true}
+{"id": "ho-math-sub-small", "question": "What is 51 - 27?", "submitted": "36", "correct": "24", "expectLocalRule": true}
+{"id": "ho-read-vowel", "question": "Spell pin", "submitted": "pen", "correct": "pin", "expectLocalRule": true}
+{"id": "ho-read-bd", "question": "Spell bat", "submitted": "dat", "correct": "bat", "expectLocalRule": true}
+{"id": "ho-read-pq", "question": "Spell pig", "submitted": "qig", "correct": "pig", "expectLocalRule": true}
+{"id": "ho-read-phonetic", "question": "Spell whale", "submitted": "wale", "correct": "whale", "expectLocalRule": true}
+{"id": "ho-math-blank", "question": "What is 14 - 6?", "submitted": "um", "correct": "8", "expectLocalRule": false}

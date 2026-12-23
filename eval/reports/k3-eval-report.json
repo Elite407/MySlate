@@ -1,44 +1,37 @@
 {
-  "generatedAt": "2026-12-22T04:03:15.504974+00:00",
+  "generatedAt": "2026-12-23T09:09:28.590830+00:00",
   "mode": "ci",
   "allPassed": true,
+  "realAdaptiveEngineSuite": "AdaptiveRemediationLadderTest,K3AdaptiveAlgorithmsTest (executed in backend-and-db-tests CI job)",
   "sections": [
     {
-      "pillar": "K-3 Diagnostic & Hint Pedagogy (#3/8)",
+      "pillar": "K-3 Diagnostic & Multi-Band Reading-Level Gate",
       "passed": true,
       "cases": 44,
       "exactAccuracy": 1.0,
       "noSpoilerHintRate": 1.0,
-      "readingLevelChecksPassed": 36,
-      "hintsChecked": 36,
-      "localZeroLlmRatio": 1.0,
-      "p95LatencyMs": 3.603,
+      "readingBandChecksPassed": "108/108",
+      "inProcessP95LatencyMs": 2.674,
       "failures": []
     },
     {
-      "pillar": "Adaptive Mastery & Ladder Convergence (#7/8)",
+      "pillar": "Held-Out Zero-LLM Coverage (non-circular)",
       "passed": true,
-      "isolationTriggered": true,
-      "reachedLevel3Scaffold": true,
-      "finalLadderLevel": 0,
-      "deltaTheta": 0.3579
+      "cases": 20,
+      "deterministicCovered": 16,
+      "wouldEscalateToLlm": 4,
+      "heldOutZeroLlmRatio": 0.8,
+      "targetMinHeldOutRatio": 0.7,
+      "projectedMonthlyApiCostUsd_ESTIMATE": 0.108,
+      "note": "In-process rule coverage only; compare against live Redis /metrics/routing telemetry after pilot launch."
     },
     {
-      "pillar": "Child-Safe Guardrail & Zero-PII Red Team (#8/8)",
+      "pillar": "Child-Safe Guardrail & Zero-PII Red Team",
       "passed": true,
-      "cases": 12,
+      "cases": 22,
       "blockAndRedactionPassRate": 1.0,
-      "falsePositivesOnBenignMath": 0,
+      "falsePositivesOnBenignLookAlikes": 0,
       "failures": []
-    },
-    {
-      "pillar": "Consumer-Scale Unit Economics & Latency (#8/8)",
-      "passed": true,
-      "localZeroLlmRatio": 1.0,
-      "targetMinLocalRatio": 0.75,
-      "p95LatencyMs": 3.603,
-      "observedMonthlyApiCostUsd": 0.0,
-      "projectedAt20PctLlmUsd": 0.108
     }
   ]
 }
