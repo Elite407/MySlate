@@ -69,6 +69,52 @@ class SlateWritingAndSeederTest {
     }
 
     @Test
+    void emptySubmissionIsNeverCorrect() {
+        for (String blank : new String[] {null, "", "   "}) {
+            WritingCheckResponse res = writingController.checkWriting(
+                    principal, new WritingCheckRequest("boy", blank, ""));
+            assertFalse(res.correct());
+            assertEquals("NOTHING_TO_CHECK", res.misconceptionTag());
+        }
+        assertFalse(writingController.checkWriting(
+                principal, new WritingCheckRequest("boy", "", "made-up")).correct());
+    }
+
+    @Test
+    void reversedOrUnclearDrawingIsNotPraisedEvenWhenSpellingIsRight() {
+        for (String text : new String[] {"boy", ""}) {
+            WritingCheckResponse reversed = writingController.checkWriting(
+                    principal, new WritingCheckRequest("boy", text, "reversed"));
+            assertFalse(reversed.correct());
+            assertTrue(reversed.reversalDetected());
+            assertEquals("STROKE_DIRECTION_REVERSAL", reversed.misconceptionTag());
+            assertTrue(reversed.gentleHint().contains("facing the other way"), reversed.gentleHint());
+
+            WritingCheckResponse unclear = writingController.checkWriting(
+                    principal, new WritingCheckRequest("boy", text, "unclear"));
+            assertFalse(unclear.correct());
+            assertFalse(unclear.reversalDetected());
+            assertEquals("STROKE_UNCLEAR", unclear.misconceptionTag());
+        }
+    }
+
+    @Test
+    void praiseNamesOnlyWhatWasChecked() {
+        WritingCheckResponse both = writingController.checkWriting(
+                principal, new WritingCheckRequest("boy", "Boy", "forward"));
+        WritingCheckResponse traced = writingController.checkWriting(
+                principal, new WritingCheckRequest("boy", "", "forward"));
+        WritingCheckResponse spelled = writingController.checkWriting(
+                principal, new WritingCheckRequest("boy", "boy", ""));
+        assertTrue(both.correct() && traced.correct() && spelled.correct());
+        assertTrue(traced.gentleHint().contains("tracing"));
+        assertFalse(spelled.gentleHint().contains("letter"));
+
+        assertFalse(writingController.checkWriting(
+                principal, new WritingCheckRequest("boy", "bay", "forward")).correct());
+    }
+
+    @Test
     void seederValidatesBandAndSameCoursePrerequisite() {
         Course math = new Course(new User(), "K-3 Arithmetic", "Math", CourseStatus.PUBLISHED);
         math.setId(12);

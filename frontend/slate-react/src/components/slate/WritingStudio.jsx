@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Eraser, Heart, ImagePlus, Undo2 } from 'lucide-react';
 import { getSlateSession, slateAPI } from '../../services/api';
+import { summarizeStrokes } from './strokeAnalysis';
 import './slate.css';
 
 const PROMPTS = [
@@ -20,18 +21,17 @@ export default function WritingStudio() {
 
   const canvasRef = useRef(null);
   const drawingRef = useRef(false);
-  const strokeStartRef = useRef(null);
   const [strokes, setStrokes] = useState([]);
   const [color, setColor] = useState(COLORS[0]);
   const [promptIdx, setPromptIdx] = useState(0);
   const [writtenText, setWrittenText] = useState('');
-  const [strokeSummary, setStrokeSummary] = useState('');
   const [localPreview, setLocalPreview] = useState(null);
   const [result, setResult] = useState(null);
   const [paused, setPaused] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const prompt = PROMPTS[promptIdx % PROMPTS.length];
+  const hasSomethingToCheck = strokes.some((st) => st.points.length > 1) || Boolean(writtenText.trim());
 
   useEffect(() => () => {
     if (localPreview) URL.revokeObjectURL(localPreview);
@@ -97,7 +97,7 @@ export default function WritingStudio() {
     e.currentTarget.setPointerCapture?.(e.pointerId);
     const pt = getPoint(e);
     drawingRef.current = true;
-    strokeStartRef.current = pt;
+    setResult(null);
     setStrokes((prev) => [...prev, { color, points: [pt] }]);
   };
 
@@ -113,29 +113,16 @@ export default function WritingStudio() {
     });
   };
 
-  const handleUp = (e) => {
-    if (!drawingRef.current) return;
+  const handleUp = () => {
     drawingRef.current = false;
-    const start = strokeStartRef.current;
-    const end = getPoint(e);
-    if (start && strokes.length === 0) {
-      // First stroke directionality check (bat vs curve)
-      const dx = end.x - start.x;
-      const dy = end.y - start.y;
-      if ((prompt.letter === 'b' || prompt.letter === 'p') && dx < -35 && Math.abs(dy) < 55) {
-        setStrokeSummary('reversed');
-      } else if ((prompt.letter === 'd' || prompt.letter === 'q') && dx > 35 && Math.abs(dy) < 55) {
-        setStrokeSummary('reversed');
-      } else {
-        setStrokeSummary('forward');
-      }
-    }
   };
 
-  const handleUndo = () => setStrokes((prev) => prev.slice(0, -1));
+  const handleUndo = () => {
+    setStrokes((prev) => prev.slice(0, -1));
+    setResult(null);
+  };
   const handleClear = () => {
     setStrokes([]);
-    setStrokeSummary('');
     setResult(null);
   };
 
@@ -148,18 +135,18 @@ export default function WritingStudio() {
   };
 
   const checkAttempt = async () => {
-    const text = writtenText.trim() || prompt.word;
+    if (!hasSomethingToCheck) return;
     setBusy(true);
     try {
       const res = await slateAPI.checkWriting({
         targetWord: prompt.word,
-        writtenText: text,
-        strokeSummary,
+        writtenText: writtenText.trim(),
+        strokeSummary: summarizeStrokes(strokes, prompt.letter),
       });
       setResult(res.data);
       if (res.data.sessionPaused) setPaused(true);
     } catch {
-      setResult({ correct: false, gentleHint: 'Nice drawing! Let’s try spelling the word once more.' });
+      setResult({ correct: false, gentleHint: 'That didn’t go through. Let’s try checking once more!' });
     } finally {
       setBusy(false);
     }
@@ -168,7 +155,6 @@ export default function WritingStudio() {
   const nextLetter = () => {
     setPromptIdx((i) => (i + 1) % PROMPTS.length);
     setStrokes([]);
-    setStrokeSummary('');
     setWrittenText('');
     setResult(null);
   };
@@ -210,8 +196,8 @@ export default function WritingStudio() {
         <section className="sl-card">
           <div className="sl-badge-row">
             <span className="sl-pill sl-pill-hands">Trace “{prompt.letter}” for “{prompt.word}”</span>
-            {strokeSummary === 'reversed' && (
-              <span className="sl-pill sl-pill-star">Direction tip: check the starting dot!</span>
+            {result?.reversalDetected && (
+              <span className="sl-pill sl-pill-star">Direction tip: check which side the round part is on!</span>
             )}
           </div>
 
@@ -283,12 +269,18 @@ export default function WritingStudio() {
               aria-label="Spell the word"
               placeholder={`Type "${prompt.word}"`}
               value={writtenText}
-              onChange={(e) => setWrittenText(e.target.value)}
+              onChange={(e) => { setWrittenText(e.target.value); setResult(null); }}
             />
-            <button type="button" className="sl-btn sl-btn-primary" disabled={busy} onClick={checkAttempt}>
+            <button type="button" className="sl-btn sl-btn-primary" disabled={busy || !hasSomethingToCheck} onClick={checkAttempt}>
               Check my writing
             </button>
           </div>
+
+          {!hasSomethingToCheck && (
+            <p style={{ margin: 0, fontWeight: 600, color: 'var(--muted)' }}>
+              Trace the letter or spell the word first, then check it!
+            </p>
+          )}
 
           {result && (
             result.correct ? (
