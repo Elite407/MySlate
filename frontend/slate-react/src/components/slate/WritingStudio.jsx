@@ -1,15 +1,23 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Eraser, Heart, ImagePlus, Undo2 } from 'lucide-react';
 import { getSlateSession, slateAPI } from '../../services/api';
 import { summarizeStrokes } from './strokeAnalysis';
+import {
+  analyzeWordSpacing,
+  DIGIT_CHARS,
+  getGuideForPrompt,
+  LETTER_CHARS,
+  LETTER_GUIDES,
+  REVERSAL_BUDDIES,
+} from './letterGuides';
 import './slate.css';
 
 const CUE_BY_WORD = {
-  boy: { letter: 'b', cue: 'Tall bat down first, then bounce the ball to the right!' },
-  dog: { letter: 'd', cue: 'Make the round curve to the left first, then the tall stick up!' },
-  pen: { letter: 'p', cue: 'Straight line down, then hop around to the right!' },
-  quit: { letter: 'q', cue: 'Curve left first, then drop the tail straight down!' },
+  boy: { letter: 'b', cue: LETTER_GUIDES.b.cue },
+  dog: { letter: 'd', cue: LETTER_GUIDES.d.cue },
+  pen: { letter: 'p', cue: LETTER_GUIDES.p.cue },
+  quit: { letter: 'q', cue: LETTER_GUIDES.q.cue },
   cat: { letter: 'c', cue: 'Listen to all three sounds: c-a-t.' },
   pin: { letter: 'p', cue: 'Straight line down for p, then short i and n.' },
   phone: { letter: 'p', cue: 'ph makes the /f/ sound at the start!' },
@@ -27,6 +35,28 @@ const FALLBACK_PROMPTS = [
 
 const COLORS = ['#1e1b19', '#ff5a36', '#0284c7', '#10b981'];
 
+const SPACING_PILL_STYLE = {
+  even: { background: '#ecfdf5', color: '#047857' },
+  crowded: { background: '#fef3c7', color: '#92400e' },
+  wide: { background: '#fef3c7', color: '#92400e' },
+  insufficient: { background: '#e0f2fe', color: '#0369a1' },
+};
+
+const MINI_PICK_STYLE = (active, reversal) => ({
+  minWidth: 32,
+  minHeight: 32,
+  padding: '4px 9px',
+  borderRadius: 999,
+  border: active ? '2px solid var(--coral)' : reversal ? '2px solid #f59e0b' : '1.5px solid var(--border)',
+  background: active ? 'var(--tint)' : reversal ? '#fef3c7' : '#fff',
+  color: active ? 'var(--coral-dark)' : reversal ? '#92400e' : 'var(--ink)',
+  font: 'inherit',
+  fontSize: '0.86rem',
+  fontWeight: 800,
+  cursor: 'pointer',
+  lineHeight: 1.1,
+});
+
 export default function WritingStudio() {
   const navigate = useNavigate();
   const learner = getSlateSession()?.child || null;
@@ -39,6 +69,9 @@ export default function WritingStudio() {
   const [strokes, setStrokes] = useState([]);
   const [color, setColor] = useState(COLORS[0]);
   const [promptIdx, setPromptIdx] = useState(0);
+  const [practiceChar, setPracticeChar] = useState(null);
+  const [pickerTab, setPickerTab] = useState('letters');
+  const [wordSpaceMode, setWordSpaceMode] = useState(false);
   const [writtenText, setWrittenText] = useState('');
   const [localPreview, setLocalPreview] = useState(null);
   const [result, setResult] = useState(null);
@@ -55,11 +88,12 @@ export default function WritingStudio() {
           .map((p) => {
             const word = String(p.targetWord).trim().toLowerCase();
             const meta = CUE_BY_WORD[word];
+            const fallbackGuide = getGuideForPrompt(word, meta?.letter);
             return {
               questionId: p.questionId ?? null,
-              letter: meta?.letter || word.charAt(0),
+              letter: meta?.letter || fallbackGuide.char,
               word,
-              cue: meta?.cue || p.promptText || `Trace and spell "${word}"`,
+              cue: meta?.cue || fallbackGuide.cue || p.promptText || `Trace and spell "${word}"`,
               band: p.band || band,
             };
           });
@@ -75,12 +109,28 @@ export default function WritingStudio() {
     return () => { active = false; };
   }, [band]);
 
-  const prompt = prompts[promptIdx % prompts.length] || FALLBACK_PROMPTS[0];
+  const basePrompt = prompts[promptIdx % prompts.length] || FALLBACK_PROMPTS[0];
+  const prompt = practiceChar
+    ? {
+        questionId: null,
+        letter: practiceChar,
+        word: practiceChar,
+        cue: getGuideForPrompt(practiceChar).cue,
+        band,
+      }
+    : basePrompt;
+  const guide = useMemo(
+    () => getGuideForPrompt(prompt.letter, prompt.word),
+    [prompt.letter, prompt.word],
+  );
+  const spacing = useMemo(() => analyzeWordSpacing(strokes), [strokes]);
+  const showSpacingPill = wordSpaceMode || spacing.status !== 'insufficient';
+  const showWordGhost = wordSpaceMode && prompt.word.length > 1;
   const hasSomethingToCheck = strokes.some((st) => st.points.length > 1) || Boolean(writtenText.trim());
 
   useEffect(() => {
     promptShownAtRef.current = Date.now();
-  }, [promptIdx, prompt.questionId, prompt.word]);
+  }, [promptIdx, prompt.questionId, prompt.word, practiceChar]);
 
   useEffect(() => () => {
     if (localPreview) URL.revokeObjectURL(localPreview);
@@ -105,14 +155,61 @@ export default function WritingStudio() {
     });
     ctx.restore();
 
-    // Ghost guide letter
-    ctx.save();
-    ctx.fillStyle = 'rgba(181, 38, 3, 0.14)';
-    ctx.font = '800 130px "Plus Jakarta Sans", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(prompt.letter, canvas.width / 2, 118);
-    ctx.restore();
+    if (showWordGhost) {
+      // Multi-letter word-spacing guide with subtle vertical finger-space markers
+      const chars = prompt.word.split('');
+      const slotWidth = Math.min(96, (canvas.width - 64) / Math.max(chars.length, 1));
+      const startX = (canvas.width - slotWidth * chars.length) / 2;
+      ctx.save();
+      ctx.font = `800 ${Math.min(104, Math.round(slotWidth * 1.15))}px "Plus Jakarta Sans", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      chars.forEach((ch, idx) => {
+        const cx = startX + slotWidth * idx + slotWidth / 2;
+        ctx.fillStyle = 'rgba(181, 38, 3, 0.14)';
+        ctx.fillText(ch, cx, 120);
+        if (idx > 0) {
+          const dividerX = startX + slotWidth * idx;
+          ctx.save();
+          ctx.strokeStyle = '#cbd5e1';
+          ctx.setLineDash([4, 6]);
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(dividerX, 64);
+          ctx.lineTo(dividerX, 168);
+          ctx.stroke();
+          ctx.restore();
+        }
+      });
+      ctx.restore();
+    } else {
+      // Ghost guide character
+      ctx.save();
+      ctx.fillStyle = 'rgba(181, 38, 3, 0.14)';
+      ctx.font = '800 130px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(prompt.letter, canvas.width / 2, 118);
+      ctx.restore();
+
+      // Green numbered "1" start dot for pre-readers
+      const dotX = Math.max(20, Math.min(canvas.width - 20, guide.startDot.x));
+      const dotY = Math.max(20, Math.min(canvas.height - 20, guide.startDot.y));
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(dotX, dotY, 11, 0, Math.PI * 2);
+      ctx.fillStyle = '#10b981';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 13px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('1', dotX, dotY + 0.5);
+      ctx.restore();
+    }
 
     // Child's ink strokes
     allStrokes.forEach((st) => {
@@ -133,7 +230,7 @@ export default function WritingStudio() {
   useEffect(() => {
     redraw(strokes);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [strokes, promptIdx, prompt.letter]);
+  }, [strokes, promptIdx, prompt.letter, prompt.word, guide, showWordGhost]);
 
   const getPoint = (e) => {
     const rect = canvasRef.current.getBoundingClientRect();
@@ -175,6 +272,28 @@ export default function WritingStudio() {
     setResult(null);
   };
 
+  const selectPracticeChar = (ch) => {
+    const matchIdx = prompts.findIndex((p) => p.letter === ch);
+    setWordSpaceMode(false);
+    setStrokes([]);
+    setWrittenText('');
+    setResult(null);
+    if (matchIdx >= 0) {
+      setPracticeChar(null);
+      setPromptIdx(matchIdx);
+    } else {
+      setPracticeChar(ch);
+    }
+    setPickerTab(DIGIT_CHARS.includes(ch) ? 'digits' : 'letters');
+  };
+
+  const toggleWordSpaceMode = () => {
+    setPracticeChar(null);
+    setWordSpaceMode((prev) => !prev);
+    setStrokes([]);
+    setResult(null);
+  };
+
   const handleSnapshot = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -191,7 +310,7 @@ export default function WritingStudio() {
       const payload = {
         targetWord: prompt.word,
         writtenText: writtenText.trim(),
-        strokeSummary: summarizeStrokes(strokes, prompt.letter),
+        strokeSummary: showWordGhost ? '' : summarizeStrokes(strokes, prompt.letter),
         responseSeconds,
       };
       if (prompt.questionId != null) {
@@ -208,6 +327,7 @@ export default function WritingStudio() {
   };
 
   const nextLetter = () => {
+    setPracticeChar(null);
     setPromptIdx((i) => (i + 1) % prompts.length);
     setStrokes([]);
     setWrittenText('');
@@ -233,6 +353,8 @@ export default function WritingStudio() {
     );
   }
 
+  const stripChars = pickerTab === 'digits' ? DIGIT_CHARS : LETTER_CHARS;
+
   return (
     <div className="sl-shell">
       <header className="sl-top">
@@ -250,19 +372,112 @@ export default function WritingStudio() {
       <main className="sl-main">
         <section className="sl-card">
           <div className="sl-badge-row">
-            <span className="sl-pill sl-pill-hands">Trace “{prompt.letter}” for “{prompt.word}”</span>
+            <span className="sl-pill sl-pill-hands">
+              {showWordGhost
+                ? `Word spacing: “${prompt.word}”`
+                : prompt.word === prompt.letter
+                  ? `Trace “${prompt.letter}”`
+                  : `Trace “${prompt.letter}” for “${prompt.word}”`}
+            </span>
+            {guide.isReversalRisk && !showWordGhost && (
+              <span className="sl-pill sl-pill-star">Reversal buddy: start at green dot 1</span>
+            )}
             {result?.reversalDetected && (
               <span className="sl-pill sl-pill-star">Direction tip: check which side the round part is on!</span>
             )}
+            {showSpacingPill && (
+              <span className="sl-pill" style={SPACING_PILL_STYLE[spacing.status]} data-testid="spacing-feedback-pill">
+                Spacing: {spacing.tip}
+              </span>
+            )}
           </div>
 
-          <p style={{ margin: 0, fontWeight: 700, color: 'var(--muted)' }}>{prompt.cue}</p>
+          <div
+            aria-label="Practice letter picker"
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+              padding: '10px 12px',
+              background: 'var(--inset)',
+              borderRadius: 18,
+              border: '1px solid var(--border)',
+            }}
+          >
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+              <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--muted)', marginRight: 2 }}>
+                Practice letter
+              </span>
+              <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#92400e', marginLeft: 4 }}>
+                Reversal buddies:
+              </span>
+              {REVERSAL_BUDDIES.map((ch) => (
+                <button
+                  key={`buddy-${ch}`}
+                  type="button"
+                  aria-label={`Practice reversal buddy ${ch}`}
+                  aria-pressed={!showWordGhost && prompt.letter === ch}
+                  style={MINI_PICK_STYLE(!showWordGhost && prompt.letter === ch, true)}
+                  onClick={() => selectPracticeChar(ch)}
+                >
+                  {ch}
+                </button>
+              ))}
+              <div style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 6, marginLeft: 'auto' }}>
+                <button
+                  type="button"
+                  aria-pressed={pickerTab === 'letters'}
+                  style={MINI_PICK_STYLE(pickerTab === 'letters', false)}
+                  onClick={() => setPickerTab('letters')}
+                >
+                  a–z
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={pickerTab === 'digits'}
+                  style={MINI_PICK_STYLE(pickerTab === 'digits', false)}
+                  onClick={() => setPickerTab('digits')}
+                >
+                  0–9
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={wordSpaceMode}
+                  style={MINI_PICK_STYLE(wordSpaceMode, false)}
+                  onClick={toggleWordSpaceMode}
+                >
+                  Word spacing
+                </button>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+              {stripChars.map((ch) => (
+                <button
+                  key={ch}
+                  type="button"
+                  aria-label={`Practice letter ${ch}`}
+                  aria-pressed={!showWordGhost && prompt.letter === ch}
+                  style={MINI_PICK_STYLE(!showWordGhost && prompt.letter === ch, REVERSAL_BUDDIES.includes(ch))}
+                  onClick={() => selectPracticeChar(ch)}
+                >
+                  {ch}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <p style={{ margin: 0, fontWeight: 700, color: 'var(--muted)' }}>
+            {showWordGhost
+              ? 'Trace each letter softly between the dashed guides, leaving one cozy finger-space!'
+              : prompt.cue}
+          </p>
 
           <canvas
             ref={canvasRef}
             width={520}
             height={230}
-            aria-label={`Tracing pad for letter ${prompt.letter}`}
+            aria-label={showWordGhost ? `Word spacing pad for ${prompt.word}` : `Tracing pad for letter ${prompt.letter}`}
             onPointerDown={handleDown}
             onPointerMove={handleMove}
             onPointerUp={handleUp}
@@ -306,6 +521,9 @@ export default function WritingStudio() {
               <ImagePlus size={15} /> Paper preview
               <input type="file" accept="image/*" onChange={handleSnapshot} hidden />
             </label>
+            <small style={{ color: 'var(--muted)', fontWeight: 600 }}>
+              Stays on this device only — not uploaded or graded yet
+            </small>
           </div>
 
           {localPreview && (

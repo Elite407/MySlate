@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { summarizeStrokes } from '../../src/components/slate/strokeAnalysis.js';
+import {
+  analyzeWordSpacing as analyzeWordSpacingFromStrokeAnalysis,
+  summarizeStrokes,
+} from '../../src/components/slate/strokeAnalysis.js';
+import {
+  analyzeWordSpacing,
+  CANVAS_HEIGHT,
+  CANVAS_WIDTH,
+  DIGIT_CHARS,
+  getGuideForPrompt,
+  LETTER_CHARS,
+  LETTER_GUIDES,
+  REVERSAL_BUDDIES,
+} from '../../src/components/slate/letterGuides.js';
 
 const stroke = (...points) => ({ points: points.map(([x, y]) => ({ x, y })) });
 const line = (x1, y1, x2, y2, n = 12) => stroke(
@@ -61,4 +74,97 @@ test('undoing the bowl drops the earlier result', () => {
   assert.equal(summarizeStrokes(reversed, 'b'), 'reversed');
   assert.equal(summarizeStrokes(reversed.slice(0, -1), 'b'), 'unclear');
   assert.equal(summarizeStrokes([], 'b'), '');
+});
+
+test('letterGuides provides all 36 lowercase letters (a-z) and digits (0-9) inside canvas bounds', () => {
+  const allChars = [...LETTER_CHARS, ...DIGIT_CHARS];
+  assert.equal(LETTER_CHARS.length, 26);
+  assert.equal(DIGIT_CHARS.length, 10);
+  assert.equal(Object.keys(LETTER_GUIDES).length, 36);
+  assert.deepEqual(REVERSAL_BUDDIES, ['b', 'd', 'p', 'q']);
+
+  for (const ch of allChars) {
+    const guide = LETTER_GUIDES[ch];
+    assert.ok(guide, `missing guide for ${ch}`);
+    assert.equal(guide.char, ch);
+    assert.equal(typeof guide.startDot.x, 'number');
+    assert.equal(typeof guide.startDot.y, 'number');
+    assert.ok(guide.startDot.x > 16 && guide.startDot.x < CANVAS_WIDTH - 16, `${ch} startDot.x out of bounds`);
+    assert.ok(guide.startDot.y > 16 && guide.startDot.y < CANVAS_HEIGHT - 16, `${ch} startDot.y out of bounds`);
+    assert.equal(typeof guide.cue, 'string');
+    assert.ok(guide.cue.trim().length > 10, `${ch} cue should be descriptive`);
+    assert.equal(guide.isReversalRisk, REVERSAL_BUDDIES.includes(ch), `${ch} reversal flag mismatch`);
+  }
+});
+
+test('getGuideForPrompt resolves words, digits, fallbacks, and empty values safely', () => {
+  assert.equal(getGuideForPrompt('dog').char, 'd');
+  assert.equal(getGuideForPrompt('  Quit  ').char, 'q');
+  assert.equal(getGuideForPrompt('7').char, '7');
+  assert.equal(getGuideForPrompt('42').char, '4');
+  assert.equal(getGuideForPrompt('!!!', 'z').char, 'z');
+  assert.equal(getGuideForPrompt('', '9').char, '9');
+  assert.equal(getGuideForPrompt('', '').char, 'a');
+  assert.equal(getGuideForPrompt(null, undefined).char, 'a');
+  assert.equal(getGuideForPrompt('cat', 'b').char, 'c');
+});
+
+test('strokeAnalysis re-exports analyzeWordSpacing', () => {
+  assert.equal(analyzeWordSpacingFromStrokeAnalysis, analyzeWordSpacing);
+});
+
+const boxLetter = (x1, x2) => [line(x1, 90, x1, 150), line(x1, 120, x2, 120), line(x2, 90, x2, 150)];
+
+test('analyzeWordSpacing returns insufficient for empty, single, or overlapping single-letter strokes', () => {
+  assert.equal(analyzeWordSpacing([]).status, 'insufficient');
+  assert.equal(analyzeWordSpacing([stroke([100, 100])]).status, 'insufficient');
+  assert.equal(analyzeWordSpacing([line(100, 80, 100, 160)]).status, 'insufficient');
+  assert.equal(analyzeWordSpacing(LETTERS.b).status, 'insufficient');
+  assert.equal(analyzeWordSpacing(LETTERS.d).status, 'insufficient');
+});
+
+test('analyzeWordSpacing detects even spacing across stroke groups', () => {
+  const evenThree = [
+    ...boxLetter(40, 70),
+    ...boxLetter(92, 122),
+    ...boxLetter(144, 174),
+  ];
+  const resThree = analyzeWordSpacing(evenThree);
+  assert.equal(resThree.status, 'even');
+  assert.ok(resThree.tip.length > 0);
+
+  const evenTwo = [...boxLetter(40, 70), ...boxLetter(94, 124)];
+  assert.equal(analyzeWordSpacing(evenTwo).status, 'even');
+});
+
+test('analyzeWordSpacing detects crowded spacing', () => {
+  const crowdedThree = [
+    ...boxLetter(40, 70),
+    ...boxLetter(74, 104),
+    ...boxLetter(108, 138),
+  ];
+  const res = analyzeWordSpacing(crowdedThree);
+  assert.equal(res.status, 'crowded');
+  assert.ok(res.tip.toLowerCase().includes('finger-space'));
+
+  const crowdedTwo = [...boxLetter(40, 70), ...boxLetter(73, 103)];
+  assert.equal(analyzeWordSpacing(crowdedTwo).status, 'crowded');
+});
+
+test('analyzeWordSpacing detects wide and inconsistent spacing', () => {
+  const wideThree = [
+    ...boxLetter(40, 70),
+    ...boxLetter(140, 170),
+    ...boxLetter(240, 270),
+  ];
+  const resWide = analyzeWordSpacing(wideThree);
+  assert.equal(resWide.status, 'wide');
+  assert.ok(resWide.tip.toLowerCase().includes('finger-space'));
+
+  const unevenThree = [
+    ...boxLetter(40, 70),
+    ...boxLetter(85, 115),
+    ...boxLetter(160, 190),
+  ];
+  assert.equal(analyzeWordSpacing(unevenThree).status, 'wide');
 });
