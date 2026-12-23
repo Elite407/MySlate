@@ -351,12 +351,71 @@ jobs:
           docker compose down -v --remove-orphans || true
 
   # ============================================================================
-  # 4. Centralized Quality Gate
+  # 4. Playwright E2E Verification (Mocked UI + Real Full-Stack) (#43)
+  # ============================================================================
+  e2e-playwright:
+    name: E2E / Playwright (Mocked UI & Full-Stack)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22 with npm cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: './frontend/slate-react/package-lock.json'
+
+      - name: Install frontend dependencies and Playwright Chromium
+        working-directory: ./frontend/slate-react
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run mocked UI Playwright suite
+        working-directory: ./frontend/slate-react
+        run: npm run test:e2e
+
+      - name: Start full-stack docker-compose environment
+        run: |
+          export AI_SERVICE_SECRET="$(openssl rand -hex 24)"
+          export JWT_SECRET="$(openssl rand -base64 36 | tr -d '\n')"
+          docker compose up -d --build --wait --wait-timeout 240
+
+      - name: Run full-stack Playwright suite (no mocked APIs)
+        working-directory: ./frontend/slate-react
+        env:
+          PLAYWRIGHT_BASE_URL: http://localhost:3000
+        run: npm run test:e2e:fullstack
+
+      - name: Upload Playwright report and traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-artifacts
+          path: |
+            frontend/slate-react/test-results/
+            frontend/slate-react/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Tear down docker-compose stack
+        if: always()
+        run: |
+          if [ "${{ job.status }}" = "failure" ]; then
+            docker compose logs --tail=150 || true
+          fi
+          docker compose down -v --remove-orphans || true
+
+  # ============================================================================
+  # 5. Centralized Quality Gate
   # ============================================================================
   quality-gate:
     name: CI / Quality Gate
     runs-on: ubuntu-latest
-    needs: [detect-changes, security-secret-scan, frontend-check, backend-and-db-tests, ai-service-tests, container-validation]
+    needs: [detect-changes, security-secret-scan, frontend-check, backend-and-db-tests, ai-service-tests, container-validation, e2e-playwright]
     if: always()
     steps:
       - name: Evaluate pipeline execution status
@@ -368,6 +427,7 @@ jobs:
           echo "backend-and-db-tests: ${{ needs.backend-and-db-tests.result }}"
           echo "ai-service-tests:     ${{ needs.ai-service-tests.result }}"
           echo "container-validation: ${{ needs.container-validation.result }}"
+          echo "e2e-playwright:       ${{ needs.e2e-playwright.result }}"
           echo "==========================="
 
           is_required_ok() {
@@ -386,6 +446,7 @@ jobs:
           ! is_required_ok "${{ needs.security-secret-scan.result }}" && FAILED="$FAILED security-secret-scan"
           ! is_required_ok "${{ needs.backend-and-db-tests.result }}" && FAILED="$FAILED backend-and-db-tests"
           ! is_required_ok "${{ needs.ai-service-tests.result }}" && FAILED="$FAILED ai-service-tests"
+          ! is_required_ok "${{ needs.e2e-playwright.result }}" && FAILED="$FAILED e2e-playwright"
           ! is_optional_ok "${{ needs.frontend-check.result }}" && FAILED="$FAILED frontend-check"
           ! is_optional_ok "${{ needs.container-validation.result }}" && FAILED="$FAILED container-validation"
 
