@@ -349,6 +349,7 @@ export const parentAPI = {
   listSafetyEvents: () => api.get('/parent/safety-events'),
   acknowledgeSafetyEvent: (eventId) => api.post(`/parent/safety-events/${eventId}/acknowledge`),
   getSubscription: () => api.get('/parent/subscription'),
+  verifyParentExit: (password) => api.post('/parent/verify-exit', { password }),
 };
 
 // ─── Option B: Isolated Child Studio Session Storage & Client (/slate/*) ────
