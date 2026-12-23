@@ -311,6 +311,34 @@ jobs:
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,mode=max,scope=frontend
 
+      - name: Validate AI Service Dockerfile
+        uses: docker/build-push-action@v6
+        with:
+          context: ./ai-service
+          file: ./ai-service/Dockerfile
+          push: false
+          tags: ai-service:test
+          cache-from: type=gha,scope=ai-service
+          cache-to: type=gha,mode=max,scope=ai-service
+
+      - name: Validate full-stack docker-compose healthchecks
+        run: |
+          export AI_SERVICE_SECRET="$(openssl rand -hex 24)"
+          export JWT_SECRET="$(openssl rand -base64 36 | tr -d '\n')"
+          docker compose config --quiet
+          docker compose up -d --build --wait --wait-timeout 180
+          curl -sf http://127.0.0.1:8080/actuator/health | grep -qE '"status":[[:space:]]*"UP"'
+          curl -sf http://127.0.0.1:8000/health | grep -qE '"telemetryStore":[[:space:]]*"redis"'
+          curl -sf http://127.0.0.1:3000/ >/dev/null
+
+      - name: Tear down docker-compose stack
+        if: always()
+        run: |
+          if [ "${{ job.status }}" = "failure" ]; then
+            docker compose logs --tail=120 || true
+          fi
+          docker compose down -v --remove-orphans || true
+
   # ============================================================================
   # 4. Centralized Quality Gate
   # ============================================================================

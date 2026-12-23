@@ -26,6 +26,12 @@ errorlog = "-"
 
 
 def on_starting(server):
+    import logging
     from guardrails import assert_secure_startup
 
     assert_secure_startup()
+    if workers > 1 and not os.environ.get("REDIS_URL", "").strip():
+        logging.getLogger("gunicorn.error").warning(
+            "WEB_CONCURRENCY=%d without REDIS_URL: AI routing telemetry will be per-worker memory only (#44).",
+            workers,
+        )

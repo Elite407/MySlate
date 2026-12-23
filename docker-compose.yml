@@ -67,6 +67,10 @@ services:
       SPRING_FLYWAY_ENABLED: "true"
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: "6379"
+      SPRING_DATA_REDIS_URL: redis://redis:6379
+      AUTH_REDIS_URL: redis://redis:6379
+      FAIL_ON_UNCONFIGURED_MAIL: "false"
+      MANAGEMENT_HEALTH_MAIL_ENABLED: "false"
       JWT_SECRET: ${JWT_SECRET:-bXlzbGF0ZS1sb2NhbC1jb21wb3NlLWRldi1qd3Qtc2VjcmV0LWNoYW5nZS1tZS0xMjM=}
       APP_AI_SERVICE_URL: http://ai-service:8000
       AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:-local-dev-compose-secret-change-me-32ch}
@@ -92,6 +96,8 @@ services:
       context: ./frontend/slate-react
       dockerfile: Dockerfile
     restart: unless-stopped
+    environment:
+      BACKEND_URL: http://backend:8080
     ports:
       - "3000:80"
     depends_on:
