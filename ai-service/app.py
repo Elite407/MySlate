@@ -67,18 +67,24 @@ def handle_unexpected_error(err):
 
 @app.route("/health", methods=["GET"])
 def health_check():
+    routing = ROUTING_TELEMETRY.snapshot()
     return jsonify({
         "status": "UP",
         "service": "socrates-os-ai-synthesizer",
         "engine": "python-flask",
         "version": "2.0.0-option-b",
-        "routing": ROUTING_TELEMETRY.snapshot(),
+        "telemetryStore": routing.get("backend", "memory"),
+        "workers": int(os.environ.get("WEB_CONCURRENCY", "1")),
+        "routing": routing,
     }), 200
 
 
 @app.route("/metrics/routing", methods=["GET"])
 def routing_metrics():
-    return jsonify(ROUTING_TELEMETRY.snapshot()), 200
+    routing = ROUTING_TELEMETRY.snapshot()
+    routing["telemetryStore"] = routing.get("backend", "memory")
+    routing["workers"] = int(os.environ.get("WEB_CONCURRENCY", "1"))
+    return jsonify(routing), 200
 
 
 @app.route("/synthesize", methods=["POST"])
