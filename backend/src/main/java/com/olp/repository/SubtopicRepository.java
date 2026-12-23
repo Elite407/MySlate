@@ -17,9 +17,11 @@ public interface SubtopicRepository extends JpaRepository<Subtopic, Integer> {
     @Query("SELECT s FROM Subtopic s WHERE s.course.id = :courseId AND s.slug = :slug")
     Optional<Subtopic> findByCourseIdAndSlug(@Param("courseId") Integer courseId, @Param("slug") String slug);
 
-    @Query("SELECT DISTINCT s.course FROM Subtopic s "
-            + "WHERE s.band IS NOT NULL AND s.course.status = com.olp.entity.CourseStatus.PUBLISHED "
-            + "AND s.course.isDeleted = false ORDER BY s.course.id ASC")
+    @Query("SELECT c FROM Course c "
+            + "WHERE c.status = com.olp.entity.CourseStatus.PUBLISHED "
+            + "AND c.isDeleted = false "
+            + "AND EXISTS (SELECT 1 FROM Subtopic s WHERE s.course = c AND s.band IS NOT NULL) "
+            + "ORDER BY c.id ASC")
     List<Course> findPublishedCoursesWithBandedSubtopics();
 
     @Query("SELECT s FROM Subtopic s WHERE s.course.id = :courseId AND s.band IS NOT NULL ORDER BY s.id ASC")
