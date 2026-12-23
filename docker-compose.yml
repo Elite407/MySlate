@@ -67,6 +67,8 @@ services:
       SPRING_FLYWAY_ENABLED: "true"
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: "6379"
+      SPRING_DATA_REDIS_URL: redis://redis:6379
+      AUTH_REDIS_URL: redis://redis:6379
       FAIL_ON_UNCONFIGURED_MAIL: "false"
       MANAGEMENT_HEALTH_MAIL_ENABLED: "false"
       JWT_SECRET: ${JWT_SECRET:-bXlzbGF0ZS1sb2NhbC1jb21wb3NlLWRldi1qd3Qtc2VjcmV0LWNoYW5nZS1tZS0xMjM=}
