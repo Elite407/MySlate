@@ -90,3 +90,5 @@ export function summarizeStrokes(strokes, letter) {
 
   return bowlSide === shape.bowlSide ? 'forward' : 'reversed';
 }
+
+export { analyzeWordSpacing } from './letterGuides.js';
