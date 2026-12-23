@@ -333,7 +333,11 @@ jobs:
 
       - name: Tear down docker-compose stack
         if: always()
-        run: docker compose down -v --remove-orphans || true
+        run: |
+          if [ "${{ job.status }}" = "failure" ]; then
+            docker compose logs --tail=120 || true
+          fi
+          docker compose down -v --remove-orphans || true
 
   # ============================================================================
   # 4. Centralized Quality Gate
