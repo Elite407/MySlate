@@ -297,3 +297,61 @@ Related reports and proof-of-work screenshots stored under `Documentation/`:
 ### BUG-50 [MEDIUM — RESOLVED IN PR #27] Python `ai-service` Tests Not Executed in CI
 - **Cause:** `.github/workflows/ci.yml` ran backend, frontend, Docker, and Gitleaks jobs only, leaving the 87 Python tests (including rule-table parity) unverified in CI.
 - **Fix:** Added required `ai-service-tests` job (Python 3.12) wired into `quality-gate` (`5f6121c`).
+
+---
+
+## 10. Option B Resolution Status (`main @ e0c0c51`)
+
+Summary of `BUG-01`–`BUG-39` plus the three high/critical defects caught during PRs `#48`–`#50`. Existing sections 1–9 above are preserved as the historical audit baseline. (`BUG-40`–`BUG-50` were resolved in Phase 3.5; see Section 9.)
+
+### A. `BUG-01`–`BUG-39` Status Table
+
+| ID | Severity | Area | Status (`e0c0c51`) | PR / Commit / Evidence |
+| :--- | :--- | :--- | :--- | :--- |
+| `BUG-01` | CRITICAL | Seed user-ID / course ownership shift | **Resolved** | `PR #9` (`fb87535`) — aligned IDs in `db/03-seed.sql`. |
+| `BUG-02` | CRITICAL | Destructive Flyway `V1` / Compose init conflict / Neon creds | **Resolved (Compose/CI); Live Neon Ops Pending** | `PR #9` (`fb87535`), `PR #35` (`6edbd39`, removed duplicate `db/0*.sql` init mount in Compose), Flyway `V1`–`V25` verified in CI. Live Neon password/Flyway verification tracked in pilot runbook. |
+| `BUG-03` | HIGH | Hard course delete FK failure | **Resolved** | `PR #9` (`fb87535`) — `AdminService.deleteCourse` soft-deletes (`is_deleted = true`). |
+| `BUG-04` | LOW | Spring Data Redis repository store-assignment startup warnings | **Open (Low / Non-blocking)** | No explicit `@EnableJpaRepositories` / `@EnableRedisRepositories` split added; harmless log noise at boot. |
+| `BUG-05` | MEDIUM | Hardcoded default video transcoder webhook secret | **Resolved** | `PR #9` (`fb87535`) — fail-closed webhook secret handling. |
+| `BUG-06` | CRITICAL | Paid course paywall bypass via direct `/enroll` | **Resolved** | `PR #9` (`fb87535`) — enrollment checks free/paid & payment status. |
+| `BUG-07` | CRITICAL | Instructors self-publishing courses | **Resolved** | `PR #9` (`fb87535`) — blocked direct transition to `PUBLISHED`. |
+| `BUG-08` | CRITICAL | Unauthenticated storage file exposure & presigned IDOR | **Hardened (Verify Signed Endpoints)** | `PR #9` (`fb87535`); `SecurityConfig.java:82` requires `.authenticated()` on `/media/**`, `/api/media/**`, `/api/storage/files/**`, `/api/storage/presigned-download-url`. Note: `/api/storage/presigned/upload` and `/api/storage/presigned/download` remain `.permitAll()` (`SecurityConfig.java:81`) for signature-gated presigned access. |
+| `BUG-09` | HIGH | Draft/cancelled exams & assignments leaked to students | **Resolved** | `PR #9` (`fb87535`) — published-only filtering & enrollment checks. |
+| `BUG-10` | HIGH | Client-trusted subscription total & 24h renewal window | **Resolved** | `PR #9` / `PR #10` — `PaymentSubscriptionService.create` computes totals server-side (`line 50`); `approve` opens inside `due.minus(1, ChronoUnit.DAYS)`. |
+| `BUG-11` | MEDIUM | `sub_admin` RBAC mismatch on roles & `/api/payments/admin/**` | **Open (Legacy MOOC Frozen)** | `SecurityConfig.java:97` allows `admin`/`sub_admin` on `/api/admin/**`, while `AdminRoleController` and `/api/payments/admin/**` stay `hasRole('admin')` (least-privilege separation; MOOC surface frozen). |
+| `BUG-12` | CRITICAL | Unhandled OTP exceptions returning HTTP 500 | **Resolved** | `PR #9` (`fb87535`) — mapped to 4xx responses. |
+| `BUG-13` | HIGH | Email verification & password reset GET links broken | **Resolved** | `PR #9` (`fb87535`) — added browser GET redirect endpoints (`AuthController.verifyEmailFromBrowser`, `openPasswordResetForm`). |
+| `BUG-14` | HIGH | Case-sensitive duplicate email check -> HTTP 500 | **Resolved** | `PR #9` (`fb87535`) — lowercase email check & conflict handling. |
+| `BUG-15` | HIGH | Pending instructors issued JWT; Google `accountStatus` null | **Resolved** | `PR #9` (`fb87535`). |
+| `BUG-16` | MEDIUM | Auth rate filter skipping `/login` & `/register` / HTML 429 | **Resolved** | `PR #9` (`fb87535`). |
+| `BUG-17` | MEDIUM | Stale `UserSecurityIdentityCache` after OTP updates | **Resolved** | `PR #9` (`fb87535`). |
+| `BUG-18` | HIGH | Admin settings, integrations & retention had zero runtime effect | **Resolved** | `PR #10` (`cafb10d`) — wired `AdminPlatformConfigService` runtime toggles, SSRF-safe health check, and retention scheduler. |
+| `BUG-19` | MEDIUM | Unvalidated `sortBy` causing HTTP 500 | **Resolved** | `PR #10` (`cafb10d`) — `ALLOWED_USER_SORT_FIELDS` / `ALLOWED_COURSE_SORT_FIELDS` whitelists in `AdminService`. |
+| `BUG-20` | MEDIUM | Fixed-amount coupon NPE & silent ₹200 cap | **Resolved** | `PR #10` (`cafb10d`) — null-safe `effectivePercentage` check before fixed-amount branch in `CouponService.java:64-67`. |
+| `BUG-21` | MEDIUM | Admin unable to download or review individual instructor credentials | **Resolved** | `PR #10` (`cafb10d`) — added `GET .../credentials`, `POST .../review` in `AdminController`, and Download/Verify/Reject actions in `ApprovalsPage.jsx`. |
+| `BUG-22` | HIGH | Tax-inclusive vs tax-added mismatch & `Tax (0.18%)` label | **Resolved** | `PR #10` (`cafb10d`) — `CourseManagementPage.jsx:449` displays `Tax included (...% GST)` scaling decimal rates by `100`. |
+| `BUG-23` | MEDIUM | Payout bank account regex mismatch (6–18 vs 9–18) | **Resolved** | `PR #10` (`cafb10d`) — `AnalyticsEarningsPage.jsx:320` enforces `/^\d{9,18}$/`. |
+| `BUG-24` | MEDIUM | Unauthenticated `/media/**` & synthesized HLS 404 | **Hardened (Legacy Media Frozen)** | `PR #9` / `PR #10` — `SecurityConfig.java:82` enforces `.authenticated()` on `/media/**` and `/api/media/**`. |
+| `BUG-25` | HIGH | Free courses forced through ₹499 checkout modal | **Resolved** | `PR #10` (`cafb10d`) — `StudentPortal.jsx:51` short-circuits `amount <= 0 || course.isFree` to `enrollFree`; `RazorpayPaymentModal.jsx:36-42` returns `0` instead of `499`. |
+| `BUG-26` | MEDIUM | Completion ignored curriculum lessons when lectures existed | **Resolved** | `PR #10` (`cafb10d`) — `CourseCompletionService.java:387` sums `lectures.size() + lessons.size()`. |
+| `BUG-27` | MEDIUM | Fake `4.8` rating, `findAll()` fallback & unused cache | **Resolved** | `PR #10` (`cafb10d`) — wired `CatalogSnapshotProvider` (`publishedCatalog`, `courseSnapshot`) in `CourseCatalogService`. |
+| `BUG-28` | MEDIUM | `CourseModal` mock fallback & placeholder metadata | **Resolved** | `PR #30` (`6098852`, `e55ddb8`) — renders real `dbCourse` fields (`category`, `averageRating ?? '—'`, `lectureCount`). |
+| `BUG-29` | MEDIUM | Renewal button disabled until past due timestamp | **Resolved** | `PR #10` (`cafb10d`) — `SubscriptionsPanel.jsx:80` enables `"Review renewal"` whenever `s.notice` is issued (`!due` removed). |
+| `BUG-30` | MEDIUM | `SignInPage` unwired `rememberMe` & leaked cooldown timer | **Resolved** | `PR #30` (`6098852`, `e55ddb8`). |
+| `BUG-31` | MEDIUM | Unverified cached session reload & over-broad 401 wipe | **Resolved** | `PR #30` (`6098852`, `e55ddb8`). |
+| `BUG-32` | MEDIUM | Sign-out strands on `#dashboard` & floating payment link | **Resolved** | `PR #30` (`6098852`, `e55ddb8`). |
+| `BUG-33` | LOW | Hardcoded `"Focotech"` legacy branding | **Resolved** | `PR #29` (`b7f3a93`, `283e03d`) — rebranded to **MySlate** across 44 files incl. `render.yaml`. |
+| `BUG-34` | LOW | Print receipt `window.onload` race (`BillingPage.jsx`) | **Resolved** | `PR #30` (`6098852`, `e55ddb8`). |
+| `BUG-35` | CRITICAL | `backend/.dockerignore` exposed `application.properties` | **Resolved** | `PR #9` (`fb87535`) — `backend/.dockerignore:39-40` excludes `application.properties` and `src/main/resources/application.properties`. |
+| `BUG-36` | HIGH | `app.ai.service-url` contract conflict (`/synthesize` vs base URL) | **Resolved** | Phase 3 (`3f9bfcc`) + Phase 3.5 `PR #13` (`3deeddf`). |
+| `BUG-37` | HIGH | AI service unauthenticated routes, Gemini 3.x names, raw exceptions | **Resolved** | Phase 3 (`3f9bfcc`) + Phase 3.5 `PR #13` (`3deeddf`) / `PR #15` (`cb11d24`). |
+| `BUG-38` | MEDIUM | JaCoCo payment coverage script failed on `com/olp/config/**` exclusion | **Resolved** | `PR #35` (`6edbd39`, `33f92eb`) — aligned `backend/scripts/check-payment-coverage.py` with `backend/pom.xml`. |
+| `BUG-39` | LOW | 21 empty `catch` blocks swallowing backend exceptions | **Resolved** | `PR #35` (`6edbd39`, `33f92eb`) — cleaned across backend services and `DateTimeParseUtils`. |
+
+### B. Bugs Caught & Fixed During Audit PRs `#48`–`#50`
+
+| ID | Severity | Component | Bug Found | Status & Fix |
+| :--- | :--- | :--- | :--- | :--- |
+| `BUG-51` | HIGH | `SlateReadingController` | Substring matching marked target words correct when buried inside unrelated words (e.g., `"scared"` matched `"red"`). | **Resolved in `PR #48`** (`d609f4a`, `21ea581`) — replaced substring check with whole-word regex `matchesWholeWord` (`(?<![a-z])...(?![a-z])`); covered by `SlateReadingControllerTest.wholeWordMatchRejectsSubstringsLikeScaredForRed`. |
+| `BUG-52` | CRITICAL | `PilotTelemetryController` | SQL queried `child_profiles.active` instead of the actual schema column `child_profiles.is_active`, causing `/api/admin/pilot/summary` to fail at runtime on PostgreSQL. | **Resolved in `PR #49`** (`2fb5388`, `f07755d`) — corrected to `is_active = TRUE` and added `PilotTelemetryPostgresIntegrationTest` running against real PostgreSQL 16 + Flyway `V25` in CI. |
+| `BUG-53` | CRITICAL | `SubtopicRepository.findPublishedCoursesWithBandedSubtopics` | JPQL combined `SELECT DISTINCT s.course` with `ORDER BY s.course.id ASC`, which PostgreSQL rejects (`SELECT DISTINCT, ORDER BY expressions must appear in select list`) -> HTTP `500` on K–3 course listing. | **Resolved in `PR #50`** (`e0c0c51`, `74a8026`) — rewrote JPQL to `SELECT c FROM Course c ... AND EXISTS (SELECT 1 FROM Subtopic s WHERE s.course = c AND s.band IS NOT NULL) ORDER BY c.id ASC`; verified in real full-stack Playwright E2E CI. |

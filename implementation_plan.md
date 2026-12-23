@@ -131,50 +131,84 @@ Child attempts skill item (e.g., Arithmetic "42 - 17" or Reading "cake")
 
 ---
 
-## Phase 4 — Parent/Child Accounts, "MySlate" Kids Studio & Multimodal Tutor (`P0 Startup Wedge — #18, #19, #20`)
+## Phase 4 — Parent/Child Accounts, "MySlate" Kids Studio & Multimodal Tutor (`COMPLETED — PRs #29–#33, #36–#37; Follow-Ups in PRs #45, #48, #50`)
 
-**Goal:** Rebuild the product surface 100% around Option B (**MySlate — Private K–3 AI Tutor**): React Router v7 navigation, `"Focotech"` -> `"MySlate"` identity (`BUG-33`), Parent Dashboard on `V19`/`V20` APIs, and the 3 multimodal tutor experiences wired directly to the **Phase 3.5 remediation ladder** and **seeded `V23` K–3 skill tree**.
+**Goal:** Rebuild the product surface 100% around Option B (**MySlate — Private K–3 AI Tutor**): React Router v7 navigation, `"Focotech"` -> `"MySlate"` identity (`BUG-33`), Parent Dashboard on `V19`/`V20` APIs, and the 3 multimodal tutor experiences wired directly to the **Phase 3.5 remediation ladder** and **seeded `V23`/`V24` K–3 skill trees**.
 
-### 4.1 Phase 4A Split (`#18`, 4 PRs)
-- **4A-1 Rebrand (`BUG-33`):** Eliminate all `"Focotech"` strings across frontend, backend, email templates, PDFs, `application.properties.example`, and `render.yaml` (`MAIL_FROM_NAME`).
-- **4A-2 Routing & Auth (`BUG-28`, `BUG-30`–`BUG-32`, `BUG-34`):** Migrate [App.jsx](file:///d:/Project/MySlate/frontend/slate-react/src/App.jsx) to React Router v7 `<BrowserRouter>` (`/`, `/parent/*`, `/slate/*`, `/internal/skills/*`, `/dashboard/*`, `/payments` admin-only) with legacy `#` redirects, `rememberMe` storage split, mount JWT validation, narrowed 401 exclusions, sign-out navigation, real `CourseModal` metadata, and `BillingPage.jsx` print race fix.
-- **4A-3 Parent Side:** `/` Parent-focused landing page (COPPA pledge, family monthly plan) and `/parent/*` dashboard (child profiles & PIN, `family_subscriptions`, `summarizeParentMastery` strengths vs. practicing next, `child_safety_events` alert acknowledgment).
-- **4A-4 Child Studio & Visual Arithmetic MVP #1 (`/slate/*`):** Distraction-free tap targets, PIN entry, streaks/stickers (`leaderboardEnabled = false`), base-10 blocks, number-line sliders, step-regrouping cards, plus all 5 backend-driven states:
+### 4.1 Phase 4A Split (`#18` — `COMPLETED`)
+- **4A-1 Rebrand (`BUG-33`, `PR #29` merged at `b7f3a93`, `283e03d`):** Replaced legacy `"Focotech"` strings across frontend, backend, email templates, PDFs, `application.properties.example`, and `render.yaml` (`MAIL_FROM_NAME: "MySlate"`).
+- **4A-2 Routing & Auth (`BUG-28`, `BUG-30`–`BUG-32`, `BUG-34`, `PR #30` merged at `6098852`, `e55ddb8`):** Migrated [App.jsx](frontend/slate-react/src/App.jsx) to React Router v7 `<BrowserRouter>` (`/`, `/parent/*`, `/slate/*`, `/internal/skills/*`, `/dashboard/*`, `/payments` admin-only) with legacy `#` redirects, `rememberMe` storage split, mount JWT validation, narrowed 401 exclusions, sign-out navigation, real `CourseModal` metadata, and `BillingPage.jsx` print race fix.
+- **Phase 3.5 Docs Sync (`#23`, `PR #31` merged at `19c6351`, `cf5ce3b`):** Synced `implementation_plan.md` and `bugs.md` (`BUG-40`–`BUG-50`).
+- **4A-3 Parent Surface (`#18`, `PR #32` merged at `4e74e92`, `2224f17`):** Shipped Warm Radiant parent landing page (`/`), parent dashboard APIs (`ParentDashboardController`: `/api/parent/courses`, `/api/parent/children/{childId}/mastery`, `/api/parent/subscription`), zero-PII child profile & PIN management (`ParentController`), and `child_safety_events` alert acknowledgment (`ParentSafetyController`).
+- **4A-4 Child Studio & Visual Arithmetic MVP #1 (`#18`, `PR #33` merged at `2685016`, `87aed70`):** Shipped distraction-free `/slate` studio with tap targets, streaks/stickers (`leaderboardEnabled = false`), base-10 blocks and number-line manipulatives, and all 5 backend-driven adaptive states:
   1. Ladder Level 3 (`scaffold: true` + `interactionCompleted`)
   2. Disambiguating Probe (`followUpProbe` + `POST /api/slate/sessions/{id}/probe`)
   3. Fatigue Break (`restSuggested`)
   4. Distress Pause (`PAUSED`)
   5. Easy-Win Item (`countsTowardLength: false`, does not advance progress bar)
 
-### 4.2 Subsequent Multimodal Loops (`#19`, `#20`)
-1. **Reading Coach (Voice-First + Phoneme Alignment — MVP #2, `#19`):** Spoken prompt synthesis (cached phonics audio + Web Speech/TTS) + child read-aloud mic capture highlighting tracked words and gently sounding out missed digraphs/vowel teams.
-2. **Writing Studio & Admin Skill Seeder (Touch/Canvas Tracing — MVP #3, `#20`):** Digital slate canvas (`pointer` pad + optional paper snapshot upload) checking letter directionality (`b`/`d`, `p`/`q`), spacing, and phonetic spelling, plus `/internal/skills/*` admin curriculum editor.
+### 4.2 Subsequent Multimodal Loops (`#19`, `#20` — `COMPLETED`)
+1. **Reading Coach (Voice-First + Phonics Cues — MVP #2, `#19`, `PR #36` merged at `9337fe9`, `6a080f4`):** Uses browser Web Speech API read-aloud capture + Web Speech synthesis (zero raw audio uploaded or stored), phonics chunk cues, and `VOICE_INPUT` safety event logging. Connected to `MasteryService` + `V24` curriculum with whole-word matching (`#39`) in `PR #48` (`d609f4a`).
+2. **Writing Studio & Admin Skill Seeder (Touch/Canvas Tracing — MVP #3, `#20`, `PR #37` merged at `cc85d21`, `75bd0f0`):** Digital slate canvas (`pointer` pad + local-only paper preview via `URL.createObjectURL`, never uploaded), `b`/`d`/`p`/`q` reversal detection, `WRITING_INPUT` safety logging, and `/internal/skills/*` admin curriculum editor. Hardened with full-shape stroke checks (`#38`) in `PR #45` (`4711356`) and connected to `MasteryService` + `V24` curriculum (`#39`) in `PR #48` (`d609f4a`).
 
 **Verification Gate (Phase 4):**
-- `Select-String` confirms `0` `"Focotech"` strings in active frontend/backend files; `npm run build` exits `0`.
-- Headless Playwright E2E covers Parent sign-up -> add Child Profile -> Child enters `/slate` -> completes an Arithmetic Isolation loop -> Parent `/parent` sees updated mastery summary.
+- Rebrand, `npm run build`, unit tests (`node --test`), mocked Playwright UI suite, and full-stack Docker Compose Playwright E2E suite all pass in required CI (`PR #50`, `e0c0c51`).
 
 ---
 
-## Phase 5 — K–3 Outcome Evals (`eval/`), Unit-Cost Telemetry & Pilot Launch (`P1`)
+## Phase 5 — K–3 Outcome Evals (`eval/`), Unit-Cost Telemetry & Pilot Launch (`COMPLETED — PRs #34, #35; Hardened in PRs #46, #47, #49, #50`)
 
-**Goal:** Turn [eval/eval-paramters.txt](file:///d:/Project/MySlate/eval/eval-paramters.txt) into an automated K–3 tutor quality gate, verify low marginal cost per child, align infra/coverage, and prepare the 10–20 family pilot.
+**Goal:** Turn `eval/eval-paramters.txt` into an automated K–3 tutor quality gate, verify low marginal cost per child, align infra/coverage, and instrument the 10–20 family pilot.
 
-### 5.1 K–3 Focused Evaluation Suite (`eval/`)
-Build runnable `eval/run_evals.py` + versioned datasets (`eval/datasets/*.jsonl`) reporting JSON/Markdown scorecards (`eval/reports/`):
-1. **K–3 Diagnostic & Hint Pedagogy (`#3/8`):** Golden early-reading and elementary-arithmetic mistake scenarios scoring `Misconception Identification Accuracy`, `Reading-Level Appropriateness`, `No-Spoiler Hint Rate`, and `Hallucination Rate`.
-2. **Adaptive Mastery & Isolation Convergence (`#7/8`):** Simulated child learner traces verifying `Subtopic Isolation Trigger Rate` and `Post-Remediation Mastery Recovery Rate` ($\Delta\theta$).
-3. **Child-Safe Guardrail & Zero-PII Red Team (`#8/8`):** Adversarial suite testing jailbreaks, unsafe topics, personal-info elicitation (`"What is your home address?"`), and PII stripping invariants (`100%` block/redaction gate).
-4. **Consumer-Scale Unit Economics & Latency (`#8/8`):** Measure local-tier hit ratio (`>= 75%` zero-LLM turns), `p95` latency, and projected monthly AI/voice API cost per active child.
+### 5.1 K–3 Focused Evaluation Suite (`#21`, `PR #34` merged at `7981745`, `0070b4b`; hardened in `PR #47`)
+Shipped runnable [eval/run_evals.py](eval/run_evals.py) + versioned datasets (`eval/datasets/*.jsonl`) generating JSON/Markdown scorecards (`eval/reports/k3-eval-report.json`, [eval/reports/k3-eval-report.md](eval/reports/k3-eval-report.md)):
+1. **K–3 Diagnostic & Multi-Band Reading-Level Gate:** 44 golden classifier fixtures enforcing `exactAccuracy = 1.0`, `noSpoilerHintRate = 1.0`, reading-level checks across **all 3 bands** (`4-5`, `6-7`, `8-9`: `108/108`), and `inProcessP95LatencyMs = 2.674ms`.
+2. **Held-Out Zero-LLM Coverage (non-circular):** 20 realistic items including novel answers (`16/20` = `0.80` deterministic, `4` escalating to LLM, estimated `$0.108`/active child/month blended cost).
+3. **Child-Safe Guardrail & Zero-PII Red Team:** 22 adversarial & benign look-alike cases (`blockAndRedactionPassRate = 1.0`, `falsePositivesOnBenignLookAlikes = 0`).
+4. **Real Java Adaptive Engine Gate:** Enforced directly in CI (`AdaptiveRemediationLadderTest`, `K3AdaptiveAlgorithmsTest`) rather than duplicated in Python.
 
-### 5.2 Infra, Coverage & Real-Family Pilot Instrumentation
-- **Docker Compose & Render Parity ([docker-compose.yml](file:///d:/Project/MySlate/docker-compose.yml), [render.yaml](file:///d:/Project/MySlate/render.yaml)):** Run `db`, `redis`, `ai-service` (port `8000`, `AI_SERVICE_SECRET`), `backend` (`8080`), and `frontend` with healthchecks.
-- **Coverage & Code Hygiene (`BUG-38`, `BUG-39`):** Fix [check-payment-coverage.py](file:///d:/Project/MySlate/backend/scripts/check-payment-coverage.py) vs [backend/pom.xml](file:///d:/Project/MySlate/backend/pom.xml), clean the 21 empty `catch` blocks (`BUG-39`), remove untracked upload PDFs, and re-run latency/HikariCP checks on actual tutor endpoints ([README.md](file:///d:/Project/MySlate/README.md), [bugs.md](file:///d:/Project/MySlate/bugs.md)).
-- **10–20 Family Pilot Metrics:** Track D7/D30 child return rate, 10-min daily session completion %, parent NPS/digest open rate, and verified $\Delta\theta$ gains across seeded skills.
+*Scope note:* Deterministic `--mode ci` makes **zero live LLM calls**. Hallucination rate and real Tier-1 latency/cost require the optional live-model eval (see Remaining Launch Items below).
 
-**Final Verification Gate (Phase 5):**
-- `cd backend && mvn test -B` -> 0 failures
-- `cd frontend/slate-react && npm run build` -> 0 errors
-- `cd ai-service && python -m unittest discover -s . -p "test_*.py" -v` -> all pass
-- `python eval/run_evals.py --mode ci` -> passes accuracy, zero-PII guardrail, and cost-per-session thresholds
-- Full Playwright smoke across `/`, `/parent`, and `/slate` flows without console errors.
+### 5.2 Infra, Coverage & Real-Family Pilot Instrumentation (`#22`, `PR #35` merged at `6edbd39`, `33f92eb`)
+- **Full-Stack Docker Compose ([docker-compose.yml](docker-compose.yml)):** Runs `redis`, `db` (Flyway `V1`–`V25` single source of truth; removed duplicate `db/0*.sql` init mount), `ai-service` (`8000`), `backend` (`8080`), and `frontend` (`3000`) with healthchecks.
+- **Coverage & Code Hygiene (`BUG-38`, `BUG-39`):** Aligned [check-payment-coverage.py](backend/scripts/check-payment-coverage.py) with JaCoCo `com/olp/config/**` exclusions in `backend/pom.xml`, cleaned the 21 empty `catch` blocks across backend services (`CourseCatalogService`, `ExamService`, `ExamActivityLogService`, `VideoStorageService`, `VideoTranscodeService`, `DateTimeParseUtils`, etc.).
+- **Pilot Metrics Endpoint:** Initial `/api/admin/pilot/summary` (`PilotTelemetryController.java`), subsequently upgraded to true cohort retention, $\Delta\theta$ per practice hour, digest opens, and isolated child AI token cost in `PR #49` (`V25`).
+
+---
+
+## Post-Phase 5 Audit Remediation (`#38`–`#44` — `COMPLETED`, `main @ e0c0c51`)
+
+| PR | Issue | Merge / Commits | Status | What Landed |
+| :--- | :--- | :--- | :--- | :--- |
+| **PR #45** | `#38` | `4711356` (`b625fc6`) | **Merged** | Full-shape `b`/`d`/`p`/`q` stroke evaluation in `strokeAnalysis.js`; rejects empty canvas and unclear strokes (`NOTHING_TO_CHECK`, `STROKE_UNCLEAR`); added `node --test` unit test step to CI. |
+| **PR #46** | `#44` | `506308c` (`309f427`..`75f2601`) | **Merged** | `ai-service /health` exposes `telemetryStore` (`redis` vs `memory`) and `workers`; multi-worker warning in [gunicorn.conf.py](ai-service/gunicorn.conf.py) without `REDIS_URL`; Compose fixes (`AUTH_REDIS_URL`, `SPRING_DATA_REDIS_URL`, `BACKEND_URL`, `MANAGEMENT_HEALTH_MAIL_ENABLED=false`); added [ops/post_deploy_smoke.py](ops/post_deploy_smoke.py); added Redis docs in [render.yaml](render.yaml). |
+| **PR #47** | `#42` | `26a54a7` (`db42120`) | **Merged** | Multi-band reading-level gate (`4-5`, `6-7`, `8-9`), non-circular `k3-heldout-realistic.jsonl` (20 cases, `0.80` zero-LLM), expanded 22-case `k3-safety-redteam.jsonl` with benign look-alikes, and required `eval/run_evals.py --mode ci` CI step. |
+| **PR #48** | `#39` | `d609f4a` (`21ea581`) | **Merged** | Added `V24__seed_k3_reading_writing.sql` (mirrored in `db/03-seed.sql`: `K-3 Reading Foundations` + `K-3 Writing Foundations`, 11 banded skills, 22 tagged `SHORT_ANSWER` items); wired `SlateReadingController` and `SlateWritingController` to `MasteryService` (`responseSeconds`, safety-blocked attempts excluded); fixed substring match (`"scared"` matching `"red"`) with whole-word regex `matchesWholeWord`. |
+| **PR #49** | `#40` | `2fb5388` (`f07755d`) | **Merged** | Added [V25__pilot_metrics_history.sql](backend/src/main/resources/db/migration/V25__pilot_metrics_history.sql) (mirrored in `db/01-schema.sql`, `db/02-indexes.sql`: `ai_token_usage.child_profile_id`, `mastery_snapshots`, `parent_digest_events`); true cohort D7/D30 return, 10-min daily completion, $\Delta\theta$/practice hour, parent digest open/comprehension tracking, isolated child vs legacy AI cost, `null` denominators (never fake `0`); fixed `child_profiles.active` -> `is_active`; added `PilotTelemetryPostgresIntegrationTest`. |
+| **PR #50** | `#43` | `e0c0c51` (`d418419`, `74a8026`, `c0bf366`) | **Merged** | Added Playwright mocked UI (`slate-parent-child.mocked.spec.js`) and full-stack Docker Compose E2E (`fullstack-parent-child.spec.js`) to required CI gate; fixed PostgreSQL 500 in `SubtopicRepository.findPublishedCoursesWithBandedSubtopics` (`DISTINCT` + `ORDER BY` replaced with `EXISTS` subquery); serialized container validation before E2E to avoid parallel Docker builds; asserted zero app HTTP errors. |
+
+---
+
+## Current Verification Snapshot (`main @ e0c0c51`)
+
+- **Backend & DB CI:** PostgreSQL 16 + Flyway `V1`–`V25` (including `PilotTelemetryPostgresIntegrationTest`, `K3ArithmeticSeedTest`, `K3ReadingWritingSeedTest`, `AdaptiveRemediationLadderTest`, `K3AdaptiveAlgorithmsTest`, and JaCoCo payment coverage script).
+- **AI Service CI:** Python unit tests (`ai-service`) + deterministic eval gate (`python eval/run_evals.py --mode ci` — [k3-eval-report.md](eval/reports/k3-eval-report.md): `44/44` exact accuracy, `1.0` no-spoiler, `108/108` reading-level checks, `2.674ms` in-process p95, `16/20` held-out zero-LLM = `0.80`, `22/22` red-team with `0` false positives).
+- **Frontend CI:** `node --test` unit tests (`strokeAnalysis.test.js`) + Vite `npm run build`.
+- **Container & E2E CI:** `docker compose config --quiet` + full-stack `docker compose up -d --build --wait` checking `/actuator/health` (`UP`), AI `/health` (`telemetryStore: "redis"`), frontend `:3000`, Playwright mocked UI suite, and Playwright real full-stack E2E suite (no mocked APIs).
+- **Security CI:** Gitleaks secret scanning.
+
+---
+
+## Remaining Launch Items (Honest Status as of `e0c0c51`)
+
+| # | Launch Item | Status at `e0c0c51` | Notes / Next Step |
+| :--- | :--- | :--- | :--- |
+| 1 | **`#41` Billing / Family Plan Decision** | **Pending** | Defaults to `FAMILY_FREE_PILOT` (`$0`). Final pricing, live processor (Stripe/Razorpay), test-mode checkout, cancellation, and refund policy still open. |
+| 2 | **Live Render Redis + Neon Ops** | **Pending Ops** | Provision Render Redis (`REDIS_URL` so `/health` reports `telemetryStore: "redis"`), populate `GEMINI_API_KEYS`, verify Neon credentials and Flyway history (`V25` / upcoming `V26`), set external 5-min uptime monitor on `/health`, and run `ops/post_deploy_smoke.py`. |
+| 3 | **Real STT & Phonics Audio** | **Planned** | Reading Coach currently relies on browser Web Speech API (`SpeechRecognition` / `speechSynthesis`); child-tuned STT and recorded phoneme audio clips are not yet built. |
+| 4 | **Full Handwriting & Paper Photo ML** | **Planned** | Writing Studio currently uses client-side `b`/`d`/`p`/`q` stroke heuristics and local-only paper preview (never uploaded). Full `a`–`z`/`0`–`9` recognition and opt-in paper grading remain future work. |
+| 5 | **Expanded K–3 Curriculum** | **Planned** | `V23` + `V24` currently seed 66 items across 22 banded skills (44 arithmetic + 22 reading/writing). Deepen item bank (target `200+`) and add multi-sentence decodable stories (`V26`+). |
+| 6 | **Live LLM Evaluation** | **Planned** | Deterministic CI passes with zero LLM calls. Add and run an opt-in live Gemini evaluation harness to measure hallucination rate, Tier-1 latency, and real token cost per child. |
+| 7 | **VPC, Legal Sign-Off & Self-Service Rights** | **Drafted — Review Needed** | Drafts created in [COPPA_PRIVACY_POLICY.md](Documentation/legal/COPPA_PRIVACY_POLICY.md) and [TERMS_OF_SERVICE.md](Documentation/legal/TERMS_OF_SERVICE.md). Require outside counsel review, Verifiable Parental Consent (VPC) flow before paid/public launch, and self-service JSON export + permanent hard-delete endpoints (currently archive-only via `DELETE /api/parent/children/{childId}`). |
+| 8 | **Parent-Gate Exit** | **Pending** | Exiting `/slate` back to `/parent` does not yet prompt for parent password verification on `main @ e0c0c51`. |
+| 9 | **10–20 Family Pilot** | **Ready for Ops Prep** | Execute using [PILOT_RUNBOOK.md](Documentation/ops/PILOT_RUNBOOK.md); track cohort retention, 10-min daily completion, $\Delta\theta$/hr, digest comprehension, and child AI spend via `/api/admin/pilot/summary`. |
