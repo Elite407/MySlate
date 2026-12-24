@@ -30,7 +30,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -86,7 +85,9 @@ public class SlateReadingController {
         if (learner == null) {
             throw new AccessDeniedException("A child learning session is required");
         }
-        return loadPromptsForCategory(CATEGORY_READING, subtopicRepository, questionSubtopicRepository);
+        ChildProfile child = childProfileRepository.findByIdAndParentId(learner.childProfileId(), learner.parentId())
+                .orElse(null);
+        return loadPromptsForCategory(CATEGORY_READING, child, subtopicRepository, questionSubtopicRepository, masteryService);
     }
 
     @PostMapping("/check")
@@ -176,10 +177,13 @@ public class SlateReadingController {
         return Pattern.compile("(?<![a-z])" + Pattern.quote(target) + "(?![a-z])").matcher(spoken).find();
     }
 
+    /** The category's items, best next item for this child first. */
     static List<StudioPromptDto> loadPromptsForCategory(String category,
+                                                        ChildProfile child,
                                                         SubtopicRepository subtopicRepository,
-                                                        QuestionSubtopicRepository questionSubtopicRepository) {
-        if (subtopicRepository == null || questionSubtopicRepository == null) {
+                                                        QuestionSubtopicRepository questionSubtopicRepository,
+                                                        MasteryService masteryService) {
+        if (subtopicRepository == null || questionSubtopicRepository == null || masteryService == null) {
             return List.of();
         }
         List<Course> courses = subtopicRepository.findPublishedCoursesWithBandedSubtopics().stream()
@@ -196,12 +200,12 @@ public class SlateReadingController {
             return List.of();
         }
         List<QuestionSubtopic> links = questionSubtopicRepository.findBySubtopicIds(skillIds);
-        return links.stream()
+        List<QuestionSubtopic> usable = links.stream()
                 .filter(qs -> qs.getQuestion() != null && qs.getSubtopic() != null)
                 .filter(qs -> Boolean.TRUE.equals(qs.getQuestion().getIsLatest())
                         && !Boolean.TRUE.equals(qs.getQuestion().getRequiresManualGrading()))
-                .sorted(Comparator.comparing((QuestionSubtopic qs) -> qs.getSubtopic().getBand() == null ? "" : qs.getSubtopic().getBand())
-                        .thenComparing(qs -> qs.getQuestion().getId() == null ? 0 : qs.getQuestion().getId()))
+                .toList();
+        return masteryService.rankForPractice(child, usable).stream()
                 .map(qs -> new StudioPromptDto(
                         qs.getQuestion().getId(),
                         qs.getQuestion().getQuestionText(),

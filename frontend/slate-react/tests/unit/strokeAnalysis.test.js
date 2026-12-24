@@ -4,6 +4,7 @@ import {
   analyzeWordSpacing as analyzeWordSpacingFromStrokeAnalysis,
   summarizeStrokes,
 } from '../../src/components/slate/strokeAnalysis.js';
+import { LETTER_TEMPLATES } from '../../src/components/slate/letterShapes.js';
 import {
   analyzeWordSpacing,
   CANVAS_HEIGHT,
@@ -167,4 +168,50 @@ test('analyzeWordSpacing detects wide and inconsistent spacing', () => {
     ...boxLetter(160, 190),
   ];
   assert.equal(analyzeWordSpacing(unevenThree).status, 'wide');
+});
+
+// Hand-drawn stand-in: a template at canvas size, slanted and wobbly, with points as dense as a touchscreen's.
+const handDrawn = (variant, { slant = 0.08, wobble = 0.02, perStep = 6 } = {}) => variant.map((path) => {
+  const dense = path.slice(1).flatMap(([x, y], i) => Array.from({ length: perStep }, (_, k) => [
+    path[i][0] + ((x - path[i][0]) * k) / perStep, path[i][1] + ((y - path[i][1]) * k) / perStep]));
+  return stroke(...[...dense, path.at(-1)].map(([x, y], i) => [
+    200 + 110 * (x - slant * y + wobble * Math.sin(i / 5)), 60 + 110 * (y + wobble * Math.cos(i / 7))]));
+});
+const wobbles = [0.01, 0.02, 0.03];
+const mirrored = (strokes) => strokes.map((s) => ({ points: s.points.map((p) => ({ x: 520 - p.x, y: p.y })) }));
+const OTHER_CHARS = [...LETTER_CHARS, ...DIGIT_CHARS].filter((ch) => !REVERSAL_BUDDIES.includes(ch));
+
+test('every other letter and digit is recognised, however densely the screen reports points', () => {
+  for (const ch of OTHER_CHARS) {
+    assert.ok(LETTER_TEMPLATES[ch], `missing shape for ${ch}`);
+    for (const variant of LETTER_TEMPLATES[ch]) {
+      for (const perStep of [1, 6, 30]) {
+        assert.equal(summarizeStrokes(handDrawn(variant, { perStep }), ch), 'forward', `${ch} at density ${perStep}`);
+      }
+    }
+  }
+});
+
+test('backwards letters and digits are reversed; symmetrical ones never are', () => {
+  for (const ch of 'cfhjkrsz2345679') for (const wobble of wobbles) for (const slant of [0, 0.1, 0.2]) {
+    assert.equal(summarizeStrokes(handDrawn(LETTER_TEMPLATES[ch][0], { wobble, slant }), ch), 'forward', `${ch} ${wobble} ${slant}`);
+  }
+  for (const ch of 'cfhjkrsz2345679') {
+    assert.equal(summarizeStrokes(mirrored(handDrawn(LETTER_TEMPLATES[ch][0])), ch), 'reversed', ch);
+  }
+  for (const ch of 'ilmotuvwx018') {
+    assert.equal(summarizeStrokes(mirrored(handDrawn(LETTER_TEMPLATES[ch][0])), ch), 'forward', ch);
+  }
+});
+
+test('a different character, a scribble, or a stray line is unclear for any letter', () => {
+  for (const [drawn, wanted] of ['ks', 'xo', 'mc', 'va', 'wz', '7e', '4g', 'lo', 'cs', 'hu']) {
+    assert.equal(summarizeStrokes(handDrawn(LETTER_TEMPLATES[drawn][0]), wanted), 'unclear', `${drawn} for ${wanted}`);
+  }
+  const scribble = stroke(...Array.from({ length: 80 }, (_, i) => [200 + (i % 2) * 80, 60 + i * 1.4]));
+  for (const ch of OTHER_CHARS) {
+    assert.equal(summarizeStrokes([scribble], ch), 'unclear', `scribble for ${ch}`);
+    assert.equal(summarizeStrokes([line(100, 100, 300, 102)], ch), 'unclear', `flat line for ${ch}`);
+    assert.equal(summarizeStrokes([], ch), '');
+  }
 });

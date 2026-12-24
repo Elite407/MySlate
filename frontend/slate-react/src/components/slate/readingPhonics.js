@@ -7,25 +7,38 @@ export const VOWEL_TEAMS = new Set(['oa', 'ee', 'ea', 'ai', 'ay', 'oo', 'ou', 'o
 const VOWELS = new Set(['a', 'e', 'i', 'o', 'u']);
 const SILENT_E_EXCEPTIONS = new Set([
   'have', 'give', 'love', 'come', 'some', 'done', 'gone', 'none', 'were',
-  'live', 'above', 'glove', 'shove', 'move', 'prove',
+  'live', 'above', 'glove', 'shove', 'move', 'prove', 'are', 'one', 'eye', 'owe',
 ]);
 
+// Text-to-speech reads bare letters as their names ("b" -> "bee") and spells out strings such as "shh",
+// so every sound is a spelling that Microsoft's US voices were measured to pronounce as that sound.
+// Browsers offer no phoneme input; recorded clips would be the next step up in quality.
+const LETTER_SOUNDS = {
+  a: 'ahh', b: 'buh', c: 'kuh', d: 'duh', e: 'eh', f: 'fuh', g: 'guh', h: 'huh', i: 'ihh',
+  j: 'juh', k: 'kuh', l: 'luh', m: 'muh', n: 'nuh', o: 'ah', p: 'puh', q: 'kwuh', r: 'ruh',
+  s: 'sih', t: 'tuh', u: 'uh', v: 'vuh', w: 'wuh', x: 'icks', y: 'yuh', z: 'zih',
+};
+const LONG_VOWELS = { a: 'eigh', e: 'e', i: 'eye', o: 'oh', u: 'you', y: 'eye' };
+
 const CHUNK_SPOKEN_MAP = {
-  sh: 'shh',
-  th: 'thh',
+  sh: 'shuhh',
+  th: 'thih',
   ch: 'chuh',
-  ph: 'fff',
+  ph: 'fuh',
   wh: 'wuh',
-  ck: 'k',
+  ck: 'kuh',
+  qu: 'kwuh',
   oa: 'oh',
-  ee: 'ee',
-  ea: 'ee',
-  ai: 'ay',
-  ay: 'ay',
-  oo: 'oo',
+  ee: 'e',
+  ea: 'e',
+  ai: 'eigh',
+  ay: 'eigh',
+  oo: 'ooh',
   ou: 'ow',
   ow: 'oh',
 };
+// "ow" as in cow rather than snow.
+const OW_AS_IN_COW = /^(?:[chnvw]ow|plow|brow|owl|howl|growl|gown|town|down|brown|clown|crown|frown|drown|crowd|flower|power|tower|shower)$/;
 
 const BAND_PACE = {
   '4-5': 0.78,
@@ -347,7 +360,7 @@ function isVowel(ch) {
 
 function hasSilentE(word) {
   const len = word.length;
-  if (len < 4 || word[len - 1] !== 'e') return false;
+  if (len < 3 || word[len - 1] !== 'e') return false;
   if (SILENT_E_EXCEPTIONS.has(word)) return false;
 
   const prev = word[len - 2];
@@ -361,12 +374,29 @@ function hasSilentE(word) {
   return true;
 }
 
+/** The sound a single letter makes at this spot in the word. */
+function letterSound(word, i, silentE) {
+  const ch = word[i];
+  const next = word[i + 1];
+  if (ch === 'c' && 'eiy'.includes(next || '-')) return LETTER_SOUNDS.s;
+  if (ch === 'g' && silentE && i === word.length - 2) return LETTER_SOUNDS.j;
+  if (ch === 'y' && i > 0) return [...word.slice(0, i)].some(isVowel) ? LONG_VOWELS.e : LONG_VOWELS.y;
+  if (isVowel(ch)) {
+    const longBySilentE = silentE && i === word.length - 3;
+    // An open syllable such as "me" or "go" also says the vowel's name.
+    const openSyllable = i > 0 && i === word.length - 1 && ![...word.slice(0, i)].some(isVowel);
+    if (longBySilentE || (openSyllable && word !== 'the')) return LONG_VOWELS[ch];
+    if (openSyllable) return LETTER_SOUNDS.u;
+  }
+  return LETTER_SOUNDS[ch] || ch;
+}
+
 /**
  * Splits a word into readable sound chunks highlighting:
  * - digraphs: sh, th, ch, ph, wh, ck
  * - vowel teams: oa, ee, ea, ai, ay, oo, ou, ow
  * - silent-e: final magic e in CVCe/CCVCe words (marked spoken: false)
- * - single letters
+ * - single letters (a doubled consonant such as "ll" is one sound; "qu" stays together)
  */
 export function splitIntoPhonemeChunks(word) {
   const clean = cleanWord(word);
@@ -395,7 +425,20 @@ export function splitIntoPhonemeChunks(word) {
         text: pair,
         kind: 'vowel-team',
         label: 'vowel team',
-        say: CHUNK_SPOKEN_MAP[pair] || pair,
+        say: pair === 'ow' && OW_AS_IN_COW.test(clean) ? 'ow' : CHUNK_SPOKEN_MAP[pair] || pair,
+        spoken: true,
+      });
+      i += 2;
+      continue;
+    }
+
+    const doubled = pair.length === 2 && pair[0] === pair[1] && !isVowel(pair[0]);
+    if (pair === 'qu' || doubled) {
+      chunks.push({
+        text: pair,
+        kind: 'letter',
+        label: pair,
+        say: CHUNK_SPOKEN_MAP[pair] || LETTER_SOUNDS[pair[0]],
         spoken: true,
       });
       i += 2;
@@ -419,7 +462,7 @@ export function splitIntoPhonemeChunks(word) {
       text: ch,
       kind: 'letter',
       label: ch,
-      say: ch,
+      say: letterSound(clean, i, silentE),
       spoken: true,
     });
     i += 1;

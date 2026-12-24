@@ -8,7 +8,9 @@ import com.olp.entity.ChildSafetyEvent;
 import com.olp.entity.Course;
 import com.olp.entity.CourseStatus;
 import com.olp.entity.Question;
+import com.olp.entity.QuestionSubtopic;
 import com.olp.entity.QuestionType;
+import com.olp.entity.Subtopic;
 import com.olp.entity.User;
 import com.olp.repository.ChildProfileRepository;
 import com.olp.repository.QuestionRepository;
@@ -24,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -150,5 +153,33 @@ class SlateReadingControllerTest {
         controller.checkReadAloud(principal, new ReadingCheckRequest("cake", "my email is kid@example.com"));
         verify(childSafetyService).record(child, null, ChildSafetyEvent.CATEGORY_PERSONAL_INFO,
                 ChildSafetyService.SOURCE_VOICE_INPUT);
+    }
+
+    @Test
+    void promptsKeepTheOrderChosenForThisChild() {
+        SubtopicRepository subtopics = mock(SubtopicRepository.class);
+        QuestionSubtopicRepository links = mock(QuestionSubtopicRepository.class);
+        SlateReadingController withPrompts = new SlateReadingController(new AiGuardrailService(), childSafetyService,
+                childProfileRepository, questionRepository, subtopics, links, masteryService);
+        Subtopic skill = new Subtopic(readingCourse, null, "Silent-E Words", "silent-e-words");
+        skill.setId(5);
+        skill.setBand("6-7");
+        QuestionSubtopic cake = promptItem(1, "cake", skill);
+        QuestionSubtopic cape = promptItem(2, "cape", skill);
+        when(subtopics.findPublishedCoursesWithBandedSubtopics()).thenReturn(List.of(readingCourse));
+        when(subtopics.findBandedByCourseId(21)).thenReturn(List.of(skill));
+        when(links.findBySubtopicIds(List.of(5))).thenReturn(List.of(cake, cape));
+        when(masteryService.rankForPractice(child, List.of(cake, cape))).thenReturn(List.of(cape, cake));
+
+        assertEquals(List.of("cape", "cake"), withPrompts.listPrompts(principal).stream()
+                .map(SlateReadingController.StudioPromptDto::targetWord).toList());
+    }
+
+    private QuestionSubtopic promptItem(int id, String word, Subtopic skill) {
+        Question q = new Question(readingCourse, null, "Read aloud: " + word, QuestionType.SHORT_ANSWER,
+                null, word, BigDecimal.ONE, BigDecimal.ZERO);
+        q.setId(id);
+        q.setIsLatest(true);
+        return new QuestionSubtopic(q, skill, BigDecimal.ONE, "MANUAL");
     }
 }

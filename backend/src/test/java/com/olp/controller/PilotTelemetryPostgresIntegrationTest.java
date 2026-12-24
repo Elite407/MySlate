@@ -118,6 +118,10 @@ class PilotTelemetryPostgresIntegrationTest {
                                 + "VALUES (?, NULL, 'LEGACY_TUTOR', 'GEMINI', 3000000, 2000000, FALSE)",
                         parentId);
 
+                assertTrue(new SlateRewardsController(jdbc)
+                        .rewards(new com.olp.security.ChildPrincipal(childOldReturned, parentId, "6-7"), "Asia/Kolkata")
+                        .practiceDays() >= 1);
+
                 Map<String, Object> out = new PilotTelemetryController(jdbc).summary();
 
                 assertEquals(1L, out.get("activeFamilies"));

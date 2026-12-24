@@ -24,6 +24,8 @@ import {
   normalizeReadingPrompt,
   splitIntoPhonemeChunks,
 } from './readingPhonics';
+import { nextPromptIndex, promptKey } from './promptQueue';
+import { speakText, stopSpeaking } from './speech';
 import './slate.css';
 
 const CHUNK_STYLES = {
@@ -49,26 +51,6 @@ const CHUNK_STYLES = {
   },
 };
 
-function speakText(text, rate = 0.86, onEnd) {
-  if (!text || typeof window === 'undefined' || !window.speechSynthesis) {
-    return false;
-  }
-  try {
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.rate = rate;
-    utter.pitch = 1.05;
-    if (typeof onEnd === 'function') {
-      utter.onend = onEnd;
-      utter.onerror = onEnd;
-    }
-    window.speechSynthesis.speak(utter);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export default function ReadingCoach() {
   const navigate = useNavigate();
   const learner = getSlateSession()?.child || null;
@@ -88,6 +70,7 @@ export default function ReadingCoach() {
   const [paused, setPaused] = useState(false);
   const recogRef = useRef(null);
   const blendTimersRef = useRef([]);
+  const seenRef = useRef([]);
   const promptShownAtRef = useRef(Date.now());
 
   const cancelBlending = useCallback(() => {
@@ -95,13 +78,7 @@ export default function ReadingCoach() {
     blendTimersRef.current = [];
     setIsBlending(false);
     setActiveChunkIdx(null);
-    if (typeof window !== 'undefined' && window.speechSynthesis) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // Ignore browser speech cancel errors.
-      }
-    }
+    stopSpeaking();
   }, []);
 
   useEffect(() => {
@@ -109,25 +86,28 @@ export default function ReadingCoach() {
     setPromptIdx(0);
   }, [fallbackPrompts]);
 
+  /** The server's best-first list for this child, or null to keep the prompts already on screen. */
+  const loadPrompts = useCallback(async () => {
+    try {
+      const res = await slateAPI.readingPrompts();
+      const normalized = (Array.isArray(res?.data) ? res.data : [])
+        .map((item) => normalizeReadingPrompt(item, band))
+        .filter(Boolean);
+      return normalized.length > 0 ? normalized : null;
+    } catch {
+      return null; // Offline or unseeded: keep the local decodable stories.
+    }
+  }, [band]);
+
   useEffect(() => {
     let active = true;
-    slateAPI.readingPrompts?.()
-      .then((res) => {
-        if (!active || !Array.isArray(res?.data) || res.data.length === 0) return;
-        const normalized = res.data
-          .map((item) => normalizeReadingPrompt(item, band))
-          .filter(Boolean);
-        if (normalized.length === 0) return;
-        const matchingBand = normalized.filter((p) => p.band === band);
-        const others = normalized.filter((p) => p.band !== band);
-        setPrompts([...matchingBand, ...others]);
-        setPromptIdx(0);
-      })
-      .catch(() => {
-        // Keep local decodable story prompts when offline or unseeded.
-      });
+    loadPrompts().then((loaded) => {
+      if (!active || !loaded) return;
+      setPrompts(loaded);
+      setPromptIdx(0);
+    });
     return () => { active = false; };
-  }, [band]);
+  }, [loadPrompts]);
 
   const activePrompt = prompts[promptIdx % prompts.length] || fallbackPrompts[0];
   const targetWord = activePrompt.targetWord;
@@ -156,13 +136,7 @@ export default function ReadingCoach() {
         // Ignore stop errors during unmount.
       }
     }
-    if (typeof window !== 'undefined' && window.speechSynthesis) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // Ignore cancel errors during unmount.
-      }
-    }
+    stopSpeaking();
   }, []);
 
   const safeCursorIdx = tokens.length > 0 ? Math.min(cursorIdx, tokens.length - 1) : 0;
@@ -308,11 +282,17 @@ export default function ReadingCoach() {
     }
   };
 
-  const nextWord = () => {
+  const nextWord = async () => {
     cancelBlending();
+    seenRef.current.push(promptKey(activePrompt));
+    setBusy(true);
+    // The last answer changed what this child should practise, so ask for a fresh order.
+    const latest = (await loadPrompts()) || prompts;
+    setPrompts(latest);
+    setPromptIdx(nextPromptIndex(latest, seenRef.current));
     setResult(null);
     setSpokenInput('');
-    setPromptIdx((idx) => (idx + 1) % prompts.length);
+    setBusy(false);
   };
 
   if (paused) {
@@ -618,13 +598,16 @@ export default function ReadingCoach() {
                 <CheckCircle2 size={20} style={{ display: 'inline', marginRight: 8 }} aria-hidden="true" />
                 {result.gentleHint}
                 <div style={{ marginTop: 12 }}>
-                  <button type="button" className="sl-btn sl-btn-primary" onClick={nextWord}>Next word</button>
+                  <button type="button" className="sl-btn sl-btn-primary" disabled={busy} onClick={nextWord}>Next word</button>
                 </div>
               </div>
             ) : (
               <div className="sl-hint-box">
                 <div>{result.gentleHint}</div>
                 {result.phonemeTip && <div style={{ marginTop: 6, fontSize: '0.94rem', opacity: 0.9 }}>{result.phonemeTip}</div>}
+                <button type="button" className="sl-mini-btn" style={{ marginTop: 10 }} disabled={busy} onClick={nextWord}>
+                  Try a different word
+                </button>
               </div>
             )
           )}

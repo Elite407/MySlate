@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Eraser, Heart, ImagePlus, Undo2 } from 'lucide-react';
 import { getSlateSession, slateAPI } from '../../services/api';
+import { nextPromptIndex, promptKey } from './promptQueue';
 import { summarizeStrokes } from './strokeAnalysis';
 import {
   analyzeWordSpacing,
@@ -65,6 +66,7 @@ export default function WritingStudio() {
   const canvasRef = useRef(null);
   const drawingRef = useRef(false);
   const promptShownAtRef = useRef(Date.now());
+  const seenRef = useRef([]);
   const [prompts, setPrompts] = useState(FALLBACK_PROMPTS);
   const [strokes, setStrokes] = useState([]);
   const [color, setColor] = useState(COLORS[0]);
@@ -78,36 +80,39 @@ export default function WritingStudio() {
   const [paused, setPaused] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  /** The server's best-first list for this child, or null to keep the prompts already on screen. */
+  const loadPrompts = useCallback(async () => {
+    try {
+      const res = await slateAPI.writingPrompts();
+      const normalized = (Array.isArray(res?.data) ? res.data : [])
+        .filter((p) => p?.targetWord)
+        .map((p) => {
+          const word = String(p.targetWord).trim().toLowerCase();
+          const meta = CUE_BY_WORD[word];
+          const fallbackGuide = getGuideForPrompt(word, meta?.letter);
+          return {
+            questionId: p.questionId ?? null,
+            letter: meta?.letter || fallbackGuide.char,
+            word,
+            cue: meta?.cue || fallbackGuide.cue || p.promptText || `Trace and spell "${word}"`,
+            band: p.band || band,
+          };
+        });
+      return normalized.length > 0 ? normalized : null;
+    } catch {
+      return null; // Offline or unseeded: keep the local fallback prompts.
+    }
+  }, [band]);
+
   useEffect(() => {
     let active = true;
-    slateAPI.writingPrompts?.()
-      .then((res) => {
-        if (!active || !Array.isArray(res?.data) || res.data.length === 0) return;
-        const normalized = res.data
-          .filter((p) => p?.targetWord)
-          .map((p) => {
-            const word = String(p.targetWord).trim().toLowerCase();
-            const meta = CUE_BY_WORD[word];
-            const fallbackGuide = getGuideForPrompt(word, meta?.letter);
-            return {
-              questionId: p.questionId ?? null,
-              letter: meta?.letter || fallbackGuide.char,
-              word,
-              cue: meta?.cue || fallbackGuide.cue || p.promptText || `Trace and spell "${word}"`,
-              band: p.band || band,
-            };
-          });
-        if (normalized.length === 0) return;
-        const matchingBand = normalized.filter((p) => p.band === band);
-        const others = normalized.filter((p) => p.band !== band);
-        setPrompts([...matchingBand, ...others]);
-        setPromptIdx(0);
-      })
-      .catch(() => {
-        // Keep local fallback prompts when offline or unseeded.
-      });
+    loadPrompts().then((loaded) => {
+      if (!active || !loaded) return;
+      setPrompts(loaded);
+      setPromptIdx(0);
+    });
     return () => { active = false; };
-  }, [band]);
+  }, [loadPrompts]);
 
   const basePrompt = prompts[promptIdx % prompts.length] || FALLBACK_PROMPTS[0];
   const prompt = practiceChar
@@ -126,7 +131,9 @@ export default function WritingStudio() {
   const spacing = useMemo(() => analyzeWordSpacing(strokes), [strokes]);
   const showSpacingPill = wordSpaceMode || spacing.status !== 'insufficient';
   const showWordGhost = wordSpaceMode && prompt.word.length > 1;
-  const hasSomethingToCheck = strokes.some((st) => st.points.length > 1) || Boolean(writtenText.trim());
+  // Whole-word tracing only gives spacing tips, so there the spelling is what gets checked.
+  const hasSomethingToCheck = (!showWordGhost && strokes.some((st) => st.points.length > 1))
+    || Boolean(writtenText.trim());
 
   useEffect(() => {
     promptShownAtRef.current = Date.now();
@@ -326,12 +333,19 @@ export default function WritingStudio() {
     }
   };
 
-  const nextLetter = () => {
+  const nextLetter = async () => {
+    // A letter picked for free practice does not use up the word that was waiting.
+    if (!practiceChar) seenRef.current.push(promptKey(basePrompt));
+    setBusy(true);
+    // The last answer changed what this child should practise, so ask for a fresh order.
+    const latest = (await loadPrompts()) || prompts;
+    setPrompts(latest);
+    setPromptIdx(nextPromptIndex(latest, seenRef.current));
     setPracticeChar(null);
-    setPromptIdx((i) => (i + 1) % prompts.length);
     setStrokes([]);
     setWrittenText('');
     setResult(null);
+    setBusy(false);
   };
 
   if (paused) {
@@ -551,7 +565,9 @@ export default function WritingStudio() {
 
           {!hasSomethingToCheck && (
             <p style={{ margin: 0, fontWeight: 600, color: 'var(--muted)' }}>
-              Trace the letter or spell the word first, then check it!
+              {showWordGhost
+                ? 'Now type the word below, then check it!'
+                : 'Trace the letter or spell the word first, then check it!'}
             </p>
           )}
 
@@ -561,13 +577,16 @@ export default function WritingStudio() {
                 <CheckCircle2 size={20} style={{ display: 'inline', marginRight: 8 }} aria-hidden="true" />
                 {result.gentleHint}
                 <div style={{ marginTop: 12 }}>
-                  <button type="button" className="sl-btn sl-btn-primary" onClick={nextLetter}>Next letter</button>
+                  <button type="button" className="sl-btn sl-btn-primary" disabled={busy} onClick={nextLetter}>Next letter</button>
                 </div>
               </div>
             ) : (
               <div className="sl-hint-box">
                 <div>{result.gentleHint}</div>
                 {result.strokeTip && <div style={{ marginTop: 6, fontSize: '0.94rem' }}>{result.strokeTip}</div>}
+                <button type="button" className="sl-mini-btn" style={{ marginTop: 10 }} disabled={busy} onClick={nextLetter}>
+                  Try a different one
+                </button>
               </div>
             )
           )}

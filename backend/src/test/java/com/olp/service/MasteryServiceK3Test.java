@@ -193,4 +193,79 @@ class MasteryServiceK3Test {
         assertEquals("4-5", learner.ageBand());
         assertNull(Learner.of(new User()).ageBand());
     }
+
+    // ---- rankForPractice: reading and writing studio order ------------------------------------------
+
+    private Subtopic skill(int id, String band, Subtopic prerequisite) {
+        Subtopic s = new Subtopic(course, prerequisite, "Skill " + id, "skill-" + id);
+        s.setId(id);
+        s.setBand(band);
+        return s;
+    }
+
+    private QuestionSubtopic item(int questionId, Subtopic skill) {
+        Question q = new Question();
+        q.setId(questionId);
+        q.setDifficulty("MEDIUM");
+        return new QuestionSubtopic(q, skill, BigDecimal.ONE, "MANUAL");
+    }
+
+    private StudentSubtopicMastery mastery(Subtopic skill, String theta, int attempts, int misses, int correctStreak) {
+        StudentSubtopicMastery m = StudentSubtopicMastery.forChild(child, skill);
+        m.setTheta(new BigDecimal(theta));
+        m.setAttempts(attempts);
+        m.setConsecutiveMisses(misses);
+        m.setConsecutiveCorrect(correctStreak);
+        if (correctStreak > 0) m.setLastCorrectAt(LocalDateTime.now());
+        return m;
+    }
+
+    private List<Integer> rankedSkills(List<QuestionSubtopic> items, StudentSubtopicMastery... rows) {
+        when(masteryRepository.findByChildProfileIdAndCourseId(100, 10)).thenReturn(List.of(rows));
+        return masteryService.rankForPractice(child, items).stream().map(i -> i.getSubtopic().getId()).toList();
+    }
+
+    @Test
+    void aNewChildStartsAtTheirOwnLevelThenEasierThenLockedSkills() {
+        child.setAgeBand("6-7");
+        Subtopic easy = skill(1, "4-5", null);
+        Subtopic own = skill(2, "6-7", easy);
+        Subtopic hard = skill(3, "8-9", own);
+        List<QuestionSubtopic> items = List.of(item(11, hard), item(12, easy), item(13, own));
+
+        assertEquals(List.of(2, 1, 3), rankedSkills(items));
+        assertEquals(3, rankedSkills(items, mastery(own, "0.300", 6, 0, 3)).get(0),
+                "a strong prerequisite unlocks the harder skill");
+    }
+
+    @Test
+    void repeatedMissesBringBackThePrerequisiteUntilItIsSolid() {
+        child.setAgeBand("6-7");
+        Subtopic easy = skill(1, "4-5", null);
+        Subtopic own = skill(2, "6-7", easy);
+        Subtopic otherOwn = skill(4, "6-7", null);
+        List<QuestionSubtopic> items = List.of(item(12, easy), item(13, own), item(14, otherOwn));
+        StudentSubtopicMastery struggling = mastery(own, "-0.250", 2, 2, 0);
+
+        assertEquals(1, rankedSkills(items, struggling).get(0));
+        assertNotEquals(1, rankedSkills(items, struggling, mastery(easy, "0.100", 2, 0, 2)).get(0),
+                "two right in a row on the prerequisite ends the detour");
+    }
+
+    @Test
+    void aSkillJustAnsweredCorrectlyGivesWayToOneNotTriedYet() {
+        Subtopic done = skill(1, "4-5", null);
+        Subtopic fresh = skill(2, "4-5", null);
+        assertEquals(List.of(2, 1), rankedSkills(List.of(item(11, done), item(12, fresh)), mastery(done, "-0.450", 1, 0, 1)));
+    }
+
+    @Test
+    void rankingKeepsEveryItemAndIsStableWithinADay() {
+        Subtopic only = skill(1, "4-5", null);
+        List<QuestionSubtopic> items = List.of(item(11, only), item(12, only), item(13, only), item(14, only));
+        List<QuestionSubtopic> first = masteryService.rankForPractice(child, items);
+        assertEquals(new HashSet<>(items), new HashSet<>(first));
+        assertEquals(first, masteryService.rankForPractice(child, List.of(items.get(3), items.get(1), items.get(0), items.get(2))));
+        assertEquals(items, masteryService.rankForPractice(null, items), "no child: leave the order alone");
+    }
 }

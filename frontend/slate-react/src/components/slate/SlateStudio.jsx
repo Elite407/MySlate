@@ -11,11 +11,14 @@ import {
   Sparkles,
   Star,
   Sun,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { clearSlateSession, getSlateSession, slateAPI } from '../../services/api';
 import BaseTenBlocks from './BaseTenBlocks';
 import NumberLineSlider from './NumberLineSlider';
 import RegroupingCard, { parseArithmeticExpression } from './RegroupingCard';
+import { canSpeak, isAutoReadOn, setAutoReadOn, speakText, stopSpeaking, toSpokenMath } from './speech';
 import './slate.css';
 
 const AVATAR_EMOJI = {
@@ -38,29 +41,18 @@ const STICKERS = [
   { key: 'trophy', emoji: '🏅', label: 'Calm Finisher' },
 ];
 
-function loadRewards(childId) {
-  try {
-    const raw = localStorage.getItem(`myslate_rewards_${childId}`);
-    if (!raw) return { stickers: [], streak: 0, lastDay: null };
-    return JSON.parse(raw);
-  } catch {
-    return { stickers: [], streak: 0, lastDay: null };
-  }
-}
+// Reading and writing have their own cards and screens, so they are not also listed as quiz courses.
+const STUDIO_CATEGORIES = ['K-3 Reading', 'K-3 Writing'];
 
-function recordSessionSticker(childId) {
-  const prev = loadRewards(childId);
-  const today = new Date().toISOString().slice(0, 10);
-  const nextStreak = prev.lastDay === today ? Math.max(1, prev.streak) : prev.streak + 1;
-  const nextStickers = Array.from(new Set([...(prev.stickers || []), STICKERS[nextStreak % STICKERS.length].key]));
-  const updated = { stickers: nextStickers, streak: nextStreak, lastDay: today };
-  try {
-    localStorage.setItem(`myslate_rewards_${childId}`, JSON.stringify(updated));
-  } catch {
-    // Ignore restricted storage errors.
-  }
-  return updated;
-}
+const PRAISE = 'Awesome thinking! You got it!';
+const RETRY = 'Nice try! Let’s look at one tiny step together.';
+const PROBE_RIGHT = 'Ooh, nice catch! That was just a quick slip!';
+const PROBE_WRONG = 'Great clue! Now I know just how to help next.';
+
+const NO_REWARDS = { streakDays: 0, practiceDays: 0 };
+
+/** One sticker per day of practice, in order. */
+const stickerCount = (rewards) => Math.min(rewards.practiceDays, STICKERS.length);
 
 function parseOptions(optionsJson) {
   if (!optionsJson) return [];
@@ -81,13 +73,34 @@ function pickScaffoldMode(questionText) {
   return 'blocks';
 }
 
+function questionSpeech(question) {
+  const options = parseOptions(question?.optionsJson);
+  const choices = options.length > 1
+    ? ` Is it ${options.slice(0, -1).join(', ')}, or ${options[options.length - 1]}?`
+    : '';
+  return toSpokenMath(question?.questionText) + choices;
+}
+
+function feedbackSpeech(feedback, probeResult) {
+  if (probeResult) {
+    return probeResult.gentleHint || (probeResult.probeCorrect ? PROBE_RIGHT : PROBE_WRONG);
+  }
+  const right = feedback.evaluationStatus === 'CORRECT' || feedback.attemptEvidence === 'SCAFFOLD';
+  const message = right ? feedback.feedback || PRAISE : feedback.gentleHint || feedback.feedback || RETRY;
+  return toSpokenMath(feedback.followUpProbe
+    ? `${message} Quick detective question! ${feedback.followUpProbe}`
+    : message);
+}
+
 export default function SlateStudio() {
   const navigate = useNavigate();
 
   const [learner, setLearner] = useState(() => getSlateSession()?.child || null);
   const [authState, setAuthState] = useState(() => (getSlateSession()?.token ? 'loading' : 'locked'));
   const [courses, setCourses] = useState([]);
-  const [rewards, setRewards] = useState({ stickers: [], streak: 0, lastDay: null });
+  const [rewards, setRewards] = useState(NO_REWARDS);
+  const [earnedSticker, setEarnedSticker] = useState(false);
+  const [autoRead, setAutoRead] = useState(isAutoReadOn);
   const [showStickers, setShowStickers] = useState(false);
 
   // Studio view: 'hub' | 'session' | 'rest' | 'paused' | 'summary'
@@ -105,6 +118,19 @@ export default function SlateStudio() {
   const [errorMsg, setErrorMsg] = useState('');
 
   const questionStartRef = useRef(Date.now());
+  const rate = learner?.ageBand === '4-5' ? 0.8 : 0.9;
+
+  /** Streaks are a bonus: if they cannot load, practice carries on without them. */
+  const loadRewards = useCallback(async () => {
+    try {
+      const res = await slateAPI.rewards();
+      const latest = { ...NO_REWARDS, ...res.data };
+      setRewards(latest);
+      return latest;
+    } catch {
+      return null;
+    }
+  }, []);
 
   const bootstrap = useCallback(async () => {
     const stored = getSlateSession();
@@ -116,15 +142,34 @@ export default function SlateStudio() {
       const [meRes, courseRes] = await Promise.all([slateAPI.me(), slateAPI.listCourses()]);
       setLearner(meRes.data);
       setCourses(Array.isArray(courseRes.data) ? courseRes.data : []);
-      setRewards(loadRewards(meRes.data.childProfileId));
+      loadRewards();
       setAuthState('ready');
     } catch {
       clearSlateSession();
       setAuthState('locked');
     }
-  }, []);
+  }, [loadRewards]);
 
   useEffect(() => { bootstrap(); }, [bootstrap]);
+
+  // Read each new question, hint and calm message aloud: many 4-6 year olds cannot read them yet.
+  useEffect(() => {
+    if (!autoRead) return;
+    if (view === 'session' && feedback) speakText(feedbackSpeech(feedback, probeResult), rate);
+    else if (view === 'session' && question) speakText(questionSpeech(question), rate);
+    else if (view === 'rest') speakText('Let’s take a cozy break! You worked really hard today.', rate);
+    else if (view === 'paused') speakText('It’s okay to pause. Grab a grown-up if you’d like a hug or a hand.', rate);
+    else stopSpeaking();
+  }, [autoRead, view, question, feedback, probeResult, rate]);
+
+  useEffect(() => stopSpeaking, []);
+
+  const toggleAutoRead = () => {
+    const next = !autoRead;
+    if (!next) stopSpeaking();
+    setAutoReadOn(next);
+    setAutoRead(next);
+  };
 
   const handleExitToParent = () => {
     clearSlateSession();
@@ -135,6 +180,15 @@ export default function SlateStudio() {
     }
     navigate('/parent');
   };
+
+  const showSummary = useCallback(async (sessionId) => {
+    const done = await slateAPI.completeSession(sessionId);
+    setSummary(done.data);
+    const before = stickerCount(rewards);
+    const latest = await loadRewards();
+    setEarnedSticker(Boolean(latest) && stickerCount(latest) > before);
+    setView('summary');
+  }, [loadRewards, rewards]);
 
   const fetchNext = useCallback(async (sessionId) => {
     setBusy(true);
@@ -150,17 +204,14 @@ export default function SlateStudio() {
       questionStartRef.current = Date.now();
     } catch (err) {
       if (err.response?.status === 409) {
-        const done = await slateAPI.completeSession(sessionId);
-        setSummary(done.data);
-        if (learner?.childProfileId) setRewards(recordSessionSticker(learner.childProfileId));
-        setView('summary');
+        await showSummary(sessionId);
       } else {
         setErrorMsg('Oops, let’s ask a grown-up to try again.');
       }
     } finally {
       setBusy(false);
     }
-  }, [learner?.childProfileId]);
+  }, [showSummary]);
 
   const startCourse = async (courseId) => {
     setBusy(true);
@@ -213,10 +264,7 @@ export default function SlateStudio() {
         return;
       }
       if (data.sessionCompleted && !data.followUpProbe) {
-        const done = await slateAPI.completeSession(session.sessionId);
-        setSummary(done.data);
-        if (learner?.childProfileId) setRewards(recordSessionSticker(learner.childProfileId));
-        setView('summary');
+        await showSummary(session.sessionId);
       }
     } catch {
       setErrorMsg('That didn’t go through. Let’s try tapping once more!');
@@ -250,10 +298,7 @@ export default function SlateStudio() {
     if (feedback?.sessionCompleted) {
       setBusy(true);
       try {
-        const done = await slateAPI.completeSession(session.sessionId);
-        setSummary(done.data);
-        if (learner?.childProfileId) setRewards(recordSessionSticker(learner.childProfileId));
-        setView('summary');
+        await showSummary(session.sessionId);
       } finally {
         setBusy(false);
       }
@@ -312,12 +357,18 @@ export default function SlateStudio() {
         <div className="sl-top-right">
           <span className="sl-chip sl-chip-calm">
             <Sun size={16} aria-hidden="true" />
-            {rewards.streak} day streak
+            {rewards.streakDays} day streak
           </span>
           <button type="button" className="sl-chip sl-chip-btn" onClick={() => setShowStickers((s) => !s)}>
             <Star size={16} aria-hidden="true" />
-            {rewards.stickers.length} stickers
+            {stickerCount(rewards)} stickers
           </button>
+          {canSpeak() && (
+            <button type="button" className="sl-chip sl-chip-btn" aria-pressed={autoRead} onClick={toggleAutoRead}>
+              {autoRead ? <Volume2 size={16} aria-hidden="true" /> : <VolumeX size={16} aria-hidden="true" />}
+              {autoRead ? 'Reading aloud' : 'Read aloud off'}
+            </button>
+          )}
           <button type="button" className="sl-btn sl-btn-ghost" style={{ minHeight: 44, padding: '8px 14px', fontSize: '0.88rem' }} onClick={handleExitToParent}>
             <LogOut size={16} aria-hidden="true" />
             Grown-up exit
@@ -330,8 +381,8 @@ export default function SlateStudio() {
           <section className="sl-card" aria-label="My stickers">
             <h2 style={{ margin: 0, fontSize: '1.2rem' }}>Your Sticker Book</h2>
             <div className="sl-stickers">
-              {STICKERS.map((st) => {
-                const earned = rewards.stickers.includes(st.key);
+              {STICKERS.map((st, i) => {
+                const earned = i < stickerCount(rewards);
                 return (
                   <div key={st.key} className="sl-sticker" style={{ opacity: earned ? 1 : 0.35 }}>
                     <span aria-hidden="true" style={{ fontSize: '1.4rem' }}>{st.emoji}</span>
@@ -353,7 +404,7 @@ export default function SlateStudio() {
               What do you want to play and learn today?
             </h1>
             <div className="sl-hub-grid">
-              {courses.map((course) => (
+              {courses.filter((c) => !STUDIO_CATEGORIES.includes(c.category)).map((course) => (
                 <button
                   key={course.id}
                   type="button"
@@ -431,7 +482,18 @@ export default function SlateStudio() {
               )}
             </div>
 
-            <h1 className="sl-question">{question.questionText}</h1>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <h1 className="sl-question">{question.questionText}</h1>
+              {canSpeak() && (
+                <button
+                  type="button"
+                  className="sl-btn sl-btn-ghost"
+                  onClick={() => speakText(feedback ? feedbackSpeech(feedback, probeResult) : questionSpeech(question), rate)}
+                >
+                  <Volume2 size={20} aria-hidden="true" /> {feedback ? 'Hear the hint' : 'Hear it'}
+                </button>
+              )}
+            </div>
 
             {/* Step regrouping visual helper for 2-digit carry/borrow */}
             {expr && !feedback && (
@@ -466,7 +528,7 @@ export default function SlateStudio() {
                       key={opt}
                       type="button"
                       className={`sl-option ${draftAnswer === opt ? 'is-picked' : ''}`}
-                      onClick={() => setDraftAnswer(opt)}
+                      onClick={() => { setDraftAnswer(opt); if (autoRead) speakText(toSpokenMath(opt), rate); }}
                     >
                       {opt}
                     </button>
@@ -514,11 +576,11 @@ export default function SlateStudio() {
                 {feedback.evaluationStatus === 'CORRECT' || feedback.attemptEvidence === 'SCAFFOLD' ? (
                   <div className="sl-good-box">
                     <CheckCircle2 size={20} style={{ display: 'inline', marginRight: 8 }} aria-hidden="true" />
-                    {feedback.feedback || 'Awesome thinking! You got it!'}
+                    {feedback.feedback || PRAISE}
                   </div>
                 ) : (
                   <div className="sl-hint-box">
-                    {feedback.gentleHint || feedback.feedback || 'Nice try! Let’s look at one tiny step together.'}
+                    {feedback.gentleHint || feedback.feedback || RETRY}
                   </div>
                 )}
 
@@ -548,7 +610,7 @@ export default function SlateStudio() {
 
                 {probeResult && (
                   <div className="sl-good-box">
-                    {probeResult.gentleHint || (probeResult.probeCorrect ? 'Ooh, nice catch! That was just a quick slip!' : 'Great clue! Now I know just how to help next.')}
+                    {probeResult.gentleHint || (probeResult.probeCorrect ? PROBE_RIGHT : PROBE_WRONG)}
                   </div>
                 )}
 
@@ -602,7 +664,10 @@ export default function SlateStudio() {
             <Award size={54} color="#ff5a36" aria-hidden="true" />
             <h1 style={{ margin: 0, fontSize: '2.1rem', fontWeight: 800 }}>You did it, {learner?.nickname}!</h1>
             <p style={{ margin: 0, fontSize: '1.08rem', color: 'var(--muted)', fontWeight: 600 }}>
-              You earned a new sticker and kept your {rewards.streak}-day gentle streak going!
+              {earnedSticker && 'You earned a new sticker! '}
+              {rewards.streakDays > 1
+                ? `That’s ${rewards.streakDays} days of practice in a row!`
+                : 'Great practice today!'}
             </p>
             {summary?.strengthsSummary?.length > 0 && (
               <div className="sl-badge-row" style={{ justifyContent: 'center' }}>

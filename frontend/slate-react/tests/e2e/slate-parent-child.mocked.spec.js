@@ -40,7 +40,15 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
     await page.route('**/api/slate/me', (r) =>
       r.fulfill({ json: { childProfileId: 100, nickname: 'Mia', ageBand: '6-7', avatarKey: 'owl', dailyGoalMinutes: 10 } }));
     await page.route('**/api/slate/courses', (r) =>
-      r.fulfill({ json: [{ id: 12, title: 'K-3 Arithmetic Foundations', skillCount: 11, bands: ['4-5', '6-7', '8-9'] }] }));
+      r.fulfill({
+        json: [
+          { id: 12, title: 'K-3 Arithmetic Foundations', category: 'K-3 Arithmetic', skillCount: 11, bands: ['4-5', '6-7', '8-9'] },
+          { id: 13, title: 'K-3 Reading Foundations', category: 'K-3 Reading', skillCount: 6, bands: ['4-5', '6-7', '8-9'] },
+          { id: 14, title: 'K-3 Writing Foundations', category: 'K-3 Writing', skillCount: 5, bands: ['4-5', '6-7', '8-9'] },
+        ],
+      }));
+    await page.route('**/api/slate/rewards?*', (r) =>
+      r.fulfill({ json: { streakDays: 2, practiceDays: 3 } }));
     await page.route('**/api/slate/sessions', (r) =>
       r.fulfill({ status: 201, json: { sessionId: 500, courseId: 12, targetLength: 4, status: 'IN_PROGRESS' } }));
 
@@ -64,6 +72,8 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
       r.fulfill({ json: { questionId: 1, resolved: true, probeCorrect: true, gentleHint: 'Nice catch!' } }));
 
     await page.addInitScript(() => {
+      window.__spoken = [];
+      window.speechSynthesis.speak = (utterance) => window.__spoken.push(utterance.text);
       localStorage.setItem('olp_token', 'parent-jwt');
       localStorage.setItem('olp_user', JSON.stringify({ id: 7, name: 'Pat Parent', role: 'parent' }));
     });
@@ -81,7 +91,12 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Open Slate' }).click();
 
     await expect(page.getByText('Hi, Mia!')).toBeVisible();
+    await expect(page.getByText('2 day streak')).toBeVisible();
+    await expect(page.getByText('3 stickers')).toBeVisible();
+    // Reading and writing appear once each, as their own studios.
+    await expect(page.locator('.sl-hub-card')).toHaveCount(3);
     await page.getByText('K-3 Arithmetic Foundations').click();
+    await expect.poll(() => page.evaluate(() => window.__spoken.at(-1))).toBe('42 minus 17 equals what? Is it 25, or 35?');
 
     // Easy-win item must NOT advance progress bar.
     await expect(page.locator('.sl-pill-star', { hasText: 'Warm-up star' })).toBeVisible();
@@ -101,5 +116,38 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
     await expect(page.getByText('Let’s take a cozy break!')).toBeVisible();
 
     expect(errors).toEqual([]);
+  });
+
+  test('writing traces letters beyond b/d/p/q, and prompts follow the server order after each answer', async ({ page }) => {
+    await page.addInitScript(() => {
+      sessionStorage.setItem('olp_slate_token', 'child-jwt');
+      sessionStorage.setItem('olp_slate_child', JSON.stringify({ childProfileId: 100, nickname: 'Mia', ageBand: '6-7' }));
+    });
+    const words = { 1: 'owl', 2: 'chip', 3: 'zip' };
+    let order = [1, 2, 3];
+    await page.route('**/api/slate/writing/prompts', (r) =>
+      r.fulfill({ json: order.map((id) => ({ questionId: id, targetWord: words[id], band: '6-7' })) }));
+    const checks = [];
+    await page.route('**/api/slate/writing/check', (r) => {
+      checks.push(JSON.parse(r.request().postData()));
+      order = [1, 3, 2]; // the answer changed what the child should do next
+      return r.fulfill({ json: { correct: true, gentleHint: 'Great tracing!' } });
+    });
+
+    await page.goto(`${BASE_URL}/slate/writing`);
+    const pad = page.getByLabel('Tracing pad for letter o');
+    await pad.scrollIntoViewIfNeeded();
+    const box = await pad.boundingBox();
+    const at = (i) => [box.x + box.width / 2 + 45 * Math.sin((i * Math.PI) / 12), box.y + box.height / 2 - 45 * Math.cos((i * Math.PI) / 12)];
+    await page.mouse.move(...at(0));
+    await page.mouse.down();
+    for (let i = 1; i <= 24; i += 1) await page.mouse.move(...at(i));
+    await page.mouse.up();
+    await page.getByRole('button', { name: 'Check my writing' }).click();
+    await expect(page.getByText('Great tracing!')).toBeVisible();
+    expect(checks[0]).toMatchObject({ questionId: 1, strokeSummary: 'forward', writtenText: '' });
+
+    await page.getByRole('button', { name: 'Next letter' }).click();
+    await expect(page.getByLabel('Tracing pad for letter z')).toBeVisible();
   });
 });

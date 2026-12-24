@@ -166,7 +166,7 @@ test('buildBlendSequence omits silent-e so slow blending speaks sounded chunks o
 
   const shipSeq = buildBlendSequence('ship');
   assert.deepEqual(shipSeq.map((s) => s.text), ['sh', 'i', 'p']);
-  assert.equal(shipSeq[0].say, 'shh');
+  assert.deepEqual(shipSeq.map((s) => s.say), ['shuhh', 'ihh', 'puh']);
 
   assert.deepEqual(buildBlendSequence(''), []);
 });
@@ -218,4 +218,31 @@ test('getBandPace scales gently from ages 4-5 up to 8-9', () => {
   assert.ok(getBandPace('6-7') < getBandPace('8-9'));
   assert.ok(getBandPace('4-5', 'blend') < getBandPace('4-5', 'word'));
   assert.equal(getBandPace('unknown'), getBandPace('6-7'));
+});
+
+test('every letter is spoken as a sound, never as its name or a string a voice would spell out', () => {
+  for (const ch of 'abcdefghijklmnopqrstuvwxyz') {
+    const [{ say }] = splitIntoPhonemeChunks(`${ch}`);
+    assert.ok(say.length > 1 && /[aeiou]/.test(say), `${ch} -> "${say}"`);
+  }
+  for (const word of ['ship', 'thin', 'chat', 'phone', 'whip', 'duck', 'moon', 'rain', 'cloud']) {
+    for (const { say, spoken } of splitIntoPhonemeChunks(word)) {
+      if (spoken) assert.ok(/[aeiou]/.test(say), `${word}: "${say}" would be spelled out`);
+    }
+  }
+});
+
+test('letter sounds follow the word they are in', () => {
+  const says = (word) => buildBlendSequence(word).map((s) => s.say);
+  assert.deepEqual(says('cat'), ['kuh', 'ahh', 'tuh']);
+  assert.deepEqual(says('cake'), ['kuh', 'eigh', 'kuh'], 'silent e makes the vowel long');
+  assert.deepEqual(says('cage'), ['kuh', 'eigh', 'juh'], 'soft g before silent e');
+  assert.deepEqual(says('ice'), ['eye', 'sih'], 'soft c');
+  assert.deepEqual(says('she'), ['shuhh', 'e']);
+  assert.deepEqual(says('the'), ['thih', 'uh']);
+  assert.deepEqual(says('my'), ['muh', 'eye']);
+  assert.deepEqual(says('happy'), ['huh', 'ahh', 'puh', 'e'], 'pp is one sound');
+  assert.deepEqual(says('quit'), ['kwuh', 'ihh', 'tuh'], 'qu stays together');
+  assert.deepEqual(says('snow').at(-1), 'oh');
+  assert.deepEqual(says('owl'), ['ow', 'luh']);
 });

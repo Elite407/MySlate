@@ -406,6 +406,8 @@ slateApi.interceptors.request.use(
 export const slateAPI = {
   me: () => slateApi.get('/slate/me'),
   listCourses: () => slateApi.get('/slate/courses'),
+  rewards: () =>
+    slateApi.get('/slate/rewards', { params: { tz: Intl.DateTimeFormat().resolvedOptions().timeZone } }),
   startSession: (courseId, targetLength = 6) =>
     slateApi.post('/slate/sessions', { courseId, targetLength }),
   nextQuestion: (sessionId) => slateApi.get(`/slate/sessions/${sessionId}/next`),

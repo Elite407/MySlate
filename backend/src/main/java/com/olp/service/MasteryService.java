@@ -317,6 +317,84 @@ public class MasteryService {
         return new ParentMasterySummary(strengths, focusGaps);
     }
 
+    private static final double STRONG_THETA = 0.25;
+
+    /**
+     * Orders the reading and writing studios' items for one child, best next item first, using the same
+     * score as the arithmetic sessions. Studios have no session row, so the ladder is expressed as tiers:
+     * a shaky prerequisite of a skill the child keeps missing, then the child's own level, then untried
+     * easier skills, then harder skills whose prerequisite is not strong yet.
+     */
+    @Transactional(readOnly = true)
+    public List<QuestionSubtopic> rankForPractice(ChildProfile child, List<QuestionSubtopic> items) {
+        if (child == null || child.getId() == null || items.isEmpty()) return items;
+        Learner learner = Learner.child(child);
+        String band = learner.ageBand();
+        LocalDateTime now = LocalDateTime.now();
+
+        Map<Integer, StudentSubtopicMastery> mastery = new HashMap<>();
+        items.stream().map(i -> i.getSubtopic().getCourse().getId()).distinct()
+                .flatMap(courseId -> getMasteryForCourse(learner, courseId).stream())
+                .forEach(m -> mastery.put(m.getSubtopic().getId(), m));
+
+        Set<Integer> shakyPrerequisites = new HashSet<>();
+        for (QuestionSubtopic item : items) {
+            Subtopic prerequisite = item.getSubtopic().getParent();
+            if (prerequisite != null && isStruggling(mastery.get(item.getSubtopic().getId()))
+                    && consecutiveCorrect(mastery.get(prerequisite.getId())) < tuning.getExitCorrectStreak()) {
+                shakyPrerequisites.add(prerequisite.getId());
+            }
+        }
+
+        Map<Integer, Double> betas = new HashMap<>();
+        questionStatsRepository.findAllById(items.stream().map(i -> i.getQuestion().getId()).distinct().toList())
+                .forEach(st -> betas.put(st.getQuestionId(), st.getEloDifficulty().doubleValue()));
+
+        // Equally good items come out in a different order each day instead of always the same first word.
+        List<QuestionSubtopic> ranked = new ArrayList<>(items);
+        ranked.sort(Comparator.comparing(i -> i.getQuestion().getId()));
+        Collections.shuffle(ranked, new Random(child.getId() * 31L + now.toLocalDate().toEpochDay()));
+
+        Map<QuestionSubtopic, Integer> tiers = new IdentityHashMap<>();
+        Map<QuestionSubtopic, Double> scores = new IdentityHashMap<>();
+        for (QuestionSubtopic item : ranked) {
+            Subtopic skill = item.getSubtopic();
+            StudentSubtopicMastery m = mastery.get(skill.getId());
+            tiers.put(item, shakyPrerequisites.contains(skill.getId()) ? 0 : practiceTier(skill, band, mastery));
+
+            double theta = m != null && m.getTheta() != null ? m.getTheta().doubleValue() : initialTheta(learner, skill);
+            double beta = betas.getOrDefault(item.getQuestion().getId(), difficultyPrior(item.getQuestion().getDifficulty()));
+            scores.put(item, tuning.getWeightInfo() * tuning.infoGain(sigmoid(theta - beta), tuning.targetP(band))
+                    + tuning.getWeightReview() * (1.0 - computeRecallProbability(m, now))
+                    + tuning.getWeightCoverage() * (isUntried(m) ? 1.0 : 0.0));
+        }
+        ranked.sort(Comparator.<QuestionSubtopic>comparingInt(tiers::get)
+                .thenComparing(Comparator.<QuestionSubtopic>comparingDouble(scores::get).reversed()));
+        return ranked;
+    }
+
+    private static int practiceTier(Subtopic skill, String band, Map<Integer, StudentSubtopicMastery> mastery) {
+        if (!isUntried(mastery.get(skill.getId())) || Objects.equals(skill.getBand(), band)) return 1;
+        if (K3TuningProperties.depthAboveChild(band, skill.getBand()) == 0) return 2;
+        StudentSubtopicMastery prerequisite = skill.getParent() == null ? null : mastery.get(skill.getParent().getId());
+        boolean ready = !isUntried(prerequisite) && prerequisite.getTheta() != null
+                && prerequisite.getTheta().doubleValue() >= STRONG_THETA;
+        return ready ? 1 : 3;
+    }
+
+    private boolean isStruggling(StudentSubtopicMastery m) {
+        return m != null && (shouldIsolateSubtopic(m)
+                || (m.getConsecutiveMisses() != null && m.getConsecutiveMisses() >= tuning.getIsolationMissThreshold()));
+    }
+
+    private static boolean isUntried(StudentSubtopicMastery m) {
+        return m == null || m.getAttempts() == null || m.getAttempts() == 0;
+    }
+
+    private static int consecutiveCorrect(StudentSubtopicMastery m) {
+        return m == null || m.getConsecutiveCorrect() == null ? 0 : m.getConsecutiveCorrect();
+    }
+
     public record ParentMasterySummary(List<String> strengths, List<String> focusGaps) {}
 
     /** θ₀ for a learner who has never practised this skill. */

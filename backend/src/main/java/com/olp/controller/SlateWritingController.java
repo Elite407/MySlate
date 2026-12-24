@@ -78,7 +78,10 @@ public class SlateWritingController {
         if (learner == null) {
             throw new AccessDeniedException("A child learning session is required");
         }
-        return SlateReadingController.loadPromptsForCategory(CATEGORY_WRITING, subtopicRepository, questionSubtopicRepository);
+        ChildProfile child = childProfileRepository.findByIdAndParentId(learner.childProfileId(), learner.parentId())
+                .orElse(null);
+        return SlateReadingController.loadPromptsForCategory(
+                CATEGORY_WRITING, child, subtopicRepository, questionSubtopicRepository, masteryService);
     }
 
     @PostMapping("/check")
