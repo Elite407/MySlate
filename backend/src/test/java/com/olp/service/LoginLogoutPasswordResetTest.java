@@ -159,8 +159,8 @@ class LoginLogoutPasswordResetTest {
         Map<String, String> result = authService.forgotPassword(request);
 
         assertNotNull(result);
-        assertTrue(result.get("resetLink").contains("reset.jwt.token.10"));
-        verify(emailService).sendPasswordResetLinkEmail(eq("jane@olp.com"), eq("Dr. Jane"), anyString(), eq(15));
+        assertFalse(result.toString().contains("reset.jwt.token.10"));
+        verify(emailService).sendPasswordResetLinkEmail(eq("jane@olp.com"), eq("Dr. Jane"), contains("reset.jwt.token.10"), eq(15));
     }
 
     @Test

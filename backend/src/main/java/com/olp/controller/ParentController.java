@@ -24,6 +24,27 @@ public class ParentController {
         this.childProfileService = childProfileService;
     }
 
+    private com.olp.service.ParentalConsentService consent;
+    private com.olp.service.DemoFamilyService demo;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setConsent(com.olp.service.ParentalConsentService consent) {
+        this.consent = consent;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setDemo(com.olp.service.DemoFamilyService demo) {
+        this.demo = demo;
+    }
+
+    private void refuseDemoChanges(User parent) {
+        if (demo != null) demo.refuseChanges(parent);
+    }
+
+    private void requireConsent(User parent) {
+        if (consent != null) consent.requireGranted(parent);
+    }
+
     @GetMapping
     public List<ChildProfileResponse> listChildren(@AuthenticationPrincipal User parent) {
         return childProfileService.listChildren(parent);
@@ -32,6 +53,8 @@ public class ParentController {
     @PostMapping
     public ResponseEntity<ChildProfileResponse> createChild(@AuthenticationPrincipal User parent,
                                                             @RequestBody ChildProfileRequest request) {
+        refuseDemoChanges(parent);
+        requireConsent(parent);
         return ResponseEntity.status(HttpStatus.CREATED).body(childProfileService.createChild(parent, request));
     }
 
@@ -39,11 +62,13 @@ public class ParentController {
     public ChildProfileResponse updateChild(@AuthenticationPrincipal User parent,
                                             @PathVariable Integer childId,
                                             @RequestBody ChildProfileRequest request) {
+        refuseDemoChanges(parent);
         return childProfileService.updateChild(parent, childId, request);
     }
 
     @DeleteMapping("/{childId}")
     public ResponseEntity<Void> archiveChild(@AuthenticationPrincipal User parent, @PathVariable Integer childId) {
+        refuseDemoChanges(parent);
         childProfileService.archiveChild(parent, childId);
         return ResponseEntity.noContent().build();
     }
@@ -53,6 +78,7 @@ public class ParentController {
     public ChildSessionResponse startChildSession(@AuthenticationPrincipal User parent,
                                                   @PathVariable Integer childId,
                                                   @RequestBody(required = false) ChildSessionRequest request) {
+        requireConsent(parent);
         return childProfileService.startChildSession(parent, childId, request != null ? request.pin() : null);
     }
 }

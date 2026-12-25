@@ -1,7 +1,9 @@
 package com.olp.service;
 
+import java.io.IOException;
 import java.time.Duration;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,8 +17,15 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.util.HtmlUtils;
 
 import com.olp.exception.MailDeliveryException;
+import jakarta.mail.Message;
+import jakarta.mail.MessagingException;
+import jakarta.mail.Multipart;
+import jakarta.mail.Part;
+import jakarta.mail.internet.InternetAddress;
+import jakarta.mail.internet.MimeMessage;
 
 /** HTTPS email transport for hosts, such as Render free services, that block SMTP ports. */
 @Component
@@ -55,6 +64,42 @@ public class BrevoEmailClient {
         send(toAddress, toName, subject, html, List.of(Map.of(
                 "name", filename,
                 "content", Base64.getEncoder().encodeToString(attachmentHtml.getBytes(StandardCharsets.UTF_8)))));
+    }
+
+    /** Sends a message that was built for SMTP, keeping its subject, HTML and attachments. */
+    public void sendMime(MimeMessage message) {
+        try {
+            message.saveChanges();
+            InternetAddress to = (InternetAddress) message.getRecipients(Message.RecipientType.TO)[0];
+            StringBuilder html = new StringBuilder();
+            StringBuilder text = new StringBuilder();
+            List<Map<String, String>> attachments = new ArrayList<>();
+            collectParts(message, html, text, attachments);
+            String body = !html.isEmpty() ? html.toString()
+                    : "<div style=\"white-space:pre-wrap;font-family:Arial,sans-serif\">"
+                            + HtmlUtils.htmlEscape(text.toString()) + "</div>";
+            send(to.getAddress(), to.getPersonal(), message.getSubject(), body, attachments);
+        } catch (MessagingException | IOException ex) {
+            throw new MailDeliveryException("The email could not be prepared for delivery.", ex);
+        }
+    }
+
+    private static void collectParts(Part part, StringBuilder html, StringBuilder text,
+                                     List<Map<String, String>> attachments) throws MessagingException, IOException {
+        if (part.isMimeType("multipart/*")) {
+            Multipart parts = (Multipart) part.getContent();
+            for (int i = 0; i < parts.getCount(); i++) {
+                collectParts(parts.getBodyPart(i), html, text, attachments);
+            }
+        } else if (part.getFileName() != null) {
+            attachments.add(Map.of(
+                    "name", part.getFileName(),
+                    "content", Base64.getEncoder().encodeToString(part.getInputStream().readAllBytes())));
+        } else if (part.isMimeType("text/html")) {
+            html.append(part.getContent());
+        } else if (part.isMimeType("text/plain")) {
+            text.append(part.getContent());
+        }
     }
 
     private void send(String toAddress, String toName, String subject, String html,

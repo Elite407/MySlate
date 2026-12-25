@@ -1,0 +1,66 @@
+-- Demo family: one parent, three children and two weeks of practice, so every screen has something to show.
+-- Rebuilt from scratch on each run, which also clears anything visitors changed. Touches only this account.
+-- Run by DemoFamilyService when DEMO_DATA_ENABLED=true, and mirrored at the end of db/03-seed.sql.
+INSERT INTO users (name, email, email_verified, password_hash, role, account_status)
+VALUES ('Demo Parent', 'demo.parent@myslate.example', TRUE, '!demo-no-password', 'parent', 'active')
+ON CONFLICT (email) DO NOTHING;
+
+DELETE FROM child_profiles
+WHERE parent_id = (SELECT id FROM users WHERE email = 'demo.parent@myslate.example');
+
+INSERT INTO parental_consents (parent_id, policy_version, method, status, granted_at)
+SELECT id, '2026-12-25', 'IN_APP', 'GRANTED', NOW() FROM users WHERE email = 'demo.parent@myslate.example'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO child_profiles (parent_id, nickname, age_band, avatar_key, daily_goal_minutes)
+SELECT u.id, v.nickname, v.age_band, v.avatar_key, v.goal
+FROM users u
+CROSS JOIN (VALUES ('Mia', '6-7', 'owl', 10), ('Leo', '4-5', 'dino', 10), ('Zara', '8-9', 'fox', 15))
+    AS v(nickname, age_band, avatar_key, goal)
+WHERE u.email = 'demo.parent@myslate.example';
+
+INSERT INTO student_subtopic_mastery
+    (child_profile_id, subtopic_id, theta, attempts, correct_count, half_life_days,
+     last_seen_at, last_correct_at, consecutive_misses, consecutive_correct, last_response_seconds)
+SELECT c.id, s.id, v.theta, v.attempts, v.correct, 3.000,
+       NOW() - v.days_ago * INTERVAL '1 day', NOW() - v.days_ago * INTERVAL '1 day', v.misses, v.streak, 9
+FROM (VALUES
+    ('Mia',  'counting-to-10',                    0.900, 12, 12, 0, 6, 9),
+    ('Mia',  'single-digit-addition',             0.640, 14, 12, 0, 4, 3),
+    ('Mia',  'single-digit-subtraction',          0.310, 11,  8, 0, 2, 1),
+    ('Mia',  'two-digit-subtraction-regrouping', -0.420,  7,  2, 2, 0, 0),
+    ('Mia',  'cvc-short-vowels',                  0.550, 10,  9, 0, 5, 4),
+    ('Mia',  'silent-e-words',                   -0.120,  6,  3, 1, 0, 0),
+    ('Mia',  'letter-tracing-bd',                 0.380,  8,  7, 0, 3, 2),
+    ('Leo',  'counting-to-10',                    0.350,  9,  7, 0, 3, 1),
+    ('Leo',  'number-comparison',                -0.200,  5,  2, 1, 0, 1),
+    ('Leo',  'letter-sounds',                     0.280,  8,  6, 0, 2, 2),
+    ('Leo',  'letter-tracing-bd',                -0.350,  6,  2, 2, 0, 1),
+    ('Zara', 'two-digit-addition-regrouping',     0.880, 15, 14, 0, 7, 5),
+    ('Zara', 'multiplication-equal-groups',       0.420, 12,  9, 0, 3, 0),
+    ('Zara', 'subtraction-across-zero',          -0.180,  8,  4, 1, 0, 1),
+    ('Zara', 'vowel-teams',                       0.500, 11,  9, 0, 4, 2),
+    ('Zara', 'silent-e-spelling',                 0.300,  9,  7, 0, 2, 3)
+) AS v(nickname, slug, theta, attempts, correct, misses, streak, days_ago)
+JOIN users u ON u.email = 'demo.parent@myslate.example'
+JOIN child_profiles c ON c.parent_id = u.id AND c.nickname = v.nickname
+JOIN courses co ON co.title LIKE 'K-3 %' AND co.is_deleted = FALSE
+JOIN subtopics s ON s.course_id = co.id AND s.slug = v.slug;
+
+INSERT INTO mastery_snapshots
+    (child_profile_id, subtopic_id, course_id, theta_before, theta_after, delta_theta, source, response_seconds, created_at)
+SELECT m.child_profile_id, m.subtopic_id, s.course_id,
+       m.theta - 0.060 * (d.day + 1), m.theta - 0.060 * d.day, 0.060, 'PRACTICE', 9,
+       NOW() - d.day * INTERVAL '1 day'
+FROM student_subtopic_mastery m
+JOIN child_profiles c ON c.id = m.child_profile_id
+JOIN users u ON u.id = c.parent_id AND u.email = 'demo.parent@myslate.example'
+JOIN subtopics s ON s.id = m.subtopic_id
+JOIN (VALUES ('Mia', 0), ('Mia', 1), ('Mia', 2), ('Mia', 3), ('Mia', 6), ('Leo', 1), ('Leo', 2),
+             ('Zara', 0), ('Zara', 1), ('Zara', 2), ('Zara', 3), ('Zara', 4), ('Zara', 5), ('Zara', 9))
+    AS d(nickname, day) ON d.nickname = c.nickname;
+
+INSERT INTO child_safety_events (child_profile_id, category, source, created_at)
+SELECT c.id, 'PERSONAL_INFO', 'WRITING_INPUT', NOW() - INTERVAL '1 day'
+FROM child_profiles c JOIN users u ON u.id = c.parent_id
+WHERE u.email = 'demo.parent@myslate.example' AND c.nickname = 'Leo';

@@ -409,3 +409,9 @@ CREATE INDEX IF NOT EXISTS idx_mastery_snapshots_child_created
 CREATE INDEX IF NOT EXISTS idx_parent_digest_events_child_created
     ON parent_digest_events(child_profile_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ai_user_api_keys_user ON ai_user_api_keys(user_id);
+
+-- V27: parental consent
+CREATE UNIQUE INDEX IF NOT EXISTS uq_parental_consents_open
+    ON parental_consents(parent_id, policy_version) WHERE status IN ('PENDING', 'GRANTED');
+CREATE UNIQUE INDEX IF NOT EXISTS uq_parental_consents_token
+    ON parental_consents(token_hash) WHERE token_hash IS NOT NULL;

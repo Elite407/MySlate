@@ -32,6 +32,13 @@ public class ChildSafetyService {
 
     private final ChildSafetyEventRepository eventRepository;
 
+    private org.springframework.context.ApplicationEventPublisher events;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEvents(org.springframework.context.ApplicationEventPublisher events) {
+        this.events = events;
+    }
+
     public ChildSafetyService(ChildSafetyEventRepository eventRepository) {
         this.eventRepository = eventRepository;
     }
@@ -66,6 +73,9 @@ public class ChildSafetyService {
         // Ids, source, and category only: nothing the child typed or said reaches the logs.
         log.warn("Child safety event {} ({}) recorded for child profile {} (session {})",
                 category, safeSource, child.getId(), session != null ? session.getId() : null);
+        if (events != null) {
+            events.publishEvent(new com.olp.event.ChildSafetyRecordedEvent(child.getId(), category));
+        }
         return saved;
     }
 

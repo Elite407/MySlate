@@ -44,6 +44,8 @@ public class AuthRateFilter extends OncePerRequestFilter {
         boolean authOrOtpRoute = path.equals("/api/auth/login")
                 || path.equals("/api/auth/register")
                 || path.equals("/api/auth/google")
+                || path.equals("/api/auth/demo")
+                || path.equals("/api/auth/parent-consent/confirm")
                 || path.startsWith("/api/auth/student-phone/")
                 || path.equals("/api/auth/password-reset/send-mobile-otp")
                 || path.equals("/api/auth/password-reset/reset-mobile")

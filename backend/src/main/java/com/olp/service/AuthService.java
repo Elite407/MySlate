@@ -134,7 +134,6 @@ public class AuthService {
 
         // 5. FR-I01: If instructor, initialize profile and dispatch email verification
         // link
-        String verificationLink = null;
         if ("instructor".equals(role)) {
             String qual = request.getQualification() != null ? request.getQualification().trim()
                     : request.getQualifications();
@@ -144,7 +143,7 @@ public class AuthService {
 
             // Generate verification token using JWT authentication setup
             String verificationToken = jwtUtil.generateToken(user.getId(), "VERIFY_EMAIL");
-            verificationLink = cleanBaseUrl(publicApiUrl, "http://localhost:8080") + "/api/auth/verify-email?token=" + verificationToken;
+            String verificationLink = cleanBaseUrl(publicApiUrl, "http://localhost:8080") + "/api/auth/verify-email?token=" + verificationToken;
 
             // Dispatch verification link through email channel & operational log
             if (emailService != null) {
@@ -154,9 +153,7 @@ public class AuthService {
                     logger.warn("[EMAIL DISPATCH] Verification email dispatch failed for {}: {}", user.getEmail(), mailEx.getMessage());
                 }
             }
-            logger.info("================================================================================");
-            logger.info("[EMAIL DISPATCH] Verification link sent to {}: {}", user.getEmail(), verificationLink);
-            logger.info("================================================================================");
+            logger.info("[EMAIL DISPATCH] Verification link requested for user id {}", user.getId());
         }
 
         // 6. Generate an ACCESS JWT only for active accounts (never for pending accounts, BUG-15)
@@ -176,7 +173,7 @@ public class AuthService {
                 ? "Registration submitted. An email verification link has been sent to your email. Your instructor account is awaiting administrator approval."
                 : "Registration successful";
 
-        return new AuthResponse(message, token, userResponse, verificationLink);
+        return new AuthResponse(message, token, userResponse);
     }
 
     /**
@@ -362,6 +359,16 @@ public class AuthService {
         return new AuthResponse("Authenticated successfully via Google", token, userResponse);
     }
 
+    /** True when the Google credential is valid and belongs to this account. Never throws for a bad credential. */
+    public boolean isGoogleAccountOf(User user, String idToken) {
+        if (googleIdentity == null) return false;
+        try {
+            return googleIdentity.verify(new GoogleAuthRequest(null, null, idToken)).email().equalsIgnoreCase(user.getEmail());
+        } catch (InvalidCredentialsException ex) {
+            return false;
+        }
+    }
+
     /**
      * FR-I02: Request a password reset link sent to the user's email.
      * Generates a single-use JWT reset token with 15-minute expiration.
@@ -389,14 +396,10 @@ public class AuthService {
             emailService.sendPasswordResetLinkEmail(user.getEmail(), user.getName(), resetLink, 15);
         }
 
-        logger.info("================================================================================");
-        logger.info("[EMAIL DISPATCH] Password reset link sent to {}: {}", user.getEmail(), resetLink);
-        logger.info("================================================================================");
+        // The link is a credential: it goes to the mailbox only, never into the response or the logs.
+        logger.info("[EMAIL DISPATCH] Password reset link requested for user id {}", user.getId());
 
-        return Map.of(
-                "message", "Password reset link sent to your registered email address.",
-                "resetLink", resetLink
-        );
+        return Map.of("message", "Password reset link sent to your registered email address.");
     }
 
     /**
