@@ -200,7 +200,27 @@ test.describe('Option B Full-Stack Parent -> Child E2E (no mocks)', () => {
 
     await page.getByRole('button', { name: 'Yes, clear' }).click();
 
-    // 10. The parent permanently deletes the child's information.
+    // 10. The simulated family plan: declined, paid, cancelled, kept and renewed, all saved by the real server.
+    await page.locator('.pr-nav').getByRole('button', { name: 'Family plan' }).click();
+    await page.getByRole('button', { name: 'Try the family plan' }).click();
+    const checkout = page.getByRole('dialog');
+    await expect(checkout.locator('input:not([type="radio"])')).toHaveCount(0); // nowhere to type a real card
+    await checkout.getByText('Test card that is declined').click();
+    await checkout.getByRole('button', { name: /^Pay ₹799/ }).click();
+    await expect(checkout.getByRole('alert')).toContainText('declined');
+    await checkout.getByText('Test UPI').click();
+    await checkout.getByRole('button', { name: /^Pay ₹799/ }).click();
+    await expect(page.getByRole('heading', { name: 'Family plan, ₹799 a month' })).toBeVisible();
+    await page.getByRole('button', { name: 'Cancel plan' }).click();
+    await page.getByRole('button', { name: 'Keep my plan' }).click();
+    await page.getByRole('button', { name: 'Skip ahead a month' }).click();
+    await expect(page.getByText('The month ended and the plan renewed')).toBeVisible();
+    await page.reload();
+    await page.locator('.pr-nav').getByRole('button', { name: 'Family plan' }).click();
+    await expect(page.getByText('Paid', { exact: true })).toHaveCount(2);
+    await expect(page.getByText('Didn’t go through')).toHaveCount(1);
+
+    // 11. The parent permanently deletes the child's information.
     await page.locator('.pr-nav').getByRole('button', { name: 'Privacy' }).click();
     await page.locator('.pr-line').getByRole('button', { name: 'Delete' }).click();
     await page.getByLabel('Type DELETE to confirm').fill('DELETE');

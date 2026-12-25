@@ -1,19 +1,16 @@
 package com.olp.controller;
 
-import com.olp.dto.FamilySubscriptionResponse;
 import com.olp.dto.ParentChildMasteryResponse;
 import com.olp.dto.ParentCourseDto;
 import com.olp.entity.AgeBand;
 import com.olp.entity.ChildProfile;
 import com.olp.entity.Course;
 import com.olp.entity.CourseStatus;
-import com.olp.entity.FamilySubscription;
 import com.olp.entity.StudentSubtopicMastery;
 import com.olp.entity.Subtopic;
 import com.olp.entity.User;
 import com.olp.exception.ResourceNotFoundException;
 import com.olp.repository.ChildProfileRepository;
-import com.olp.repository.FamilySubscriptionRepository;
 import com.olp.repository.SubtopicRepository;
 import com.olp.security.ChildPrincipal;
 import com.olp.service.MasteryService;
@@ -35,7 +32,6 @@ class ParentDashboardControllerTest {
 
     private ChildProfileRepository childProfileRepository;
     private SubtopicRepository subtopicRepository;
-    private FamilySubscriptionRepository familySubscriptionRepository;
     private MasteryService masteryService;
     private ParentDashboardController controller;
     private SlateCourseController slateCourseController;
@@ -51,10 +47,9 @@ class ParentDashboardControllerTest {
     void setUp() {
         childProfileRepository = mock(ChildProfileRepository.class);
         subtopicRepository = mock(SubtopicRepository.class);
-        familySubscriptionRepository = mock(FamilySubscriptionRepository.class);
         masteryService = mock(MasteryService.class);
         controller = new ParentDashboardController(
-                childProfileRepository, subtopicRepository, familySubscriptionRepository, masteryService);
+                childProfileRepository, subtopicRepository, masteryService);
         slateCourseController = new SlateCourseController(subtopicRepository);
 
         parent = new User("Pat Parent", "pat@family.test", "hash", "parent", "active");
@@ -133,30 +128,5 @@ class ParentDashboardControllerTest {
     void getChildMasteryHidesAnotherParentsChild() {
         when(childProfileRepository.findByIdAndParentId(999, 7)).thenReturn(Optional.empty());
         assertThrows(ResourceNotFoundException.class, () -> controller.getChildMastery(parent, 999, null));
-    }
-
-    @Test
-    void getSubscriptionReturnsActiveRowOrHonestPilotFallback() {
-        when(familySubscriptionRepository.findLiveByParentId(7)).thenReturn(Optional.empty());
-        FamilySubscriptionResponse fallback = controller.getSubscription(parent);
-        assertFalse(fallback.hasSubscription());
-        assertEquals("PILOT", fallback.status());
-        assertEquals(4, fallback.maxChildren());
-
-        FamilySubscription live = new FamilySubscription();
-        live.setPlanCode("FAMILY_MONTHLY");
-        live.setStatus(FamilySubscription.STATUS_ACTIVE);
-        live.setPriceAmount(new BigDecimal("799.00"));
-        live.setCurrency("INR");
-        live.setProvider("SIMULATED");
-        live.setCurrentPeriodStart(LocalDateTime.of(2026, 12, 1, 0, 0));
-        live.setCurrentPeriodEnd(LocalDateTime.of(2027, 1, 1, 0, 0));
-        when(familySubscriptionRepository.findLiveByParentId(7)).thenReturn(Optional.of(live));
-
-        FamilySubscriptionResponse active = controller.getSubscription(parent);
-        assertTrue(active.hasSubscription());
-        assertEquals("FAMILY_MONTHLY", active.planCode());
-        assertEquals("ACTIVE", active.status());
-        assertEquals(new BigDecimal("799.00"), active.priceAmount());
     }
 }

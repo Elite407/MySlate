@@ -48,6 +48,12 @@ public class TokenBlacklistService {
         }
     }
 
+    /** Ends every earlier session while keeping one that is about to be issued in this same request. */
+    public void revokeEarlierUserTokens(Integer userId) {
+        // Token issue times have whole-second precision and isUserTokenRevoked allows one second of slack.
+        userRevocationMap.put(userId, Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).minusSeconds(1));
+    }
+
     /**
      * Check if a token for the user was issued prior to a password reset / session revocation.
      */

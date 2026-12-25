@@ -41,6 +41,20 @@ class BrevoEmailClientTest {
     }
 
     @Test
+    void withoutAProviderEmailsCanBeSavedToALocalFolder(@org.junit.jupiter.api.io.TempDir java.nio.file.Path folder) throws Exception {
+        RestTemplate rt = mock(RestTemplate.class);
+        BrevoEmailClient local = new BrevoEmailClient(builderReturning(rt), "", "", "MySlate");
+        local.setLocalDir(folder.resolve("mail").toString());
+        assertTrue(local.isConfigured());
+        local.sendHtml("pat@example.com", "Pat", "Your code: 123456", "<p>Hello</p>");
+        try (var files = java.nio.file.Files.list(folder.resolve("mail"))) {
+            String saved = java.nio.file.Files.readString(files.findFirst().orElseThrow());
+            assertTrue(saved.contains("pat@example.com") && saved.contains("<p>Hello</p>"));
+        }
+        verifyNoInteractions(rt);
+    }
+
+    @Test
     void isConfigured_checksBothApiKeyAndFromAddress() {
         RestTemplate rt = mock(RestTemplate.class);
         assertFalse(new BrevoEmailClient(builderReturning(rt), "", "a@b.com", "Name").isConfigured());

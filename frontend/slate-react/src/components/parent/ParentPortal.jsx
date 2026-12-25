@@ -19,6 +19,7 @@ import Pip from '../Pip';
 import { subjectName } from '../subjects';
 import ConsentPanel from './ConsentPanel';
 import ParentGateModal from './ParentGateModal';
+import PlanPanel from './PlanPanel';
 import PrivacyPanel from './PrivacyPanel';
 import './parent.css';
 
@@ -258,6 +259,7 @@ export default function ParentPortal({ onNavigateHome }) {
               {tab === 'progress' && 'What feels easy now, and what comes next.'}
               {tab === 'safety' && 'When something your child typed or said worries us, it shows up here.'}
               {tab === 'privacy' && 'See, download or delete what we hold.'}
+              {tab === 'plan' && 'What you’re on, and what it costs.'}
             </p>
           </div>
           {tab === 'children' && !needsConsent && !isDemo && children.length > 0 && children.length < 4 && (
@@ -379,12 +381,7 @@ export default function ParentPortal({ onNavigateHome }) {
           />
         )}
 
-        {!loading && tab === 'plan' && (
-          <section className="pr-card">
-            <h2>{subscription?.hasSubscription ? `${subscription.currency} ${subscription.priceAmount} a month` : 'Free pilot'}</h2>
-            <p>Up to {subscription?.maxChildren || 4} children on this account.{!subscription?.hasSubscription && ' If we add a paid plan, you’ll see the price first and choose for yourself.'}</p>
-          </section>
-        )}
+        {!loading && tab === 'plan' && <PlanPanel plan={subscription} isDemo={isDemo} onChange={setSubscription} />}
       </main>
 
       {editingChild && (

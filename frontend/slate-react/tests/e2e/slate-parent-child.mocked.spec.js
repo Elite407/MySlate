@@ -122,6 +122,47 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('sign-in page: Google signs a parent in, and a forgotten password can be replaced', async ({ page }) => {
+    let signedIn = null;
+    await page.route('https://accounts.google.com/gsi/client', (r) => r.fulfill({
+      contentType: 'text/javascript',
+      body: `window.google = { accounts: { id: {
+        initialize: (o) => { window.__google = o; },
+        renderButton: (box) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Google';
+          b.onclick = () => window.__google.callback({ credential: 'google-id-token' }); box.append(b); },
+      } } };`,
+    }));
+    await page.route('**/api/auth/options', (r) => r.fulfill({ json: { googleClientId: 'web-client-id', demo: false } }));
+    await page.route('**/api/auth/google', (r) => {
+      signedIn = JSON.parse(r.request().postData());
+      return r.fulfill({ json: { token: 'parent-jwt', user: { id: 7, name: 'Pat Parent', email: 'pat@gmail.com', role: 'parent' } } });
+    });
+    await page.route('**/api/auth/me', (r) => r.fulfill({ json: { id: 7, name: 'Pat Parent', email: 'pat@gmail.com', role: 'parent' } }));
+    await page.route('**/api/parent/**', (r) => r.fulfill({ json: [] }));
+    const sent = [];
+    await page.route('**/api/auth/password-reset/*', (r) => {
+      sent.push([new URL(r.request().url()).pathname.split('/').pop(), JSON.parse(r.request().postData())]);
+      return r.fulfill({ json: { message: 'ok' } });
+    });
+
+    await page.goto(`${BASE_URL}/signin`);
+    await page.getByRole('button', { name: 'Forgot password?' }).click();
+    await page.getByLabel('Email you signed up with').fill('pat@gmail.com');
+    await page.getByRole('button', { name: 'Send reset code' }).click();
+    await page.getByLabel('Reset code').fill('123456');
+    await page.getByLabel('New password', { exact: true }).fill('a-new-password');
+    await page.getByLabel('Confirm new password').fill('a-new-password');
+    await page.getByRole('button', { name: 'Set new password' }).click();
+    await expect(page.getByRole('status')).toHaveText('Your password is changed. Please sign in with the new one.');
+    await expect(page.locator('#auth-email')).toHaveValue('pat@gmail.com');
+    expect(sent.map(([step]) => step)).toEqual(['send-otp', 'reset']);
+    expect(sent[1][1]).toMatchObject({ email: 'pat@gmail.com', otpCode: '123456', newPassword: 'a-new-password' });
+
+    await page.getByRole('button', { name: 'Google', exact: true }).click();
+    await expect(page).toHaveURL(/\/parent/);
+    expect(signedIn).toMatchObject({ idToken: 'google-id-token', role: 'parent' });
+  });
+
   test('writing traces letters beyond b/d/p/q, and prompts follow the server order after each answer', async ({ page }) => {
     await page.addInitScript(() => {
       sessionStorage.setItem('olp_slate_token', 'child-jwt');

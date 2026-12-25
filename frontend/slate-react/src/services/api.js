@@ -352,6 +352,10 @@ export const parentAPI = {
   listSafetyEvents: () => api.get('/parent/safety-events'),
   acknowledgeSafetyEvent: (eventId) => api.post(`/parent/safety-events/${eventId}/acknowledge`),
   getSubscription: () => api.get('/parent/subscription'),
+  payForPlan: (method) => api.post('/parent/subscription/pay', { method }),
+  cancelPlan: () => api.post('/parent/subscription/cancel'),
+  keepPlan: () => api.post('/parent/subscription/keep'),
+  skipPlanAhead: () => api.post('/parent/subscription/skip-ahead'),
   verifyParentExit: (password, googleIdToken = null) =>
     api.post('/parent/verify-exit', googleIdToken ? { googleIdToken } : { password }),
   getConsent: () => api.get('/parent/privacy/consent'),

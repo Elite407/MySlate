@@ -52,6 +52,10 @@ public class AuthRateFilter extends OncePerRequestFilter {
                 || path.startsWith("/api/auth/otp/")
                 || (path.endsWith("-otp") && path.startsWith("/api/auth/register/"))
                 || path.equals("/api/auth/password-reset/send-otp")
+                || path.equals("/api/auth/password-reset/request")
+                || path.equals("/api/auth/password-reset/confirm")
+                || path.equals("/api/auth/forgot-password")
+                || path.equals("/api/auth/reset-password")
                 || path.equals("/api/auth/password-reset/reset");
         return !"POST".equals(request.getMethod()) || !authOrOtpRoute;
     }

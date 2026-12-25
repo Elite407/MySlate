@@ -86,6 +86,6 @@ Vite dev server runs on `http://localhost:3000`.
 Start the backend with `DEMO_DATA_ENABLED=true`, then choose **Look around the demo family** on the sign-in page. It has three children with practice history and can't be changed.
 
 - **Without Docker:** point `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD` at Neon. The backend applies missing migrations when it starts. Never run `db/03-seed.sql` on Neon: it deletes users and courses.
-- **Without email:** set `CONSENT_EMAIL_CONFIRMATION=false` for local development only.
+- **Without email:** set `CONSENT_EMAIL_CONFIRMATION=false` for local development only. To read the emails MySlate would send, such as password reset codes, set `LOCAL_MAIL_DIR` to a folder and each one is saved there as a web page.
 - **Email, Google sign-in and deployment settings:** see [the pilot runbook](Documentation/ops/PILOT_RUNBOOK.md).
 - **Windows, "Unable to establish loopback connection":** set `JAVA_TOOL_OPTIONS=-Djdk.net.unixdomain.tmpdir=<repo>/backend/target`.
