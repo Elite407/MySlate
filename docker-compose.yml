@@ -70,6 +70,9 @@ services:
       SPRING_DATA_REDIS_URL: redis://redis:6379
       AUTH_REDIS_URL: redis://redis:6379
       FAIL_ON_UNCONFIGURED_MAIL: "false"
+      # No email locally, so consent is given in the app instead of by emailed link
+      CONSENT_EMAIL_CONFIRMATION: "false"
+      DEMO_DATA_ENABLED: "true"
       MANAGEMENT_HEALTH_MAIL_ENABLED: "false"
       JWT_SECRET: ${JWT_SECRET:-bXlzbGF0ZS1sb2NhbC1jb21wb3NlLWRldi1qd3Qtc2VjcmV0LWNoYW5nZS1tZS0xMjM=}
       APP_AI_SERVICE_URL: http://ai-service:8000

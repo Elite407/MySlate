@@ -31,8 +31,11 @@ services:
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: BREVO_API_KEY
+        # All email goes through Brevo's HTTPS API. Render's free plan blocks SMTP
+        # ports, so the SMTP_* values below only work on a paid plan.
         sync: false
       - key: MAIL_FROM_ADDRESS
+        # Must be a sender address you have verified in Brevo.
         sync: false
       - key: MAIL_FROM_NAME
         value: "MySlate"
@@ -52,6 +55,16 @@ services:
         value: "true"
       - key: FAIL_ON_UNCONFIGURED_MAIL
         value: "false"
+      - key: CONSENT_EMAIL_CONFIRMATION
+        # Parents confirm consent from an emailed link. Needs BREVO_API_KEY; keep it
+        # on wherever real families sign up.
+        value: "true"
+      - key: DEMO_DATA_ENABLED
+        # Creates the read-only demo family and shows "Look around the demo family".
+        value: "true"
+      - key: DEMO_PASSWORD
+        # Optional. Also allows signing in as demo.parent@myslate.example.
+        sync: false
       - key: MANAGEMENT_HEALTH_MAIL_ENABLED
         value: "false"
       - key: MANAGEMENT_HEALTH_REDIS_ENABLED
@@ -123,4 +136,11 @@ services:
         # Must include /api suffix, e.g. https://olp-backend.onrender.com/api
         sync: false
       - key: VITE_GOOGLE_CLIENT_ID
+        # Optional: the site also reads the client ID from the backend's GOOGLE_CLIENT_ID.
+        sync: false
+      - key: VITE_OPERATOR_NAME
+        # Who runs MySlate; shown on the privacy and terms pages.
+        sync: false
+      - key: VITE_SUPPORT_EMAIL
+        # Contact address shown on the privacy and terms pages.
         sync: false

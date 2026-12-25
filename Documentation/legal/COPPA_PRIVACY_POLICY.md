@@ -1,9 +1,9 @@
 # MySlate Privacy Policy (COPPA & GDPR-K Draft)
 
 > **[LEGAL REVIEW REQUIRED]**
-> This document is an engineering-accurate draft prepared for the **MySlate** K–3 Private AI Tutor pilot (`main @ e0c0c51`). It is **not** legal advice. Before launching publicly or charging families, qualified privacy counsel must review and finalize:
+> This document is an engineering-accurate draft prepared for the **MySlate** K–3 Private AI Tutor pilot (policy version `2026-12-25`). The plain-language version parents see is published at `/privacy`; keep the two in step. It is **not** legal advice. Before launching publicly or charging families, qualified privacy counsel must review and finalize:
 > 1. Legal entity name, registered address, privacy contact email, and Data Protection Officer (if applicable).
-> 2. **Verifiable Parental Consent (VPC)** mechanism under COPPA (e.g., credit-card micro-transaction/authorization, signed consent form, or approved VPC vendor) — **not yet implemented as an automated standalone step**.
+> 2. **Verifiable Parental Consent (VPC)** mechanism under COPPA (e.g., credit-card micro-transaction/authorization, signed consent form, or approved VPC vendor). **Implemented today:** "email-plus" consent (an in-app agreement confirmed from a link emailed to the parent, `parental_consents`, `V27`). Counsel must confirm this method is sufficient for how MySlate uses and discloses children's information.
 > 3. Applicable state/regional notices (e.g., CCPA/CPRA, GDPR-K Art. 8 digital age of consent by EU Member State, India DPDP Act 2023 verifiable parental consent).
 > 4. Third-party processor Data Processing Agreements (DPAs), including hosting, database, email, and LLM providers.
 > 5. Exact data retention periods and backup purge SLAs.
@@ -28,7 +28,7 @@ MySlate is a private, 1-on-1 reading, writing, and arithmetic tutor built for ch
 - **No ads, no ad trackers, no selling or sharing child data for advertising.**
 - **No public profiles, peer chat, or leaderboards** (platform setting `gamification.leaderboard_enabled = false`).
 - **No raw voice audio stored on MySlate servers.**
-- **No handwriting photos uploaded or stored on MySlate servers.**
+- **No handwriting images uploaded or stored on MySlate servers.**
 
 ---
 
@@ -64,16 +64,15 @@ When the tutor’s guardrail catches a safety concern (`CHILD_DISTRESS`, `UNSAFE
 
 ---
 
-## 3. Voice, Handwriting Canvas & Paper Preview
+## 3. Voice & Handwriting Canvas
 
 ### Reading Coach (Voice)
 - **No raw audio is uploaded to or stored on MySlate servers.**
 - When a child taps the microphone, MySlate uses the **browser’s built-in Web Speech API** (`SpeechRecognition` / `webkitSpeechRecognition`) to turn speech into text on the client device, then sends only the short recognized text string to `/api/slate/reading/check` for whole-word matching and guardrail screening.
 - **Important disclosure for parents (`[LEGAL REVIEW REQUIRED]`):** Depending on your browser and device (for example, Google Chrome or Safari), the browser vendor’s own speech-recognition service may process microphone audio under that vendor’s privacy terms. Parents who prefer not to use browser speech recognition can always **type the word** instead.
 
-### Writing Studio (Canvas & Paper Photo Preview)
+### Writing Studio (Canvas)
 - When a child traces letters on the screen, stroke coordinates are analyzed **in the browser** (`strokeAnalysis.js`) to compute a minimal summary (e.g., `forward`, `reversed`, or `unclear`). **Canvas stroke images are not uploaded or stored on MySlate servers.**
-- The optional **paper snapshot** picker uses a local browser object URL (`URL.createObjectURL`) strictly for on-device preview. **Paper photos are never uploaded to MySlate servers.**
 
 ---
 
@@ -95,7 +94,7 @@ When the tutor’s guardrail catches a safety concern (`CHILD_DISTRESS`, `UNSAFE
 | Database | Neon Serverless PostgreSQL | Encrypted parent accounts, zero-PII child profiles, mastery history, category-only safety alerts |
 | Caching / Telemetry | Redis (when configured via `REDIS_URL`) | Aggregate routing counters & rate-limit state |
 | AI Hint Generation | Google Gemini API (Tier-1 fallback only) | De-identified, PII-scrubbed learning context |
-| Email Delivery | Brevo / SMTP (when configured) | Parent account emails (verification, password reset) |
+| Email Delivery | Brevo (HTTPS API) | Parent account emails (verification, password reset, consent confirmation, category-only safety alerts) |
 | Browser Speech Recognition | User’s browser/OS vendor (only if child taps mic) | Audio handled by browser Web Speech API |
 
 *Final subprocessor list, regions, and DPA links: `[LEGAL REVIEW REQUIRED]`.*
@@ -107,10 +106,12 @@ When the tutor’s guardrail catches a safety concern (`CHILD_DISTRESS`, `UNSAFE
 Under COPPA and GDPR-K, parents and legal guardians have the right to:
 1. **Review** their child’s profile, learning progress, and open safety alerts inside `/parent`.
 2. **Stop collection / Archive a profile** at any time from `/parent` (`DELETE /api/parent/children/{childId}`), which immediately deactivates the profile (`is_active = FALSE`) and stops active learning sessions.
-3. **Request a copy (export) or permanent deletion (hard purge)** of their child’s profile and associated progress records, and **revoke consent** for future collection.
+3. **Download a copy (JSON export)** of everything held about a child (`GET /api/parent/privacy/children/{childId}/export`).
+4. **Permanently delete** one child’s profile and associated records (`POST /api/parent/privacy/children/{childId}/delete`).
+5. **Withdraw consent**, which permanently deletes every child on the account (`POST /api/parent/privacy/withdraw-consent`), or **delete the whole account** (`POST /api/parent/privacy/delete-account`).
 
-> **Current implementation note (`main @ e0c0c51`):**
-> Self-service **Archive** (`is_active = FALSE`) is live today in `/parent`. Self-service **JSON Export** and **Permanent Hard Delete (Purge)** endpoints are tracked as pre-launch requirements and are not yet exposed in the UI on `main @ e0c0c51`. Until those ship, parents may email `[PRIVACY EMAIL — PENDING]` to request manual export or permanent erasure within `[X]` days (`[LEGAL REVIEW REQUIRED]`).
+> **Current implementation note:**
+> All of these are self-service in `/parent` under **Privacy**. Deletion is immediate in the live database; copies in database backups remain until those backups expire (`[LEGAL REVIEW REQUIRED]`: confirm the backup window with the database provider). No child profile can be created, and no child session opened, without recorded consent to the current policy version.
 
 ---
 
