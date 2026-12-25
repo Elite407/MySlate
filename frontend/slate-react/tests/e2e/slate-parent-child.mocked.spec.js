@@ -10,6 +10,8 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
     });
     page.on('pageerror', (err) => errors.push(String(err)));
 
+    await page.route('**/api/auth/options', (r) =>
+      r.fulfill({ json: { googleClientId: '', demo: false } }));
     await page.route('**/api/auth/me', (r) =>
       r.fulfill({ json: { id: 7, name: 'Pat Parent', email: 'pat@family.test', role: 'parent' } }));
     await page.route('**/api/parent/children', (r) =>
