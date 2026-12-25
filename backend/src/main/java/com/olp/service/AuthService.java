@@ -341,8 +341,12 @@ public class AuthService {
         }
 
         if (!user.isEmailVerified()) {
+            // Until now nobody had shown this mailbox was theirs, so whoever set the password may not be its
+            // owner. Google has proved who is: drop that password and end its sessions before letting them in.
+            user.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
             user.setEmailVerified(true);
             user = userRepository.save(user);
+            tokenBlacklistService.revokeEarlierUserTokens(user.getId());
             if (userCache != null) {
                 userCache.invalidate(user.getId());
             }

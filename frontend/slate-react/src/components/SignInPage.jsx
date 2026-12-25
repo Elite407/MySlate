@@ -158,6 +158,7 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
 
           {!resetToken && isForgotPassword && (
             <OtpAuthModal mode="forgot-password" email={email} onCancel={() => { setIsForgotPassword(false); setAlertMessage(null); }}
+              onResetDone={(address) => { setEmail(address); setIsForgotPassword(false); setAlertMessage({ type: 'success', text: 'Your password is changed. Please sign in with the new one.' }); }}
               setAlertMessage={setAlertMessage} startCooldown={startCooldown} resendCooldown={resendCooldown} />
           )}
 
@@ -183,7 +184,7 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
                 <div className="au-field">
                   <div className="au-label-row">
                     <label htmlFor="auth-password">Password</label>
-                    {!isSignUp && <button type="button" className="au-link" onClick={() => { setIsForgotPassword(true); setAlertMessage(null); }}>Forgot it?</button>}
+                    {!isSignUp && <button type="button" className="au-link" onClick={() => { setIsForgotPassword(true); setAlertMessage(null); }}>Forgot password?</button>}
                   </div>
                   <div className="au-pass">
                     <input id="auth-password" className="au-input" autoComplete={isSignUp ? 'new-password' : 'current-password'} type={showPassword ? 'text' : 'password'} required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} aria-describedby={isSignUp ? 'auth-pass-hint' : undefined} />

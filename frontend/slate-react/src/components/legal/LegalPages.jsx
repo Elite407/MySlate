@@ -109,7 +109,7 @@ export function TermsPage() {
       <p>MySlate looks for signs that a child is upset, pauses practice and tells you. It will miss some things and get others wrong. It isn’t an emergency service and doesn’t replace a grown-up nearby. If a child is in danger, call your local emergency number.</p>
 
       <h2>Cost</h2>
-      <p>The pilot is free for up to four children. If we introduce a paid plan, we’ll show you the price first, and you’ll have to choose it. A free account never turns into a paid one by itself.</p>
+      <p>The pilot is free for up to four children. If we introduce a paid plan, we’ll show you the price first, and you’ll have to choose it. A free account never turns into a paid one by itself. The checkout under Family plan is only for practice: it takes no money and never asks for card details.</p>
 
       <h2>Using it fairly</h2>
       <p>Please use nicknames, not full names or contact details. Don’t try to get around the safety checks, copy the content in bulk or share your account outside your household. We may close accounts that put others at risk.</p>

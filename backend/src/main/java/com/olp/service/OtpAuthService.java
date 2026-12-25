@@ -33,6 +33,8 @@ public class OtpAuthService {
 
     private static final int OTP_EXPIRY_MINUTES = 10;
     private static final int MAX_ATTEMPTS = 3;
+    private static final int RESEND_SECONDS = 60;
+    private static final String NO_ACTIVE_CODE = "That code isn’t right or is no longer valid. Please ask for a new one.";
 
     private static final String PURPOSE_PASSWORD_RESET = "PASSWORD_RESET";
     private static final String PURPOSE_LOGIN = "LOGIN";
@@ -264,11 +266,22 @@ public class OtpAuthService {
             throw new IllegalArgumentException("Email does not exist. The domain is invalid or cannot receive emails.");
         }
 
+        // Checked before looking anyone up, so the answer is the same for every address.
+        if (!emailService.canDeliver()) {
+            throw new MailDeliveryException("We can’t send emails right now, so we can’t reset your password yet. Please try again later.", false);
+        }
+
         SendOtpResponse receipt = new SendOtpResponse(
                 "If your account is eligible, you will receive a reset code valid for " + OTP_EXPIRY_MINUTES + " minutes.",
                 maskEmail(cleanEmail));
         User user = userRepository.findByEmail(cleanEmail).orElse(null);
         if (user == null || !"active".equalsIgnoreCase(user.getAccountStatus())) return receipt;
+
+        // One code a minute: the last one still works, and this stops inbox flooding and rapid guessing.
+        boolean justSent = tokenRepository.findLatestUnusedByUserAndPurpose(user, PURPOSE_PASSWORD_RESET)
+                .filter(t -> t.getCreatedAt().isAfter(LocalDateTime.now().minusSeconds(RESEND_SECONDS)))
+                .isPresent();
+        if (justSent) return receipt;
 
         // Invalidate previous unused password reset tokens
         tokenRepository.invalidateAllForUserAndPurpose(user, PURPOSE_PASSWORD_RESET);
@@ -296,7 +309,7 @@ public class OtpAuthService {
     public void resetPasswordWithOtp(ResetPasswordWithOtpRequest request) {
         String cleanEmail = request.getEmail().toLowerCase().trim();
         User user = userRepository.findByEmail(cleanEmail)
-                .orElseThrow(() -> new ResourceNotFoundException("No account found with this email address"));
+                .orElseThrow(() -> new OtpInvalidException(NO_ACTIVE_CODE));
 
         verifyOtpAndResetPassword(user, request.getOtpCode(), request.getNewPassword(), request.getConfirmPassword(), PURPOSE_PASSWORD_RESET);
     }
@@ -397,11 +410,13 @@ public class OtpAuthService {
 
         consumeCode(user, purpose, otpCode);
         user.setPasswordHash(passwordEncoder.encode(newPassword));
+        user.setEmailVerified(true); // The code only ever went to this inbox.
         userRepository.save(user);
         if (userCache != null) userCache.invalidate(user.getId());
 
         if (tokenBlacklistService != null) {
-            tokenBlacklistService.revokeAllUserTokens(user.getId());
+            // Not revokeAllUserTokens: that would also reject someone who signs in again straight away.
+            tokenBlacklistService.revokeEarlierUserTokens(user.getId());
         }
 
         log.info("[OTP Auth] Password reset completed for account {}", user.getId());
@@ -410,23 +425,23 @@ public class OtpAuthService {
     // =========================================================================
     private void consumeCode(User user, String purpose, String otpCode) {
         TwoFactorToken token = tokenRepository.findLatestUnusedByUserAndPurpose(user, purpose)
-                .orElseThrow(() -> new OtpInvalidException("No active OTP found. Please request a new OTP first."));
+                .orElseThrow(() -> new OtpInvalidException(NO_ACTIVE_CODE));
 
         if (token.getAttemptCount() >= MAX_ATTEMPTS) {
-            throw new TooManyOtpAttemptsException("Maximum OTP verification attempts exceeded. Please request a new OTP.");
+            throw new TooManyOtpAttemptsException("That’s too many tries. Please ask for a new code in a minute.");
         }
 
         if (token.isExpired()) {
             token.setUsed(true);
             tokenRepository.save(token);
-            throw new OtpExpiredException("Your OTP has expired. Please request a new one.");
+            throw new OtpExpiredException("That code has expired. Please ask for a new one.");
         }
 
         token.incrementAttempt();
         if (!token.getOtpCode().equals(otpCode.trim())) {
             tokenRepository.save(token);
             int remaining = MAX_ATTEMPTS - token.getAttemptCount();
-            throw new OtpInvalidException("Invalid OTP code. " + remaining + " attempt(s) remaining.");
+            throw new OtpInvalidException("That code isn’t right. " + (remaining == 1 ? "1 try left." : remaining + " tries left."));
         }
 
         token.setUsed(true);
@@ -481,20 +496,20 @@ public class OtpAuthService {
                 .orElseThrow(() -> new OtpInvalidException("No active login OTP found. Please request an OTP first."));
 
         if (token.getAttemptCount() >= MAX_ATTEMPTS) {
-            throw new TooManyOtpAttemptsException("Maximum OTP verification attempts exceeded. Please request a new OTP.");
+            throw new TooManyOtpAttemptsException("That’s too many tries. Please ask for a new code in a minute.");
         }
 
         if (token.isExpired()) {
             token.setUsed(true);
             tokenRepository.save(token);
-            throw new OtpExpiredException("Your OTP has expired. Please request a new one.");
+            throw new OtpExpiredException("That code has expired. Please ask for a new one.");
         }
 
         token.incrementAttempt();
         if (!token.getOtpCode().equals(request.getOtpCode().trim())) {
             tokenRepository.save(token);
             int remaining = MAX_ATTEMPTS - token.getAttemptCount();
-            throw new OtpInvalidException("Invalid OTP code. " + remaining + " attempt(s) remaining.");
+            throw new OtpInvalidException("That code isn’t right. " + (remaining == 1 ? "1 try left." : remaining + " tries left."));
         }
 
         token.setUsed(true);

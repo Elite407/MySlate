@@ -144,6 +144,9 @@ class FamilyPrivacyPostgresIntegrationTest {
         assertEquals(16, jdbc.queryForObject("SELECT COUNT(*) FROM student_subtopic_mastery m JOIN child_profiles c "
                 + "ON c.id = m.child_profile_id JOIN users u ON u.id = c.parent_id WHERE u.email = ?", Integer.class, DemoFamilyService.EMAIL),
                 "every demo skill still exists in the curriculum");
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM family_payments p JOIN family_subscriptions f "
+                + "ON f.id = p.subscription_id JOIN users u ON u.id = f.parent_id WHERE f.status = 'ACTIVE' AND u.email = ?",
+                Integer.class, DemoFamilyService.EMAIL), "one simulated plan with its receipts, however often it is rebuilt");
         assertTrue(sql.contains(ParentalConsentService.POLICY_VERSION), "demo consent matches the current policy");
         assertTrue(java.nio.file.Files.readString(java.nio.file.Path.of("../db/03-seed.sql")).replace("\r\n", "\n")
                 .contains(sql.replace("\r\n", "\n").strip()));

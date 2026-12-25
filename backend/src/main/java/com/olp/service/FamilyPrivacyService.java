@@ -99,6 +99,8 @@ public class FamilyPrivacyService {
     public void deleteAccount(User principal, String confirmation) {
         withdrawConsent(principal, confirmation);
         Integer id = principal.getId();
+        // Simulated receipts are not payment records, so nothing requires keeping them.
+        jdbc.update("DELETE FROM family_payments WHERE parent_id = ? AND provider = 'SIMULATED'", id);
         jdbc.update("DELETE FROM family_subscriptions WHERE parent_id = ?", id);
         User parent = users.findById(id).orElseThrow(() -> new ResourceNotFoundException("Parent account not found"));
         parent.setName("Deleted User #" + id);

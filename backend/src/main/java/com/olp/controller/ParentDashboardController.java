@@ -1,17 +1,14 @@
 package com.olp.controller;
 
-import com.olp.dto.FamilySubscriptionResponse;
 import com.olp.dto.ParentChildMasteryResponse;
 import com.olp.dto.ParentCourseDto;
 import com.olp.entity.ChildProfile;
 import com.olp.entity.Course;
-import com.olp.entity.FamilySubscription;
 import com.olp.entity.StudentSubtopicMastery;
 import com.olp.entity.Subtopic;
 import com.olp.entity.User;
 import com.olp.exception.ResourceNotFoundException;
 import com.olp.repository.ChildProfileRepository;
-import com.olp.repository.FamilySubscriptionRepository;
 import com.olp.repository.SubtopicRepository;
 import com.olp.security.UserRoles;
 import com.olp.service.ChildProfileService;
@@ -46,17 +43,14 @@ public class ParentDashboardController {
 
     private final ChildProfileRepository childProfileRepository;
     private final SubtopicRepository subtopicRepository;
-    private final FamilySubscriptionRepository familySubscriptionRepository;
     private final MasteryService masteryService;
     private JdbcTemplate jdbcTemplate;
 
     public ParentDashboardController(ChildProfileRepository childProfileRepository,
                                      SubtopicRepository subtopicRepository,
-                                     FamilySubscriptionRepository familySubscriptionRepository,
                                      MasteryService masteryService) {
         this.childProfileRepository = childProfileRepository;
         this.subtopicRepository = subtopicRepository;
-        this.familySubscriptionRepository = familySubscriptionRepository;
         this.masteryService = masteryService;
     }
 
@@ -149,39 +143,6 @@ public class ParentDashboardController {
         }).toList();
 
         return new ParentChildMasteryResponse(child.getId(), child.getNickname(), child.getAgeBand(), summaries);
-    }
-
-    @GetMapping("/subscription")
-    @Transactional(readOnly = true)
-    public FamilySubscriptionResponse getSubscription(@AuthenticationPrincipal User parent) {
-        requireParent(parent);
-        return familySubscriptionRepository.findLiveByParentId(parent.getId())
-                .map(this::toSubscriptionResponse)
-                .orElseGet(() -> new FamilySubscriptionResponse(
-                        false,
-                        "FAMILY_FREE_PILOT",
-                        "PILOT",
-                        BigDecimal.ZERO,
-                        "INR",
-                        ChildProfileService.MAX_ACTIVE_CHILDREN,
-                        null,
-                        null,
-                        false,
-                        "NONE"));
-    }
-
-    private FamilySubscriptionResponse toSubscriptionResponse(FamilySubscription f) {
-        return new FamilySubscriptionResponse(
-                true,
-                f.getPlanCode(),
-                f.getStatus(),
-                f.getPriceAmount(),
-                f.getCurrency(),
-                ChildProfileService.MAX_ACTIVE_CHILDREN,
-                f.getCurrentPeriodStart(),
-                f.getCurrentPeriodEnd(),
-                Boolean.TRUE.equals(f.getCancelAtPeriodEnd()),
-                f.getProvider());
     }
 
     static List<ParentCourseDto> buildCourseList(SubtopicRepository subtopicRepository) {
