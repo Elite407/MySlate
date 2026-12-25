@@ -1,35 +1,43 @@
-/* One calm look for every family screen: cream paper, soft ink, folder colours, and school cursive for
-   headings only. Anything a child has to read or copy stays in the plain body font. */
+/* Sunny Sky Studio: bright, joyful, modern kids-EdTech palette shared by every family screen.
+   Clean sky-cloud canvas, crisp white cards, electric sky blue, fresh emerald mint, sunny mango,
+   strawberry coral, royal grape, and rounded Fredoka headings paired with Plus Jakarta Sans body. */
 .lp, .au, .pr-shell, .sl-shell, .lg {
-  --bg: #f6f1e7; --paper: #fffdf8; --sand: #ebe3d3; --line: #ddd2be; --line-2: #c9bba2;
-  --ink: #2c2a33; --muted: #5d584f;
-  --blue: #3f6593; --blue-dark: #2d4b70; --blue-tint: #e3ebf3;
-  --sage: #4b7759; --sage-dark: #2f5a40; --sage-tint: #e5eee3;
-  --butter: #e9c46f; --butter-dark: #6b4e12; --butter-tint: #faf0d4;
-  --clay: #9b3b2b; --clay-tint: #f7e6e1;
+  --bg: #f2f7ff; --paper: #ffffff; --sand: #e6eefa; --line: #d5e2f5; --line-2: #b4c8ea;
+  --ink: #1b243b; --muted: #4f5f7d;
+  --blue: #2563eb; --blue-dark: #1d4ed8; --blue-lip: #1e40af; --blue-tint: #e0ecff;
+  --sage: #059669; --sage-dark: #047857; --sage-lip: #065f46; --sage-tint: #dcfce7;
+  --butter: #f59e0b; --butter-dark: #92400e; --butter-lip: #b45309; --butter-tint: #fef3c7;
+  --clay: #e11d48; --clay-tint: #ffe4ec;
+  --grape: #7c3aed; --grape-dark: #5b21b6; --grape-tint: #ede9fe;
   --accent: var(--blue); --accent-dark: var(--blue-dark); --tint: var(--blue-tint);
-  --surface: var(--paper); --inset: #faf6ec; --border: var(--line);
-  --script: 'Playwrite IN', 'Segoe Script', cursive;
+  --surface: var(--paper); --inset: #f4f8ff; --border: var(--line);
+  --script: 'Fredoka', 'Plus Jakarta Sans', system-ui, sans-serif;
   --body: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --lift: 0 1px 2px rgba(68, 58, 38, .05), 0 10px 28px -12px rgba(68, 58, 38, .18);
-  background: var(--bg); color: var(--ink); font-family: var(--body);
+  --lift: 0 2px 4px rgba(37, 99, 235, .06), 0 14px 32px -12px rgba(27, 36, 59, .14);
+  background: radial-gradient(1200px 520px at 10% -5%, #e3efff 0%, transparent 60%),
+              radial-gradient(900px 420px at 95% 0%, #e4fcef 0%, transparent 55%),
+              var(--bg);
+  color: var(--ink);
+  font-family: var(--body);
 }
 .lp *, .au *, .pr-shell *, .sl-shell *, .lg * { box-sizing: border-box; }
-/* The cursive joins letters with long tails, so words need more air between them. */
-.lp h1, .lp h2, .au h1, .au h2, .pr-shell h1, .pr-gate h2, .sl-shell h1, .sl-title, .lg h1 { word-spacing: .28em; }
+.lp h1, .lp h2, .au h1, .au h2, .pr-shell h1, .pr-gate h2, .sl-shell h1, .sl-title, .lg h1 {
+  letter-spacing: -0.015em;
+  font-weight: 600;
+}
 .lp :focus-visible, .au :focus-visible, .pr-shell :focus-visible, .sl-shell :focus-visible, .lg :focus-visible {
-  outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 8px;
+  outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 10px;
 }
 
-.brand { display: inline-flex; align-items: center; gap: 10px; border: 0; padding: 0; background: none; color: inherit; cursor: pointer; text-decoration: none; font: 400 1.15rem/1.6 var(--script); }
-.brand img { width: 34px; height: 34px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; border: 0; padding: 0; background: none; color: inherit; cursor: pointer; text-decoration: none; font: 700 1.25rem/1.3 var(--script); }
+.brand img { width: 36px; height: 36px; }
 
-.pip { display: block; flex: none; overflow: visible; }
+.pip { display: block; flex: none; overflow: visible; filter: drop-shadow(0 8px 14px rgba(15, 118, 110, .18)); }
 .pip-arm { transform-origin: 16px 66px; }
 .pip-hello .pip-arm { animation: pip-wave 1.8s ease-in-out 2; }
 .pip-happy { animation: pip-hop .5s ease-out 2; }
 @keyframes pip-wave { 50% { transform: rotate(-16deg); } }
-@keyframes pip-hop { 40% { transform: translateY(-8px); } }
+@keyframes pip-hop { 40% { transform: translateY(-10px) scale(1.03); } }
 
 @media (prefers-reduced-motion: reduce) {
   .lp *, .au *, .pr-shell *, .sl-shell *, .lg *, .pip { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

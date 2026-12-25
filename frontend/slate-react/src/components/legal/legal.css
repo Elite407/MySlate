@@ -1,6 +1,6 @@
 .lg { min-height: 100vh; font-size: 1.03rem; line-height: 1.7; }
 .lg-page { max-width: 720px; margin: 0 auto; padding: 22px clamp(18px, 4vw, 32px) 72px; }
-.lg h1 { margin: 40px 0 8px; font: 400 clamp(1.7rem, 3.6vw, 2.3rem)/1.7 var(--script); }
+.lg h1 { margin: 40px 0 8px; font: 700 clamp(1.85rem, 3.8vw, 2.5rem)/1.25 var(--script); }
 .lg h2 { margin: 34px 0 6px; font-size: 1.2rem; font-weight: 700; }
 .lg p { margin: 0 0 12px; } .lg ul { margin: 0 0 12px; padding-left: 22px; list-style: disc; } .lg li { margin: 4px 0; }
 .lg a { color: var(--blue-dark); } .lg .brand { color: var(--ink); }
