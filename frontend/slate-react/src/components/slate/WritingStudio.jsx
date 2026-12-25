@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Eraser, Heart, ImagePlus, Undo2 } from 'lucide-react';
+import { Eraser, Undo2 } from 'lucide-react';
 import { getSlateSession, slateAPI } from '../../services/api';
 import { nextPromptIndex, promptKey } from './promptQueue';
 import { summarizeStrokes } from './strokeAnalysis';
@@ -12,6 +12,7 @@ import {
   LETTER_GUIDES,
   REVERSAL_BUDDIES,
 } from './letterGuides';
+import { PausedCard, PipSays, StudioHeader } from './StudioKit';
 import './slate.css';
 
 const CUE_BY_WORD = {
@@ -34,29 +35,12 @@ const FALLBACK_PROMPTS = [
   { questionId: null, letter: 'q', word: 'quit', cue: CUE_BY_WORD.quit.cue, band: '4-5' },
 ];
 
-const COLORS = ['#1e1b19', '#ff5a36', '#0284c7', '#10b981'];
-
-const SPACING_PILL_STYLE = {
-  even: { background: '#ecfdf5', color: '#047857' },
-  crowded: { background: '#fef3c7', color: '#92400e' },
-  wide: { background: '#fef3c7', color: '#92400e' },
-  insufficient: { background: '#e0f2fe', color: '#0369a1' },
-};
-
-const MINI_PICK_STYLE = (active, reversal) => ({
-  minWidth: 32,
-  minHeight: 32,
-  padding: '4px 9px',
-  borderRadius: 999,
-  border: active ? '2px solid var(--coral)' : reversal ? '2px solid #f59e0b' : '1.5px solid var(--border)',
-  background: active ? 'var(--tint)' : reversal ? '#fef3c7' : '#fff',
-  color: active ? 'var(--coral-dark)' : reversal ? '#92400e' : 'var(--ink)',
-  font: 'inherit',
-  fontSize: '0.86rem',
-  fontWeight: 800,
-  cursor: 'pointer',
-  lineHeight: 1.1,
-});
+const PENS = [
+  ['#2c2a33', 'Black'],
+  ['#3f6593', 'Blue'],
+  ['#4b7759', 'Green'],
+  ['#b4533f', 'Red'],
+];
 
 export default function WritingStudio() {
   const navigate = useNavigate();
@@ -68,14 +52,14 @@ export default function WritingStudio() {
   const promptShownAtRef = useRef(Date.now());
   const seenRef = useRef([]);
   const [prompts, setPrompts] = useState(FALLBACK_PROMPTS);
+  const [ready, setReady] = useState(false);
   const [strokes, setStrokes] = useState([]);
-  const [color, setColor] = useState(COLORS[0]);
+  const [color, setColor] = useState(PENS[0][0]);
   const [promptIdx, setPromptIdx] = useState(0);
   const [practiceChar, setPracticeChar] = useState(null);
   const [pickerTab, setPickerTab] = useState('letters');
   const [wordSpaceMode, setWordSpaceMode] = useState(false);
   const [writtenText, setWrittenText] = useState('');
-  const [localPreview, setLocalPreview] = useState(null);
   const [result, setResult] = useState(null);
   const [paused, setPaused] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -107,9 +91,12 @@ export default function WritingStudio() {
   useEffect(() => {
     let active = true;
     loadPrompts().then((loaded) => {
-      if (!active || !loaded) return;
-      setPrompts(loaded);
-      setPromptIdx(0);
+      if (!active) return;
+      if (loaded) {
+        setPrompts(loaded);
+        setPromptIdx(0);
+      }
+      setReady(true);
     });
     return () => { active = false; };
   }, [loadPrompts]);
@@ -129,7 +116,6 @@ export default function WritingStudio() {
     [prompt.letter, prompt.word],
   );
   const spacing = useMemo(() => analyzeWordSpacing(strokes), [strokes]);
-  const showSpacingPill = wordSpaceMode || spacing.status !== 'insufficient';
   const showWordGhost = wordSpaceMode && prompt.word.length > 1;
   // Whole-word tracing only gives spacing tips, so there the spelling is what gets checked.
   const hasSomethingToCheck = (!showWordGhost && strokes.some((st) => st.points.length > 1))
@@ -139,10 +125,6 @@ export default function WritingStudio() {
     promptShownAtRef.current = Date.now();
   }, [promptIdx, prompt.questionId, prompt.word, practiceChar]);
 
-  useEffect(() => () => {
-    if (localPreview) URL.revokeObjectURL(localPreview);
-  }, [localPreview]);
-
   const redraw = (allStrokes) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -151,7 +133,7 @@ export default function WritingStudio() {
 
     // Dotted handwriting baselines
     ctx.save();
-    ctx.strokeStyle = '#e6d7ce';
+    ctx.strokeStyle = '#ddd2be';
     ctx.setLineDash([6, 6]);
     ctx.lineWidth = 2;
     [55, 115, 175].forEach((y) => {
@@ -173,7 +155,7 @@ export default function WritingStudio() {
       ctx.textBaseline = 'middle';
       chars.forEach((ch, idx) => {
         const cx = startX + slotWidth * idx + slotWidth / 2;
-        ctx.fillStyle = 'rgba(181, 38, 3, 0.14)';
+        ctx.fillStyle = 'rgba(63, 101, 147, 0.17)';
         ctx.fillText(ch, cx, 120);
         if (idx > 0) {
           const dividerX = startX + slotWidth * idx;
@@ -192,7 +174,7 @@ export default function WritingStudio() {
     } else {
       // Ghost guide character
       ctx.save();
-      ctx.fillStyle = 'rgba(181, 38, 3, 0.14)';
+      ctx.fillStyle = 'rgba(63, 101, 147, 0.17)';
       ctx.font = '800 130px "Plus Jakarta Sans", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -205,7 +187,7 @@ export default function WritingStudio() {
       ctx.save();
       ctx.beginPath();
       ctx.arc(dotX, dotY, 11, 0, Math.PI * 2);
-      ctx.fillStyle = '#10b981';
+      ctx.fillStyle = '#4b7759';
       ctx.fill();
       ctx.lineWidth = 2.5;
       ctx.strokeStyle = '#ffffff';
@@ -237,7 +219,7 @@ export default function WritingStudio() {
   useEffect(() => {
     redraw(strokes);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [strokes, promptIdx, prompt.letter, prompt.word, guide, showWordGhost]);
+  }, [ready, strokes, promptIdx, prompt.letter, prompt.word, guide, showWordGhost]);
 
   const getPoint = (e) => {
     const rect = canvasRef.current.getBoundingClientRect();
@@ -301,14 +283,6 @@ export default function WritingStudio() {
     setResult(null);
   };
 
-  const handleSnapshot = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (localPreview) URL.revokeObjectURL(localPreview);
-    // Kept strictly on device — never uploaded to the server (COPPA zero-PII).
-    setLocalPreview(URL.createObjectURL(file));
-  };
-
   const checkAttempt = async () => {
     if (!hasSomethingToCheck) return;
     const responseSeconds = Math.max(1, Math.min(3600, Math.round((Date.now() - promptShownAtRef.current) / 1000)));
@@ -349,146 +323,43 @@ export default function WritingStudio() {
   };
 
   if (paused) {
+    return <main className="sl-shell"><div className="sl-main"><PausedCard onExit={() => navigate('/parent')} /></div></main>;
+  }
+
+  // Wait for this child's own list, so the first letter never changes under them.
+  if (!ready) {
     return (
-      <main className="sl-shell">
-        <div className="sl-main" style={{ justifyContent: 'center' }}>
-          <section className="sl-calm-card">
-            <Heart size={48} color="#0f766e" aria-hidden="true" />
-            <h1 style={{ margin: 0, fontSize: '2rem', fontWeight: 800 }}>It’s okay to pause.</h1>
-            <p style={{ margin: 0, maxWidth: 440, color: '#115e59', fontWeight: 600 }}>
-              We saved your slate. Grab a grown-up if you’d like a cozy break or a hug.
-            </p>
-            <button type="button" className="sl-btn sl-btn-calm" onClick={() => navigate('/parent')}>
-              Return to Grown-up View
-            </button>
-          </section>
-        </div>
-      </main>
+      <div className="sl-shell">
+        <StudioHeader title="Writing" onBack={() => navigate('/slate')} />
+        <main className="sl-main"><PipSays>Let me find a good one for you…</PipSays></main>
+      </div>
     );
   }
 
-  const stripChars = pickerTab === 'digits' ? DIGIT_CHARS : LETTER_CHARS;
+  const done = Boolean(result?.correct);
+  const spelling = band !== '4-5' || showWordGhost;
+  const pick = (ch) => (
+    <button key={ch} type="button" className="sl-mini-btn" aria-label={`Practice letter ${ch}`} aria-pressed={!showWordGhost && prompt.letter === ch} onClick={() => selectPracticeChar(ch)}>{ch}</button>
+  );
 
   return (
     <div className="sl-shell">
-      <header className="sl-top">
-        <div className="sl-who">
-          <button type="button" className="sl-btn sl-btn-ghost" style={{ minHeight: 44, padding: '8px 14px' }} onClick={() => navigate('/slate')}>
-            <ArrowLeft size={16} aria-hidden="true" /> Studio
-          </button>
-          <div>
-            <strong>Writing Slate</strong>
-            <small>Ages {band} · Drawings stay on device</small>
-          </div>
-        </div>
-      </header>
+      <StudioHeader title="Writing" onBack={() => navigate('/slate')} />
 
       <main className="sl-main">
         <section className="sl-card">
-          <div className="sl-badge-row">
-            <span className="sl-pill sl-pill-hands">
-              {showWordGhost
-                ? `Word spacing: “${prompt.word}”`
-                : prompt.word === prompt.letter
-                  ? `Trace “${prompt.letter}”`
-                  : `Trace “${prompt.letter}” for “${prompt.word}”`}
-            </span>
-            {guide.isReversalRisk && !showWordGhost && (
-              <span className="sl-pill sl-pill-star">Reversal buddy: start at green dot 1</span>
-            )}
-            {result?.reversalDetected && (
-              <span className="sl-pill sl-pill-star">Direction tip: check which side the round part is on!</span>
-            )}
-            {showSpacingPill && (
-              <span className="sl-pill" style={SPACING_PILL_STYLE[spacing.status]} data-testid="spacing-feedback-pill">
-                Spacing: {spacing.tip}
-              </span>
-            )}
-          </div>
-
-          <div
-            aria-label="Practice letter picker"
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 8,
-              padding: '10px 12px',
-              background: 'var(--inset)',
-              borderRadius: 18,
-              border: '1px solid var(--border)',
-            }}
-          >
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-              <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--muted)', marginRight: 2 }}>
-                Practice letter
-              </span>
-              <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#92400e', marginLeft: 4 }}>
-                Reversal buddies:
-              </span>
-              {REVERSAL_BUDDIES.map((ch) => (
-                <button
-                  key={`buddy-${ch}`}
-                  type="button"
-                  aria-label={`Practice reversal buddy ${ch}`}
-                  aria-pressed={!showWordGhost && prompt.letter === ch}
-                  style={MINI_PICK_STYLE(!showWordGhost && prompt.letter === ch, true)}
-                  onClick={() => selectPracticeChar(ch)}
-                >
-                  {ch}
-                </button>
-              ))}
-              <div style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 6, marginLeft: 'auto' }}>
-                <button
-                  type="button"
-                  aria-pressed={pickerTab === 'letters'}
-                  style={MINI_PICK_STYLE(pickerTab === 'letters', false)}
-                  onClick={() => setPickerTab('letters')}
-                >
-                  a–z
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={pickerTab === 'digits'}
-                  style={MINI_PICK_STYLE(pickerTab === 'digits', false)}
-                  onClick={() => setPickerTab('digits')}
-                >
-                  0–9
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={wordSpaceMode}
-                  style={MINI_PICK_STYLE(wordSpaceMode, false)}
-                  onClick={toggleWordSpaceMode}
-                >
-                  Word spacing
-                </button>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-              {stripChars.map((ch) => (
-                <button
-                  key={ch}
-                  type="button"
-                  aria-label={`Practice letter ${ch}`}
-                  aria-pressed={!showWordGhost && prompt.letter === ch}
-                  style={MINI_PICK_STYLE(!showWordGhost && prompt.letter === ch, REVERSAL_BUDDIES.includes(ch))}
-                  onClick={() => selectPracticeChar(ch)}
-                >
-                  {ch}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <p style={{ margin: 0, fontWeight: 700, color: 'var(--muted)' }}>
-            {showWordGhost
-              ? 'Trace each letter softly between the dashed guides, leaving one cozy finger-space!'
-              : prompt.cue}
-          </p>
+          {result ? (
+            <PipSays mood={done ? 'happy' : 'think'} tone={done ? 'good' : 'hint'}>
+              {result.gentleHint}
+              {!done && result.strokeTip && <div>{result.strokeTip}</div>}
+            </PipSays>
+          ) : (
+            <PipSays>{showWordGhost ? 'Trace each letter, and leave a little gap in between.' : prompt.cue}</PipSays>
+          )}
 
           <canvas
             ref={canvasRef}
+            className="sl-pad"
             width={520}
             height={230}
             aria-label={showWordGhost ? `Word spacing pad for ${prompt.word}` : `Tracing pad for letter ${prompt.letter}`}
@@ -496,100 +367,44 @@ export default function WritingStudio() {
             onPointerMove={handleMove}
             onPointerUp={handleUp}
             onPointerCancel={handleUp}
-            style={{
-              width: '100%',
-              maxWidth: 520,
-              touchAction: 'none',
-              background: '#fff',
-              borderRadius: 24,
-              border: '2px solid #e4d1c5',
-              cursor: 'crosshair',
-            }}
           />
+          {wordSpaceMode && spacing.status !== 'insufficient' && <p className="sl-pill" data-testid="spacing-feedback-pill">{spacing.tip}</p>}
 
-          <div className="sl-manip-controls" style={{ alignItems: 'center' }}>
-            {COLORS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                aria-label={`Pick color ${c}`}
-                onClick={() => setColor(c)}
-                style={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: 999,
-                  background: c,
-                  border: color === c ? '4px solid #ffb4a3' : '2px solid #fff',
-                  boxShadow: '0 2px 6px rgba(0,0,0,0.18)',
-                  cursor: 'pointer',
-                }}
-              />
-            ))}
-            <button type="button" className="sl-mini-btn" onClick={handleUndo}>
-              <Undo2 size={15} style={{ display: 'inline', marginRight: 4 }} /> Undo
-            </button>
-            <button type="button" className="sl-mini-btn" onClick={handleClear}>
-              <Eraser size={15} style={{ display: 'inline', marginRight: 4 }} /> Clear
-            </button>
-            <label className="sl-mini-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <ImagePlus size={15} /> Paper preview
-              <input type="file" accept="image/*" onChange={handleSnapshot} hidden />
-            </label>
-            <small style={{ color: 'var(--muted)', fontWeight: 600 }}>
-              Stays on this device only — not uploaded or graded yet
-            </small>
-          </div>
-
-          {localPreview && (
-            <img
-              src={localPreview}
-              alt="Local paper preview (never uploaded)"
-              style={{ maxWidth: 260, borderRadius: 16, border: '2px solid var(--border)' }}
-            />
-          )}
-
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-            <input
-              type="text"
-              className="sl-answer-input"
-              style={{ flex: '1 1 220px' }}
-              aria-label="Spell the word"
-              placeholder={`Type "${prompt.word}"`}
-              value={writtenText}
-              onChange={(e) => { setWrittenText(e.target.value); setResult(null); }}
-            />
-            <button type="button" className="sl-btn sl-btn-primary" disabled={busy || !hasSomethingToCheck} onClick={checkAttempt}>
-              Check my writing
-            </button>
-          </div>
-
-          {!hasSomethingToCheck && (
-            <p style={{ margin: 0, fontWeight: 600, color: 'var(--muted)' }}>
-              {showWordGhost
-                ? 'Now type the word below, then check it!'
-                : 'Trace the letter or spell the word first, then check it!'}
-            </p>
-          )}
-
-          {result && (
-            result.correct ? (
-              <div className="sl-good-box">
-                <CheckCircle2 size={20} style={{ display: 'inline', marginRight: 8 }} aria-hidden="true" />
-                {result.gentleHint}
-                <div style={{ marginTop: 12 }}>
-                  <button type="button" className="sl-btn sl-btn-primary" disabled={busy} onClick={nextLetter}>Next letter</button>
-                </div>
+          {done ? (
+            <button type="button" className="sl-btn sl-btn-primary" disabled={busy} onClick={nextLetter}>Next letter</button>
+          ) : (
+            <>
+              <div className="sl-row sl-center">
+                {PENS.map(([value, name]) => (
+                  <button key={value} type="button" className="sl-pen" aria-label={`${name} pen`} aria-pressed={color === value} style={{ background: value }} onClick={() => setColor(value)} />
+                ))}
+                <button type="button" className="sl-mini-btn" onClick={handleUndo}><Undo2 size={18} aria-hidden="true" /> Undo</button>
+                <button type="button" className="sl-mini-btn" onClick={handleClear}><Eraser size={18} aria-hidden="true" /> Clear</button>
               </div>
-            ) : (
-              <div className="sl-hint-box">
-                <div>{result.gentleHint}</div>
-                {result.strokeTip && <div style={{ marginTop: 6, fontSize: '0.94rem' }}>{result.strokeTip}</div>}
-                <button type="button" className="sl-mini-btn" style={{ marginTop: 10 }} disabled={busy} onClick={nextLetter}>
-                  Try a different one
-                </button>
-              </div>
-            )
+
+              {spelling && (
+                <label className="sl-field">
+                  <span>{showWordGhost ? 'Now type the word' : 'You can type the word too'}</span>
+                  <input type="text" className="sl-answer-input" aria-label="Spell the word" placeholder={`Type "${prompt.word}"`} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={writtenText} onChange={(e) => { setWrittenText(e.target.value); setResult(null); }} />
+                </label>
+              )}
+
+              <button type="button" className="sl-btn sl-btn-primary" disabled={busy || !hasSomethingToCheck} onClick={checkAttempt}>Check my writing</button>
+              {result && <button type="button" className="sl-mini-btn" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={nextLetter}>Try a different one</button>}
+            </>
           )}
+
+          <details className="sl-more">
+            <summary>Choose what to write</summary>
+            <div className="sl-more-body">
+              <div className="sl-row">
+                <button type="button" className="sl-mini-btn" aria-pressed={pickerTab === 'letters'} onClick={() => setPickerTab('letters')}>Letters</button>
+                <button type="button" className="sl-mini-btn" aria-pressed={pickerTab === 'digits'} onClick={() => setPickerTab('digits')}>Numbers</button>
+                <button type="button" className="sl-mini-btn" aria-pressed={wordSpaceMode} onClick={toggleWordSpaceMode}>A whole word</button>
+              </div>
+              <div className="sl-chars">{(pickerTab === 'digits' ? DIGIT_CHARS : [...REVERSAL_BUDDIES, ...LETTER_CHARS.filter((ch) => !REVERSAL_BUDDIES.includes(ch))]).map(pick)}</div>
+            </div>
+          </details>
         </section>
       </main>
     </div>

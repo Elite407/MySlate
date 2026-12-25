@@ -22,8 +22,8 @@ export default function NumberLineSlider({ start = 0, max = 20, onValueChange, o
   return (
     <div className="sl-manip sl-nline" aria-label="Number line">
       <div className="sl-manip-head">
-        <span>Number Line Jumper</span>
-        <span className="sl-pill sl-pill-hands">At {pos} · {hops} {hops === 1 ? 'hop' : 'hops'}</span>
+        <span>Number line</span>
+        <span className="sl-pill">At {pos} · {hops} {hops === 1 ? 'hop' : 'hops'}</span>
       </div>
 
       <div className="sl-nline-track" role="group" aria-label="Number line ticks">

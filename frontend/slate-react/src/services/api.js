@@ -104,6 +104,9 @@ export const authAPI = {
   resetPasswordWithMobileOtp: (data) => api.post('/auth/password-reset/reset-mobile', data),
   logout: () => api.post('/auth/logout'),
   me: () => api.get('/auth/me'),
+  options: () => api.get('/auth/options'),
+  demo: () => api.post('/auth/demo'),
+  confirmConsent: (token) => api.post('/auth/parent-consent/confirm', { token }),
   verifyEmail: (token) => api.get(`/auth/verify-email?token=${token}`),
 };
 
@@ -349,7 +352,15 @@ export const parentAPI = {
   listSafetyEvents: () => api.get('/parent/safety-events'),
   acknowledgeSafetyEvent: (eventId) => api.post(`/parent/safety-events/${eventId}/acknowledge`),
   getSubscription: () => api.get('/parent/subscription'),
-  verifyParentExit: (password) => api.post('/parent/verify-exit', { password }),
+  verifyParentExit: (password, googleIdToken = null) =>
+    api.post('/parent/verify-exit', googleIdToken ? { googleIdToken } : { password }),
+  getConsent: () => api.get('/parent/privacy/consent'),
+  giveConsent: (policyVersion) => api.post('/parent/privacy/consent', { accepted: true, policyVersion }),
+  listStoredChildren: () => api.get('/parent/privacy/children'),
+  exportChild: (childId) => api.get(`/parent/privacy/children/${childId}/export`),
+  deleteChildData: (childId, confirm) => api.post(`/parent/privacy/children/${childId}/delete`, { confirm }),
+  withdrawConsent: (confirm) => api.post('/parent/privacy/withdraw-consent', { confirm }),
+  deleteAccount: (confirm) => api.post('/parent/privacy/delete-account', { confirm }),
 };
 
 // ─── Option B: Isolated Child Studio Session Storage & Client (/slate/*) ────

@@ -86,13 +86,13 @@ export function AuthProvider({ children }) {
         ? { name, email, password, role, ...extra }
         : { name, email, password, role };
       const res = await authAPI.register(payload);
-      const { token: jwt, user: userData, message, verificationLink } = res.data;
+      const { token: jwt, user: userData, message } = res.data;
 
       // For pending instructors, do not auto-login to active dashboard
       if (!deferSession && (role !== 'instructor' || (userData && userData.accountStatus === 'active'))) {
         persistSession(jwt, userData, true);
       }
-      return { success: true, message, user: userData, token: jwt, verificationLink };
+      return { success: true, message, user: userData, token: jwt };
     } catch (err) {
       const msg =
         authErrorMessage(err, 'Registration failed. Please try again.');

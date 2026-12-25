@@ -1,0 +1,36 @@
+/* One calm look for every family screen: cream paper, soft ink, folder colours, and school cursive for
+   headings only. Anything a child has to read or copy stays in the plain body font. */
+.lp, .au, .pr-shell, .sl-shell, .lg {
+  --bg: #f6f1e7; --paper: #fffdf8; --sand: #ebe3d3; --line: #ddd2be; --line-2: #c9bba2;
+  --ink: #2c2a33; --muted: #5d584f;
+  --blue: #3f6593; --blue-dark: #2d4b70; --blue-tint: #e3ebf3;
+  --sage: #4b7759; --sage-dark: #2f5a40; --sage-tint: #e5eee3;
+  --butter: #e9c46f; --butter-dark: #6b4e12; --butter-tint: #faf0d4;
+  --clay: #9b3b2b; --clay-tint: #f7e6e1;
+  --accent: var(--blue); --accent-dark: var(--blue-dark); --tint: var(--blue-tint);
+  --surface: var(--paper); --inset: #faf6ec; --border: var(--line);
+  --script: 'Playwrite IN', 'Segoe Script', cursive;
+  --body: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --lift: 0 1px 2px rgba(68, 58, 38, .05), 0 10px 28px -12px rgba(68, 58, 38, .18);
+  background: var(--bg); color: var(--ink); font-family: var(--body);
+}
+.lp *, .au *, .pr-shell *, .sl-shell *, .lg * { box-sizing: border-box; }
+/* The cursive joins letters with long tails, so words need more air between them. */
+.lp h1, .lp h2, .au h1, .au h2, .pr-shell h1, .pr-gate h2, .sl-shell h1, .sl-title, .lg h1 { word-spacing: .28em; }
+.lp :focus-visible, .au :focus-visible, .pr-shell :focus-visible, .sl-shell :focus-visible, .lg :focus-visible {
+  outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 8px;
+}
+
+.brand { display: inline-flex; align-items: center; gap: 10px; border: 0; padding: 0; background: none; color: inherit; cursor: pointer; text-decoration: none; font: 400 1.15rem/1.6 var(--script); }
+.brand img { width: 34px; height: 34px; }
+
+.pip { display: block; flex: none; overflow: visible; }
+.pip-arm { transform-origin: 16px 66px; }
+.pip-hello .pip-arm { animation: pip-wave 1.8s ease-in-out 2; }
+.pip-happy { animation: pip-hop .5s ease-out 2; }
+@keyframes pip-wave { 50% { transform: rotate(-16deg); } }
+@keyframes pip-hop { 40% { transform: translateY(-8px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .lp *, .au *, .pr-shell *, .sl-shell *, .lg *, .pip { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

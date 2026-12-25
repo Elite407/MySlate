@@ -1,36 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  ArrowRight,
-  Award,
-  CheckCircle2,
-  Heart,
-  LogOut,
-  Mic,
-  PenTool,
-  Sparkles,
-  Star,
-  Sun,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
+import { ArrowRight, BookOpen, Calculator, LogOut, PenLine, Volume2, VolumeX } from 'lucide-react';
 import { clearSlateSession, getSlateSession, slateAPI } from '../../services/api';
+import Pip from '../Pip';
+import { subjectName } from '../subjects';
 import BaseTenBlocks from './BaseTenBlocks';
 import NumberLineSlider from './NumberLineSlider';
 import RegroupingCard, { parseArithmeticExpression } from './RegroupingCard';
 import { canSpeak, isAutoReadOn, setAutoReadOn, speakText, stopSpeaking, toSpokenMath } from './speech';
+import { PausedCard, PipSays, StudioHeader } from './StudioKit';
 import './slate.css';
-
-const AVATAR_EMOJI = {
-  owl: '🦉',
-  fox: '🦊',
-  panda: '🐼',
-  rocket: '🚀',
-  star: '⭐',
-  turtle: '🐢',
-  whale: '🐳',
-  dino: '🦕',
-};
 
 const STICKERS = [
   { key: 'sunbeam', emoji: '🌞', label: 'Sunny Start' },
@@ -158,7 +137,7 @@ export default function SlateStudio() {
     if (view === 'session' && feedback) speakText(feedbackSpeech(feedback, probeResult), rate);
     else if (view === 'session' && question) speakText(questionSpeech(question), rate);
     else if (view === 'rest') speakText('Let’s take a cozy break! You worked really hard today.', rate);
-    else if (view === 'paused') speakText('It’s okay to pause. Grab a grown-up if you’d like a hug or a hand.', rate);
+    else if (view === 'paused') speakText('It’s okay to pause. Take a slow, deep breath. Then find a grown-up you trust for a hug or a chat.', rate);
     else stopSpeaking();
   }, [autoRead, view, question, feedback, probeResult, rate]);
 
@@ -218,7 +197,9 @@ export default function SlateStudio() {
     setErrorMsg('');
     try {
       const targetLength = learner?.ageBand === '4-5' ? 5 : 6;
-      const res = await slateAPI.startSession(courseId, targetLength);
+      // Opening the same slate on two devices at once can clash the first time; trying again settles it.
+      const res = await slateAPI.startSession(courseId, targetLength)
+        .catch((err) => (err.response?.status === 409 ? slateAPI.startSession(courseId, targetLength) : Promise.reject(err)));
       setSession(res.data);
       setCountedDone(0);
       setSummary(null);
@@ -307,28 +288,17 @@ export default function SlateStudio() {
     await fetchNext(session.sessionId);
   };
 
-  if (authState === 'loading') {
-    return (
-      <main className="sl-shell" style={{ alignItems: 'center', justifyContent: 'center' }}>
-        <p style={{ fontSize: '1.2rem', fontWeight: 800 }}>Getting your slate ready…</p>
-      </main>
-    );
-  }
-
-  if (authState === 'locked') {
+  if (authState !== 'ready') {
     return (
       <main className="sl-shell">
-        <div className="sl-main" style={{ justifyContent: 'center' }}>
-          <section className="sl-calm-card">
-            <div style={{ fontSize: '3.2rem' }} aria-hidden="true">🦉</div>
-            <h1 style={{ margin: 0, fontSize: '1.8rem', fontWeight: 800 }}>Ask a grown-up to unlock MySlate</h1>
-            <p style={{ margin: 0, maxWidth: 420, color: 'var(--muted)', fontWeight: 600 }}>
-              A parent opens your learning session from the Family Dashboard so everything stays safe and ad-free.
-            </p>
-            <button type="button" className="sl-btn sl-btn-primary" onClick={() => navigate('/parent')}>
-              Go to Parent Dashboard
-            </button>
-          </section>
+        <div className="sl-main">
+          {authState === 'loading' ? <p style={{ margin: 'auto' }}>Getting your slate ready…</p> : (
+            <section className="sl-calm-card">
+              <Pip mood="rest" size={130} />
+              <h1>Ask a grown-up to open your slate</h1>
+              <button type="button" className="sl-btn sl-btn-primary" onClick={() => navigate('/parent')}>I’m a grown-up</button>
+            </section>
+          )}
         </div>
       </main>
     );
@@ -342,347 +312,162 @@ export default function SlateStudio() {
   const isConfidenceRestore = question?.countsTowardLength === false;
   const needsProbe = Boolean(feedback?.followUpProbe) && !probeResult;
 
+  const right = feedback && (feedback.evaluationStatus === 'CORRECT' || feedback.attemptEvidence === 'SCAFFOLD');
+
   return (
     <div className="sl-shell">
-      {/* Zero external links, zero ads, zero leaderboards */}
-      <header className="sl-top">
-        <div className="sl-who">
-          <div className="sl-avatar" aria-hidden="true">{AVATAR_EMOJI[learner?.avatarKey] || '🦉'}</div>
-          <div>
-            <strong>Hi, {learner?.nickname}!</strong>
-            <small>Ages {learner?.ageBand} · {learner?.dailyGoalMinutes} min today</small>
-          </div>
-        </div>
-
-        <div className="sl-top-right">
-          <span className="sl-chip sl-chip-calm">
-            <Sun size={16} aria-hidden="true" />
-            {rewards.streakDays} day streak
-          </span>
-          <button type="button" className="sl-chip sl-chip-btn" onClick={() => setShowStickers((s) => !s)}>
-            <Star size={16} aria-hidden="true" />
-            {stickerCount(rewards)} stickers
+      <StudioHeader title={view === 'session' ? 'Maths' : `Hi, ${learner?.nickname}!`} onBack={view === 'session' ? () => setView('hub') : null}>
+        {canSpeak() && (
+          <button type="button" className="sl-icon-btn" aria-label="Read everything aloud" aria-pressed={autoRead} onClick={toggleAutoRead}>
+            {autoRead ? <Volume2 size={24} aria-hidden="true" /> : <VolumeX size={24} aria-hidden="true" />}
           </button>
-          {canSpeak() && (
-            <button type="button" className="sl-chip sl-chip-btn" aria-pressed={autoRead} onClick={toggleAutoRead}>
-              {autoRead ? <Volume2 size={16} aria-hidden="true" /> : <VolumeX size={16} aria-hidden="true" />}
-              {autoRead ? 'Reading aloud' : 'Read aloud off'}
-            </button>
-          )}
-          <button type="button" className="sl-btn sl-btn-ghost" style={{ minHeight: 44, padding: '8px 14px', fontSize: '0.88rem' }} onClick={handleExitToParent}>
-            <LogOut size={16} aria-hidden="true" />
-            Grown-up exit
-          </button>
-        </div>
-      </header>
+        )}
+        <button type="button" className="sl-icon-btn" aria-label="Grown-up exit" title="Grown-up exit" onClick={handleExitToParent}><LogOut size={22} aria-hidden="true" /></button>
+      </StudioHeader>
 
       <main className="sl-main">
-        {showStickers && (
-          <section className="sl-card" aria-label="My stickers">
-            <h2 style={{ margin: 0, fontSize: '1.2rem' }}>Your Sticker Book</h2>
-            <div className="sl-stickers">
-              {STICKERS.map((st, i) => {
-                const earned = i < stickerCount(rewards);
-                return (
-                  <div key={st.key} className="sl-sticker" style={{ opacity: earned ? 1 : 0.35 }}>
-                    <span aria-hidden="true" style={{ fontSize: '1.4rem' }}>{st.emoji}</span>
-                    <span>{st.label}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-        {errorMsg && (
-          <div role="alert" className="sl-hint-box">{errorMsg}</div>
-        )}
+        {errorMsg && <div role="alert" className="sl-hint-box">{errorMsg}</div>}
 
         {view === 'hub' && (
-          <section className="sl-card">
-            <h1 style={{ margin: 0, fontSize: 'clamp(1.6rem, 3vw, 2.2rem)', fontWeight: 800 }}>
-              What do you want to play and learn today?
-            </h1>
+          <>
+            <PipSays>What shall we do today?</PipSays>
             <div className="sl-hub-grid">
               {courses.filter((c) => !STUDIO_CATEGORIES.includes(c.category)).map((course) => (
-                <button
-                  key={course.id}
-                  type="button"
-                  className="sl-hub-card"
-                  disabled={busy}
-                  onClick={() => startCourse(course.id)}
-                >
-                  <div className="sl-hub-icon" aria-hidden="true">🧮</div>
-                  <strong style={{ fontSize: '1.2rem' }}>{course.title}</strong>
-                  <span style={{ color: 'var(--muted)', fontSize: '0.94rem', fontWeight: 600 }}>
-                    {course.skillCount} fun skills · Base-10 blocks &amp; number lines
-                  </span>
-                  <span className="sl-pill sl-pill-star" style={{ marginTop: 'auto', alignSelf: 'flex-start' }}>
-                    Play now <ArrowRight size={14} aria-hidden="true" />
-                  </span>
+                <button key={course.id} type="button" className="sl-hub-card" disabled={busy} onClick={() => startCourse(course.id)}>
+                  <Calculator size={44} aria-hidden="true" /><b>{subjectName(course.title)}</b>
                 </button>
               ))}
-
-              <button type="button" className="sl-hub-card" onClick={() => navigate('/slate/reading')}>
-                <div className="sl-hub-icon" aria-hidden="true"><Mic size={28} color="#b52603" /></div>
-                <strong style={{ fontSize: '1.2rem' }}>Reading Coach</strong>
-                <span style={{ color: 'var(--muted)', fontSize: '0.94rem', fontWeight: 600 }}>
-                  Read aloud with friendly phonics cues &amp; word tracking
-                </span>
-              </button>
-
-              <button type="button" className="sl-hub-card" onClick={() => navigate('/slate/writing')}>
-                <div className="sl-hub-icon" aria-hidden="true"><PenTool size={28} color="#b52603" /></div>
-                <strong style={{ fontSize: '1.2rem' }}>Writing Slate</strong>
-                <span style={{ color: 'var(--muted)', fontSize: '0.94rem', fontWeight: 600 }}>
-                  Trace letters &amp; practice spelling on your touch pad
-                </span>
-              </button>
+              <button type="button" className="sl-hub-card is-reading" onClick={() => navigate('/slate/reading')}><BookOpen size={44} aria-hidden="true" /><b>Reading</b></button>
+              <button type="button" className="sl-hub-card is-writing" onClick={() => navigate('/slate/writing')}><PenLine size={44} aria-hidden="true" /><b>Writing</b></button>
             </div>
-          </section>
+            <div className="sl-hub-foot">
+              <span className="sl-chip"><span aria-hidden="true">🌞</span> {rewards.streakDays} day streak</span>
+              <button type="button" className="sl-chip" aria-expanded={showStickers} onClick={() => setShowStickers((v) => !v)}><span aria-hidden="true">⭐</span> {stickerCount(rewards)} stickers</button>
+            </div>
+            {showStickers && (
+              <section className="sl-card" aria-label="My stickers">
+                <div className="sl-stickers">
+                  {STICKERS.map((st, i) => (
+                    <div key={st.key} className={`sl-sticker ${i < stickerCount(rewards) ? '' : 'is-locked'}`}>
+                      <span aria-hidden="true">{st.emoji}</span><span>{st.label}</span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+          </>
         )}
 
         {view === 'session' && question && (
           <section className="sl-card" aria-label="Practice activity">
-            <div className="sl-progress-wrap">
+            <div>
               <div className="sl-progress-meta">
-                <span>
-                  {isConfidenceRestore
-                    ? 'Warm-up star! (Bonus — does not move the bar)'
-                    : `Step ${Math.min(countedDone, targetTotal)} of ${targetTotal}`}
-                </span>
-                <span>{progressPct}%</span>
+                {isConfidenceRestore ? <span className="sl-pill sl-pill-star">Warm-up star</span> : `${Math.min(countedDone, targetTotal)} of ${targetTotal} done`}
               </div>
-              <div
-                className="sl-progress-bar"
-                role="progressbar"
-                aria-valuenow={progressPct}
-                aria-valuemin={0}
-                aria-valuemax={100}
-              >
+              <div className="sl-progress-bar" role="progressbar" aria-label="Questions done" aria-valuenow={progressPct} aria-valuemin={0} aria-valuemax={100}>
                 <i style={{ width: `${progressPct}%` }} />
               </div>
             </div>
 
-            <div className="sl-badge-row">
-              {isConfidenceRestore && (
-                <span className="sl-pill sl-pill-star">
-                  <Star size={14} aria-hidden="true" /> Warm-up star
-                </span>
-              )}
-              {isScaffold && (
-                <span className="sl-pill sl-pill-hands">
-                  <Sparkles size={14} aria-hidden="true" /> Hands-on blocks mode
-                </span>
-              )}
-              {question.remediationMode && !isScaffold && (
-                <span className="sl-pill sl-pill-focus">
-                  Let’s zoom in on {question.isolatedConcept || 'this trick'}
-                </span>
-              )}
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <div className="sl-row">
               <h1 className="sl-question">{question.questionText}</h1>
               {canSpeak() && (
-                <button
-                  type="button"
-                  className="sl-btn sl-btn-ghost"
-                  onClick={() => speakText(feedback ? feedbackSpeech(feedback, probeResult) : questionSpeech(question), rate)}
-                >
-                  <Volume2 size={20} aria-hidden="true" /> {feedback ? 'Hear the hint' : 'Hear it'}
+                <button type="button" className="sl-icon-btn" aria-label={feedback ? 'Hear the hint' : 'Hear it'} onClick={() => speakText(feedback ? feedbackSpeech(feedback, probeResult) : questionSpeech(question), rate)}>
+                  <Volume2 size={24} aria-hidden="true" />
                 </button>
               )}
             </div>
 
-            {/* Step regrouping visual helper for 2-digit carry/borrow */}
-            {expr && !feedback && (
-              <RegroupingCard a={expr.a} op={expr.op} b={expr.b} onInteract={() => setManipulated(true)} />
-            )}
+            {isScaffold && !feedback && <PipSays>Let’s use {pickScaffoldMode(question.questionText) === 'numberline' ? 'the number line' : 'blocks'}. Have a play!</PipSays>}
 
-            {/* Level-3 scaffold manipulative (scaffold: true) */}
+            {expr && !feedback && <RegroupingCard a={expr.a} op={expr.op} b={expr.b} onInteract={() => setManipulated(true)} />}
+
             {isScaffold && !feedback && (
               pickScaffoldMode(question.questionText) === 'numberline' ? (
-                <NumberLineSlider
-                  start={expr?.a || 0}
-                  max={learner?.ageBand === '4-5' ? 20 : 100}
-                  onInteract={() => setManipulated(true)}
-                  onValueChange={(v) => setDraftAnswer(String(v))}
-                />
+                <NumberLineSlider start={expr?.a || 0} max={learner?.ageBand === '4-5' ? 20 : 100} onInteract={() => setManipulated(true)} onValueChange={(v) => setDraftAnswer(String(v))} />
               ) : (
-                <BaseTenBlocks
-                  initialTens={expr ? Math.floor(expr.a / 10) : 1}
-                  initialOnes={expr ? expr.a % 10 : 2}
-                  onInteract={() => setManipulated(true)}
-                  onValueChange={(v) => setDraftAnswer(String(v))}
-                />
+                <BaseTenBlocks initialTens={expr ? Math.floor(expr.a / 10) : 1} initialOnes={expr ? expr.a % 10 : 2} onInteract={() => setManipulated(true)} onValueChange={(v) => setDraftAnswer(String(v))} />
               )
             )}
 
-            {/* Regular MCQ or input when not yet answered */}
             {!feedback && !isScaffold && (
               options.length > 0 ? (
-                <div className="sl-options" role="radiogroup" aria-label="Answer choices">
+                <div className="sl-options" role="group" aria-label="Answer choices">
                   {options.map((opt) => (
-                    <button
-                      key={opt}
-                      type="button"
-                      className={`sl-option ${draftAnswer === opt ? 'is-picked' : ''}`}
-                      onClick={() => { setDraftAnswer(opt); if (autoRead) speakText(toSpokenMath(opt), rate); }}
-                    >
-                      {opt}
-                    </button>
+                    <button key={opt} type="button" aria-pressed={draftAnswer === opt} className={`sl-option ${draftAnswer === opt ? 'is-picked' : ''}`} onClick={() => { setDraftAnswer(opt); if (autoRead) speakText(toSpokenMath(opt), rate); }}>{opt}</button>
                   ))}
                 </div>
               ) : (
-                <input
-                  type="text"
-                  className="sl-answer-input"
-                  aria-label="Your answer"
-                  placeholder="Type your answer here"
-                  value={draftAnswer}
-                  onChange={(e) => setDraftAnswer(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') submitAnswer(); }}
-                />
+                <input type="text" className="sl-answer-input" aria-label="Your answer" placeholder="Your answer" autoComplete="off" value={draftAnswer} onChange={(e) => setDraftAnswer(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') submitAnswer(); }} />
               )
             )}
 
-            {/* Optional manipulative tray even on regular arithmetic questions */}
             {!feedback && !isScaffold && expr && (
-              <details>
-                <summary style={{ cursor: 'pointer', fontWeight: 700, color: 'var(--coral-dark)' }}>
-                  Need blocks to think? Open Base-10 Blocks
-                </summary>
-                <div style={{ marginTop: 10 }}>
-                  <BaseTenBlocks onValueChange={(v) => setDraftAnswer(String(v))} />
-                </div>
+              <details className="sl-more" key={question.questionId}>
+                <summary>Use blocks to help</summary>
+                <BaseTenBlocks onValueChange={(v) => setDraftAnswer(String(v))} />
               </details>
             )}
 
             {!feedback && (
-              <button
-                type="button"
-                className="sl-btn sl-btn-primary"
-                disabled={busy || (isScaffold ? !manipulated : !draftAnswer.trim())}
-                onClick={submitAnswer}
-              >
-                {busy ? 'Checking…' : isScaffold ? 'I tried it with blocks!' : 'Check my answer'}
+              <button type="button" className="sl-btn sl-btn-primary" disabled={busy || (isScaffold ? !manipulated : !draftAnswer.trim())} onClick={submitAnswer}>
+                {busy ? 'Checking…' : isScaffold ? 'I tried it!' : 'Check my answer'}
               </button>
             )}
 
-            {/* Feedback area */}
             {feedback && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                {feedback.evaluationStatus === 'CORRECT' || feedback.attemptEvidence === 'SCAFFOLD' ? (
-                  <div className="sl-good-box">
-                    <CheckCircle2 size={20} style={{ display: 'inline', marginRight: 8 }} aria-hidden="true" />
-                    {feedback.feedback || PRAISE}
+              <>
+                <PipSays mood={right || probeResult ? 'happy' : 'think'} tone={right || probeResult ? 'good' : 'hint'}>
+                  {probeResult
+                    ? probeResult.gentleHint || (probeResult.probeCorrect ? PROBE_RIGHT : PROBE_WRONG)
+                    : right ? feedback.feedback || PRAISE : feedback.gentleHint || feedback.feedback || RETRY}
+                </PipSays>
+
+                {needsProbe ? (
+                  <div className="sl-probe-box">
+                    <strong>Quick detective question!</strong>
+                    <p>{feedback.followUpProbe}</p>
+                    <input type="text" className="sl-answer-input" aria-label="Detective answer" placeholder="Your guess" autoComplete="off" value={probeAnswer} onChange={(e) => setProbeAnswer(e.target.value)} />
+                    <button type="button" className="sl-btn sl-btn-primary" disabled={busy || !probeAnswer.trim()} onClick={submitProbe}>Send my guess</button>
                   </div>
                 ) : (
-                  <div className="sl-hint-box">
-                    {feedback.gentleHint || feedback.feedback || RETRY}
-                  </div>
-                )}
-
-                {/* Disambiguating follow-up probe */}
-                {needsProbe && (
-                  <div className="sl-probe-box" aria-label="Quick detective question">
-                    <strong style={{ fontSize: '1.08rem', color: '#4c1d95' }}>Quick detective question!</strong>
-                    <p style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800 }}>{feedback.followUpProbe}</p>
-                    <input
-                      type="text"
-                      className="sl-answer-input"
-                      aria-label="Detective answer"
-                      placeholder="Your quick guess"
-                      value={probeAnswer}
-                      onChange={(e) => setProbeAnswer(e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      className="sl-btn sl-btn-primary"
-                      disabled={busy || !probeAnswer.trim()}
-                      onClick={submitProbe}
-                    >
-                      Send detective answer
-                    </button>
-                  </div>
-                )}
-
-                {probeResult && (
-                  <div className="sl-good-box">
-                    {probeResult.gentleHint || (probeResult.probeCorrect ? PROBE_RIGHT : PROBE_WRONG)}
-                  </div>
-                )}
-
-                {!needsProbe && (
                   <button type="button" className="sl-btn sl-btn-primary" disabled={busy} onClick={handleNextOrFinish}>
-                    {feedback.sessionCompleted ? 'See my stars!' : 'Next question'}
-                    <ArrowRight size={18} aria-hidden="true" />
+                    {feedback.sessionCompleted ? 'Finish' : 'Next question'} <ArrowRight size={22} aria-hidden="true" />
                   </button>
                 )}
-              </div>
+              </>
             )}
           </section>
         )}
 
-        {/* Calm Fatigue Break screen (restSuggested: true) */}
         {view === 'rest' && (
           <section className="sl-calm-card" aria-label="Cozy break">
-            <div style={{ fontSize: '3.6rem' }} aria-hidden="true">🧸</div>
-            <h1 style={{ margin: 0, fontSize: '2rem', fontWeight: 800 }}>Let’s take a cozy break!</h1>
-            <p style={{ margin: 0, maxWidth: 460, fontSize: '1.08rem', color: '#115e59', fontWeight: 600, lineHeight: 1.55 }}>
-              You worked really hard today, {learner?.nickname}! Stretch your arms up high, grab a sip of water, and come back whenever you feel fresh.
-            </p>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'center' }}>
-              <button type="button" className="sl-btn sl-btn-calm" onClick={() => setView('hub')}>
-                Back to Studio
-              </button>
-              <button type="button" className="sl-btn sl-btn-ghost" onClick={handleExitToParent}>
-                Ask a grown-up
-              </button>
+            <Pip mood="rest" size={140} />
+            <h1>Let’s take a cozy break!</h1>
+            <p>You worked really hard today. Stretch up high, have a drink of water, and come back when you feel fresh.</p>
+            <div className="sl-row sl-center">
+              <button type="button" className="sl-btn sl-btn-primary" onClick={handleExitToParent}>I’m done for today</button>
+              <button type="button" className="sl-btn" onClick={() => setView('hub')}>Keep playing</button>
             </div>
           </section>
         )}
 
-        {/* Calm Distress Pause screen (sessionPaused: true / PAUSED) */}
-        {view === 'paused' && (
-          <section className="sl-calm-card" aria-label="Session paused">
-            <Heart size={48} color="#0f766e" aria-hidden="true" />
-            <h1 style={{ margin: 0, fontSize: '2rem', fontWeight: 800 }}>It’s okay to pause.</h1>
-            <p style={{ margin: 0, maxWidth: 460, fontSize: '1.08rem', color: '#115e59', fontWeight: 600, lineHeight: 1.55 }}>
-              We saved your spot. Take a slow deep breath — and grab a grown-up if you’d like a hug or a hand.
-            </p>
-            <button type="button" className="sl-btn sl-btn-calm" onClick={handleExitToParent}>
-              Return to Grown-up View
-            </button>
-          </section>
-        )}
+        {view === 'paused' && <PausedCard onExit={handleExitToParent} />}
 
-        {/* Session complete summary */}
         {view === 'summary' && (
-          <section className="sl-calm-card" style={{ background: 'var(--surface)', borderColor: '#ffd5c2' }} aria-label="Session complete">
-            <Award size={54} color="#ff5a36" aria-hidden="true" />
-            <h1 style={{ margin: 0, fontSize: '2.1rem', fontWeight: 800 }}>You did it, {learner?.nickname}!</h1>
-            <p style={{ margin: 0, fontSize: '1.08rem', color: 'var(--muted)', fontWeight: 600 }}>
+          <section className="sl-calm-card" aria-label="Session complete">
+            <Pip mood="happy" size={150} />
+            <h1>You did it, {learner?.nickname}!</h1>
+            <p>
               {earnedSticker && 'You earned a new sticker! '}
-              {rewards.streakDays > 1
-                ? `That’s ${rewards.streakDays} days of practice in a row!`
-                : 'Great practice today!'}
+              {rewards.streakDays > 1 ? `That’s ${rewards.streakDays} days of practice in a row!` : 'Great practice today!'}
             </p>
             {summary?.strengthsSummary?.length > 0 && (
-              <div className="sl-badge-row" style={{ justifyContent: 'center' }}>
-                {summary.strengthsSummary.map((s) => (
-                  <span key={s} className="sl-chip sl-chip-calm">{s}</span>
-                ))}
-              </div>
+              <div className="sl-row sl-center">{summary.strengthsSummary.map((text) => <span key={text} className="sl-chip">{text}</span>)}</div>
             )}
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-              <button type="button" className="sl-btn sl-btn-primary" onClick={() => setView('hub')}>
-                Play another round
-              </button>
-              <button type="button" className="sl-btn sl-btn-ghost" onClick={handleExitToParent}>
-                Done for today
-              </button>
+            <div className="sl-row sl-center">
+              <button type="button" className="sl-btn sl-btn-primary" onClick={() => setView('hub')}>Play again</button>
+              <button type="button" className="sl-btn" onClick={handleExitToParent}>I’m done for today</button>
             </div>
           </section>
         )}

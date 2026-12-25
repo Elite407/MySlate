@@ -18,6 +18,8 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
       r.fulfill({ json: [{ id: 55, childNickname: 'Mia', category: 'CHILD_DISTRESS', source: 'TUTOR_INPUT', guidance: 'Check in warmly with Mia.' }] }));
     await page.route('**/api/parent/safety-events/55/acknowledge', (r) =>
       r.fulfill({ json: { id: 55, acknowledged: true } }));
+    await page.route('**/api/parent/privacy/consent', (r) =>
+      r.fulfill({ json: { status: 'GRANTED', policyVersion: '2026-12-25', emailConfirmationRequired: true, grantedAt: '2026-12-25T10:00:00' } }));
     await page.route('**/api/parent/subscription', (r) =>
       r.fulfill({ json: { hasSubscription: false, planCode: 'FAMILY_FREE_PILOT', status: 'PILOT', maxChildren: 4 } }));
     await page.route('**/api/parent/children/100/mastery', (r) =>
@@ -83,7 +85,7 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
 
     await page.getByRole('button', { name: 'Safety alerts' }).click();
     await expect(page.getByText('Check in warmly with Mia.')).toBeVisible();
-    await page.getByRole('button', { name: 'Acknowledge' }).click();
+    await page.getByRole('button', { name: 'I’ve seen this' }).click();
 
     await page.getByRole('button', { name: 'Children' }).click();
     await page.getByRole('button', { name: 'Open Slate' }).click();
@@ -95,7 +97,7 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
     await expect(page.getByText('3 stickers')).toBeVisible();
     // Reading and writing appear once each, as their own studios.
     await expect(page.locator('.sl-hub-card')).toHaveCount(3);
-    await page.getByText('K-3 Arithmetic Foundations').click();
+    await page.locator('.sl-hub-card', { hasText: 'Maths' }).click();
     await expect.poll(() => page.evaluate(() => window.__spoken.at(-1))).toBe('42 minus 17 equals what? Is it 25, or 35?');
 
     // Easy-win item must NOT advance progress bar.
@@ -104,15 +106,15 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
     await page.getByRole('button', { name: 'Check my answer' }).click();
     await expect(page.getByText('Quick detective question!')).toBeVisible();
     await page.getByLabel('Detective answer').fill('7');
-    await page.getByRole('button', { name: 'Send detective answer' }).click();
+    await page.getByRole('button', { name: 'Send my guess' }).click();
     await expect(page.getByText('Nice catch!')).toBeVisible();
     await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
 
     // Level-3 scaffold manipulative submits interactionCompleted -> restSuggested calm break.
     await page.getByRole('button', { name: 'Next question' }).click();
-    await expect(page.getByText('Hands-on blocks mode')).toBeVisible();
-    await page.getByRole('button', { name: '+ 1 cube' }).click();
-    await page.getByRole('button', { name: 'I tried it with blocks!' }).click();
+    await expect(page.getByText('Let’s use blocks. Have a play!')).toBeVisible();
+    await page.getByRole('button', { name: '+ 1', exact: true }).click();
+    await page.getByRole('button', { name: 'I tried it!' }).click();
     await expect(page.getByText('Let’s take a cozy break!')).toBeVisible();
 
     expect(errors).toEqual([]);

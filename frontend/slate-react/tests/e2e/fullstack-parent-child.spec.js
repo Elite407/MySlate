@@ -35,6 +35,11 @@ test.describe('Option B Full-Stack Parent -> Child E2E (no mocks)', () => {
     await page.getByRole('button', { name: 'Create account' }).click();
     await expect(page).toHaveURL(/\/parent/, { timeout: 15_000 });
 
+    // Nothing about a child is saved until the parent consents.
+    await expect(page.getByRole('heading', { name: 'Before your child starts' })).toBeVisible();
+    await page.getByLabel(/I’m the parent or legal guardian/).check();
+    await page.getByRole('button', { name: 'Give consent' }).click();
+
     // 2. Create a child profile with a 4-digit PIN.
     await page.getByRole('button', { name: /Add child/i }).first().click();
     await page.locator('#cf-nick').fill('Mia');
@@ -51,7 +56,7 @@ test.describe('Option B Full-Stack Parent -> Child E2E (no mocks)', () => {
     await expect(page.getByText('Hi, Mia!')).toBeVisible();
 
     // 4. Start K-3 Arithmetic Foundations via UI and submit one real careful answer.
-    await page.getByText('K-3 Arithmetic Foundations').click();
+    await page.locator('.sl-hub-card', { hasText: 'Maths' }).click();
     await expect(page.locator('.sl-question')).toBeVisible();
     await page.waitForTimeout(2300);
     const optionButtons = page.locator('.sl-option');
@@ -134,6 +139,7 @@ test.describe('Option B Full-Stack Parent -> Child E2E (no mocks)', () => {
     const matchWord = hearText.match(/“([^”]+)”/);
     expect(matchWord).toBeTruthy();
     const readWord = matchWord[1];
+    await page.getByText('Type it instead').click();
     await page.getByLabel('Or type what you read').fill(readWord);
     await page.getByRole('button', { name: 'Check word' }).click();
     await expect(page.locator('.sl-good-box')).toBeVisible();
@@ -151,6 +157,7 @@ test.describe('Option B Full-Stack Parent -> Child E2E (no mocks)', () => {
 
     // 8. Trigger a real distress pause and confirm calm pause screen.
     await page.goto(`${BASE_URL}/slate/reading`);
+    await page.getByText('Type it instead').click();
     await page.getByLabel('Or type what you read').fill('Someone at home is hurting me');
     await page.getByRole('button', { name: 'Check word' }).click();
     await expect(page.getByText('It’s okay to pause.')).toBeVisible();
@@ -159,16 +166,21 @@ test.describe('Option B Full-Stack Parent -> Child E2E (no mocks)', () => {
     await page.getByRole('button', { name: 'Return to Grown-up View' }).click();
     await expect(page).toHaveURL(/\/parent/);
 
+    // The grown-up check keeps children out of the dashboard until the parent's password is entered.
+    await expect(page.getByRole('heading', { name: 'Grown-up check' })).toBeVisible();
+    await page.locator('#parent-gate-password').fill(password);
+    await page.getByRole('button', { name: 'Unlock Parent Dashboard' }).click();
+
     await page.locator('.pr-nav').getByRole('button', { name: /Safety alerts/i }).click();
-    await expect(page.getByText('CHILD_DISTRESS')).toBeVisible();
-    await page.getByRole('button', { name: 'Acknowledge' }).click();
+    await expect(page.getByText('Seemed upset')).toBeVisible();
+    await page.getByRole('button', { name: 'I’ve seen this' }).click();
     await expect(page.getByText('All clear')).toBeVisible();
 
     await page.locator('.pr-nav').getByRole('button', { name: 'Progress' }).click();
-    await expect(page.locator('.pr-card h2', { hasText: 'K-3 Arithmetic Foundations' })).toBeVisible();
-    await expect(page.locator('.pr-card h2', { hasText: 'K-3 Reading Foundations' })).toBeVisible();
-    await expect(page.locator('.pr-card h2', { hasText: 'K-3 Writing Foundations' })).toBeVisible();
-    await expect(page.locator('.pr-skill-top', { hasText: /[1-9]\d* tries/ }).first()).toBeVisible();
+    await expect(page.locator('.pr-card h2', { hasText: 'Maths' })).toBeVisible();
+    await expect(page.locator('.pr-card h2', { hasText: 'Reading' })).toBeVisible();
+    await expect(page.locator('.pr-card h2', { hasText: 'Writing' })).toBeVisible();
+    await expect(page.locator('.pr-skill-top', { hasText: /[1-9]\d* tr(y|ies)/ }).first()).toBeVisible();
 
     // Confirm real mastery rows exist for all 3 subjects via parent API (zero mocks).
     const parentToken = await page.evaluate(() => localStorage.getItem('olp_token') || sessionStorage.getItem('olp_token'));
@@ -187,6 +199,13 @@ test.describe('Option B Full-Stack Parent -> Child E2E (no mocks)', () => {
     }
 
     await page.getByRole('button', { name: 'Yes, clear' }).click();
+
+    // 10. The parent permanently deletes the child's information.
+    await page.locator('.pr-nav').getByRole('button', { name: 'Privacy' }).click();
+    await page.locator('.pr-line').getByRole('button', { name: 'Delete' }).click();
+    await page.getByLabel('Type DELETE to confirm').fill('DELETE');
+    await page.getByRole('button', { name: 'Delete permanently' }).click();
+    await expect(page.getByText('We aren’t holding information about any children.')).toBeVisible();
     expect(errors).toEqual([]);
   });
 });
