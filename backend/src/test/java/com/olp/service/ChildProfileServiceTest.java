@@ -65,7 +65,7 @@ class ChildProfileServiceTest {
     @Test
     void createsChildWithDefaultsAndNeverExposesPinHash() {
         ChildProfileResponse res = service.createChild(parent,
-                new ChildProfileRequest("  Mia   Rose ", "6-7", null, null, "1234", null));
+                new ChildProfileRequest("  Mia   Rose ", "6-7", null, null, "1234", null, null));
 
         assertEquals("Mia Rose", res.nickname(), "whitespace is collapsed");
         assertEquals("6-7", res.ageBand());
@@ -82,37 +82,37 @@ class ChildProfileServiceTest {
     @ValueSource(strings = {"Sam99", "mia@x.com", "www.example.com", "9876543210", " ", "", "Abcdefghijklmnopqrstuvwxy", "-Mia", "Mia!"})
     void rejectsNicknamesThatCouldCarryPersonalData(String nickname) {
         assertThrows(IllegalArgumentException.class,
-                () -> service.createChild(parent, new ChildProfileRequest(nickname, "6-7", null, null, null, null)));
+                () -> service.createChild(parent, new ChildProfileRequest(nickname, "6-7", null, null, null, null, null)));
         verify(repo, never()).save(any());
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"Mia", "D'Arcy-Lee", "Zoë", "Ana Maria", "Ishaan"})
     void acceptsOrdinaryNicknames(String nickname) {
-        assertDoesNotThrow(() -> service.createChild(parent, new ChildProfileRequest(nickname, "4-5", null, null, null, null)));
+        assertDoesNotThrow(() -> service.createChild(parent, new ChildProfileRequest(nickname, "4-5", null, null, null, null, null)));
     }
 
     @Test
     void rejectsUnknownAgeBandAvatarGoalAndPinShape() {
-        assertThrows(IllegalArgumentException.class, () -> service.createChild(parent, new ChildProfileRequest("Mia", "6-8", null, null, null, null)));
-        assertThrows(IllegalArgumentException.class, () -> service.createChild(parent, new ChildProfileRequest("Mia", "6-7", "dragon", null, null, null)));
-        assertThrows(IllegalArgumentException.class, () -> service.createChild(parent, new ChildProfileRequest("Mia", "6-7", null, 90, null, null)));
-        assertThrows(IllegalArgumentException.class, () -> service.createChild(parent, new ChildProfileRequest("Mia", "6-7", null, null, "12a4", null)));
-        assertThrows(IllegalArgumentException.class, () -> service.createChild(parent, new ChildProfileRequest("Mia", "6-7", null, null, "12345", null)));
+        assertThrows(IllegalArgumentException.class, () -> service.createChild(parent, new ChildProfileRequest("Mia", "6-8", null, null, null, null, null)));
+        assertThrows(IllegalArgumentException.class, () -> service.createChild(parent, new ChildProfileRequest("Mia", "6-7", "dragon", null, null, null, null)));
+        assertThrows(IllegalArgumentException.class, () -> service.createChild(parent, new ChildProfileRequest("Mia", "6-7", null, 90, null, null, null)));
+        assertThrows(IllegalArgumentException.class, () -> service.createChild(parent, new ChildProfileRequest("Mia", "6-7", null, null, "12a4", null, null)));
+        assertThrows(IllegalArgumentException.class, () -> service.createChild(parent, new ChildProfileRequest("Mia", "6-7", null, null, "12345", null, null)));
     }
 
     @Test
     void capsActiveChildrenPerFamily() {
         when(repo.countActiveByParentId(7)).thenReturn((long) ChildProfileService.MAX_ACTIVE_CHILDREN);
         assertThrows(IllegalStateException.class,
-                () -> service.createChild(parent, new ChildProfileRequest("Mia", "6-7", null, null, null, null)));
+                () -> service.createChild(parent, new ChildProfileRequest("Mia", "6-7", null, null, null, null, null)));
     }
 
     @Test
     void onlyParentsCanManageChildren() {
         User student = new User("Stu", "s@x.test", "hash", "student", "active");
         student.setId(8);
-        ChildProfileRequest req = new ChildProfileRequest("Mia", "6-7", null, null, null, null);
+        ChildProfileRequest req = new ChildProfileRequest("Mia", "6-7", null, null, null, null, null);
         assertThrows(AccessDeniedException.class, () -> service.createChild(student, req));
         assertThrows(AccessDeniedException.class, () -> service.listChildren(student));
         assertThrows(AccessDeniedException.class, () -> service.startChildSession(student, 100, null));
@@ -134,7 +134,7 @@ class ChildProfileServiceTest {
         child.setPinFailedAttempts(3);
 
         ChildProfileResponse res = service.updateChild(parent, 100,
-                new ChildProfileRequest(null, "8-9", "rocket", null, null, true));
+                new ChildProfileRequest(null, "8-9", "rocket", null, null, true, null));
 
         assertEquals("Mia", res.nickname());
         assertEquals("8-9", res.ageBand());
@@ -211,5 +211,14 @@ class ChildProfileServiceTest {
         ChildProfile b = new ChildProfile(parent, "Leo", AgeBand.AGE_4_5);
         when(repo.findActiveByParentId(7)).thenReturn(List.of(a, b));
         assertEquals(List.of("Mia", "Leo"), service.listChildren(parent).stream().map(ChildProfileResponse::nickname).toList());
+    }
+
+    @Test
+    void hintLanguageDefaultsToEnglishAndAcceptsOnlyKnownOnes() {
+        when(repo.save(any(ChildProfile.class))).thenAnswer(inv -> inv.getArgument(0));
+        assertEquals("en", service.createChild(parent, new ChildProfileRequest("Mia", "6-7", null, null, null, null, null)).hintLanguage());
+        assertEquals("gu", service.createChild(parent, new ChildProfileRequest("Mia", "6-7", null, null, null, null, "gu")).hintLanguage());
+        assertThrows(IllegalArgumentException.class,
+                () -> service.createChild(parent, new ChildProfileRequest("Mia", "6-7", null, null, null, null, "xx")));
     }
 }

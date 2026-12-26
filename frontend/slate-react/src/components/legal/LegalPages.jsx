@@ -54,7 +54,7 @@ export function PrivacyPage() {
 
       <h2>What we keep about your child</h2>
       <ul>
-        <li>A nickname made of letters only, an age range (4–5, 6–7 or 8–9), a cartoon picture, a daily goal and, if you set one, a scrambled PIN.</li>
+        <li>A nickname made of letters only, an age range (4–5, 6–7 or 8–9), a cartoon picture, a daily goal, the language you’d like hints in and, if you set one, a scrambled PIN.</li>
         <li>The questions they were asked, their maths answers, whether answers were right, how long they took, and how strong each skill looks.</li>
         <li>Safety alerts: what kind of concern it was, where it happened and when. The alert doesn’t include the words your child used.</li>
       </ul>

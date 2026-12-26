@@ -10,4 +10,5 @@ public record ChildProfileRequest(
         String avatarKey,
         Integer dailyGoalMinutes,
         String pin,
-        Boolean clearPin) {}
+        Boolean clearPin,
+        String hintLanguage) {}

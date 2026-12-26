@@ -35,7 +35,7 @@ Operational checklist for launching, smoke-testing, observing, tuning, and measu
    - `VITE_GOOGLE_CLIENT_ID` (optional; the site also reads it from the backend).
    - `VITE_OPERATOR_NAME` and `VITE_SUPPORT_EMAIL`: shown on `/privacy` and `/terms`. Set both before inviting families.
 
-### B. Neon PostgreSQL & Flyway Migration Check (`V29`)
+### B. Neon PostgreSQL & Flyway Migration Check (`V30`)
 1. Confirm credentials work against Neon (`neondb`) with **no `28P01` auth error**. The backend applies any missing migrations when it starts. **Never run `db/03-seed.sql` on Neon:** it gives the demo parent a well-known password.
 2. Inspect `flyway_schema_history` (read-only query in Neon SQL Editor or `psql`):
    ```sql
@@ -44,7 +44,7 @@ Operational checklist for launching, smoke-testing, observing, tuning, and measu
    ORDER BY installed_rank DESC
    LIMIT 10;
    ```
-   - The latest migration **must** be **`V29` (`weekly parent note`)** with `success = true`, and `V23`, `V24` and `V26` (the K–3 curriculum) must also be `success = true`.
+   - The latest migration **must** be **`V30` (`child hint language`)** with `success = true`, and `V23`, `V24` and `V26` (the K–3 curriculum) must also be `success = true`.
 3. Sanity-check seeded courses and zero-PII constraints:
    ```sql
    SELECT c.title, c.category, COUNT(DISTINCT s.id) AS skills

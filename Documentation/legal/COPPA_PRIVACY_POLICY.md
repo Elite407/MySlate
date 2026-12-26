@@ -19,7 +19,7 @@
 MySlate is a private, 1-on-1 reading, writing, and arithmetic tutor built for children ages **4–9**. Parents and legal guardians own the account. Children never create accounts, never enter an email or phone number, and never see ads or public leaderboards.
 
 **What we do:**
-- Give your child a zero-PII profile: letters-only **nickname**, **age band** (`4-5`, `6-7`, or `8-9`), **avatar**, optional **hashed 4-digit PIN**, and **daily goal minutes** (`5–60`).
+- Give your child a zero-PII profile: letters-only **nickname**, **age band** (`4-5`, `6-7`, or `8-9`), **avatar**, optional **hashed 4-digit PIN**, **daily goal minutes** (`5–60`), and **hint language** (English, Hindi or Gujarati).
 - Track skill progress (`theta`, attempts, accuracy, and spaced-repetition intervals) so the tutor can adjust difficulty and show you strengths and focus areas.
 - Screen typed/transcribed inputs for distress, unsafe words, personal information, and prompt-injection attempts. If triggered, we log **only the alert category and source** — never the child’s raw words — and alert you in `/parent`.
 

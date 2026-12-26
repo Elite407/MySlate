@@ -40,6 +40,7 @@ public class ChildProfileService {
     public static final int MAX_ACTIVE_CHILDREN = 4;
     public static final int MAX_PIN_FAILURES = 5;
     public static final Duration PIN_LOCKOUT = Duration.ofMinutes(5);
+    private static final Set<String> HINT_LANGUAGES = Set.of("en", "hi", "gu");
     public static final Set<String> AVATARS = Set.of("owl", "fox", "panda", "rocket", "star", "turtle", "whale", "dino");
 
     /** Same shape as chk_child_profiles_nickname: a letter, then up to 23 letters, spaces, hyphens or apostrophes. */
@@ -79,6 +80,7 @@ public class ChildProfileService {
         ChildProfile child = new ChildProfile(parent, normalizeNickname(request.nickname()), AgeBand.fromCode(request.ageBand()));
         child.setAvatarKey(request.avatarKey() == null ? "owl" : validateAvatar(request.avatarKey()));
         child.setDailyGoalMinutes(request.dailyGoalMinutes() == null ? 10 : validateGoal(request.dailyGoalMinutes()));
+        if (request.hintLanguage() != null) child.setHintLanguage(validateLanguage(request.hintLanguage()));
         if (request.pin() != null) {
             child.setQuickPinHash(hashPin(request.pin()));
         }
@@ -95,6 +97,7 @@ public class ChildProfileService {
         if (request.ageBand() != null) child.setAgeBand(AgeBand.fromCode(request.ageBand()).code());
         if (request.avatarKey() != null) child.setAvatarKey(validateAvatar(request.avatarKey()));
         if (request.dailyGoalMinutes() != null) child.setDailyGoalMinutes(validateGoal(request.dailyGoalMinutes()));
+        if (request.hintLanguage() != null) child.setHintLanguage(validateLanguage(request.hintLanguage()));
         if (Boolean.TRUE.equals(request.clearPin())) {
             child.setQuickPinHash(null);
             resetPinFailures(child);
@@ -160,7 +163,7 @@ public class ChildProfileService {
                 .filter(c -> Boolean.TRUE.equals(c.getActive()))
                 .orElseThrow(() -> new ResourceNotFoundException("Learner not found"));
         return new SlateLearnerResponse(child.getId(), child.getNickname(), child.getAgeBand(),
-                child.getAvatarKey(), child.getDailyGoalMinutes());
+                child.getAvatarKey(), child.getDailyGoalMinutes(), child.getHintLanguage());
     }
 
     private ChildProfile loadOwnedActive(User parent, Integer childId) {
@@ -193,6 +196,13 @@ public class ChildProfileService {
         return key;
     }
 
+    private static String validateLanguage(String language) {
+        if (!HINT_LANGUAGES.contains(language)) {
+            throw new IllegalArgumentException("Unknown hint language");
+        }
+        return language;
+    }
+
     private static int validateGoal(int minutes) {
         if (minutes < 5 || minutes > 60) {
             throw new IllegalArgumentException("Daily goal must be between 5 and 60 minutes");
@@ -214,6 +224,6 @@ public class ChildProfileService {
 
     static ChildProfileResponse toResponse(ChildProfile c) {
         return new ChildProfileResponse(c.getId(), c.getNickname(), c.getAgeBand(), c.getAvatarKey(),
-                c.getDailyGoalMinutes(), c.hasPin(), Boolean.TRUE.equals(c.getActive()));
+                c.getDailyGoalMinutes(), c.hasPin(), Boolean.TRUE.equals(c.getActive()), c.getHintLanguage());
     }
 }

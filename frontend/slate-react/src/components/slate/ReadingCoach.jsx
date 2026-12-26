@@ -12,6 +12,7 @@ import {
   normalizeReadingPrompt,
   splitIntoPhonemeChunks,
 } from './readingPhonics';
+import HomeHint from './HomeHint';
 import { nextPromptIndex, promptKey } from './promptQueue';
 import { speakText, stopSpeaking } from './speech';
 import { readableStories } from './stories';
@@ -307,6 +308,8 @@ export default function ReadingCoach() {
           {result
             ? <PipSays mood={done ? 'happy' : 'think'} tone={done ? 'good' : 'hint'}>{result.gentleHint}</PipSays>
             : <PipSays>{listening ? 'I’m listening…' : 'Can you read the big word?'}</PipSays>}
+
+          {result && !done && !result.guardrailBlocked && <HomeHint tag={result.misconceptionTag} language={learner?.hintLanguage} rate={getBandPace(band, 'word')} />}
 
           <p className="sl-sentence" aria-label="Sentence to read">
             {tokens.map((token) => (
