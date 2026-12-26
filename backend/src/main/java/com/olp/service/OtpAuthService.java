@@ -13,10 +13,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.util.function.Supplier;
 
 /**
  * Service for OTP-based Authentication and Password Reset.
@@ -46,6 +49,7 @@ public class OtpAuthService {
     @Autowired(required = false)
     private UserSecurityIdentityCache userCache;
     private final TokenBlacklistService tokenBlacklistService;
+    private TransactionTemplate transactions;
     private final SecureRandom secureRandom = new SecureRandom();
 
     @Autowired
@@ -71,11 +75,19 @@ public class OtpAuthService {
         this(tokenRepository, userRepository, passwordEncoder, jwtUtil, emailService, new TokenBlacklistService());
     }
 
+    @Autowired(required = false)
+    public void setTransactionManager(PlatformTransactionManager manager) {
+        this.transactions = new TransactionTemplate(manager);
+    }
+
     // =========================================================================
     // 1. PASSWORD RESET VIA EMAIL OTP
     // =========================================================================
 
-    @Transactional
+    /**
+     * Not one transaction on purpose: the code is saved first, then emailed with no database connection held,
+     * because the email provider can take seconds to answer.
+     */
     public SendOtpResponse sendPasswordResetOtp(String email) {
         String cleanEmail = email.toLowerCase().trim();
 
@@ -91,35 +103,47 @@ public class OtpAuthService {
         SendOtpResponse receipt = new SendOtpResponse(
                 "If your account is eligible, you will receive a reset code valid for " + OTP_EXPIRY_MINUTES + " minutes.",
                 maskEmail(cleanEmail));
+        ResetCode reset = inTransaction(() -> issueResetCode(cleanEmail));
+        if (reset == null) return receipt;
+
+        try {
+            emailService.sendOtpEmail(cleanEmail, reset.user().getName(), reset.code(), "Password Reset", OTP_EXPIRY_MINUTES);
+        } catch (RuntimeException ex) {
+            // Nobody received this code. Left active, it would make the parent wait a minute to ask again.
+            inTransaction(() -> {
+                tokenRepository.invalidateAllForUserAndPurpose(reset.user(), PURPOSE_PASSWORD_RESET);
+                return null;
+            });
+            throw ex;
+        }
+        logOtpDispatch("PASSWORD RESET OTP", cleanEmail);
+        return receipt;
+    }
+
+    private record ResetCode(User user, String code) {}
+
+    /** Saves a new code, or returns null when this address should not get one. */
+    private ResetCode issueResetCode(String cleanEmail) {
         User user = userRepository.findByEmail(cleanEmail).orElse(null);
-        if (user == null || !"active".equalsIgnoreCase(user.getAccountStatus())) return receipt;
+        if (user == null || !"active".equalsIgnoreCase(user.getAccountStatus())) return null;
 
         // One code a minute: the last one still works, and this stops inbox flooding and rapid guessing.
         boolean justSent = tokenRepository.findLatestUnusedByUserAndPurpose(user, PURPOSE_PASSWORD_RESET)
                 .filter(t -> t.getCreatedAt().isAfter(LocalDateTime.now().minusSeconds(RESEND_SECONDS)))
                 .isPresent();
-        if (justSent) return receipt;
+        if (justSent) return null;
 
         // Invalidate previous unused password reset tokens
         tokenRepository.invalidateAllForUserAndPurpose(user, PURPOSE_PASSWORD_RESET);
 
         String otpCode = String.format("%06d", secureRandom.nextInt(1_000_000));
         LocalDateTime now = LocalDateTime.now();
-        TwoFactorToken token = new TwoFactorToken(
-                user,
-                otpCode,
-                now,
-                now.plusMinutes(OTP_EXPIRY_MINUTES),
-                PURPOSE_PASSWORD_RESET
-        );
-        tokenRepository.save(token);
+        tokenRepository.save(new TwoFactorToken(user, otpCode, now, now.plusMinutes(OTP_EXPIRY_MINUTES), PURPOSE_PASSWORD_RESET));
+        return new ResetCode(user, otpCode);
+    }
 
-        logOtpDispatch("PASSWORD RESET OTP", cleanEmail);
-
-        // Send real email to recipient's inbox
-        emailService.sendOtpEmail(cleanEmail, user.getName(), otpCode, "Password Reset", OTP_EXPIRY_MINUTES);
-
-        return receipt;
+    private <T> T inTransaction(Supplier<T> work) {
+        return transactions == null ? work.get() : transactions.execute(status -> work.get());
     }
 
     @Transactional(noRollbackFor = {OtpInvalidException.class, OtpExpiredException.class})
