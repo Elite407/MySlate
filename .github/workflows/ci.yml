@@ -239,6 +239,24 @@ jobs:
           cat render-smoke.log
           exit 1
 
+      - name: Verify db/*.sql matches the Flyway migrations
+        env:
+          PGPASSWORD: postgres
+        run: |
+          # olp_test was built from db/*.sql, olp_render_smoke by the migrations when the JAR started.
+          fingerprint() {
+            psql -v ON_ERROR_STOP=1 -At -h localhost -p 5432 -U postgres -d "$1" -f db/check/schema-fingerprint.sql > "/tmp/$1.txt"
+            test -s "/tmp/$1.txt"
+          }
+          fingerprint olp_test
+          fingerprint olp_render_smoke
+          if ! diff /tmp/olp_test.txt /tmp/olp_render_smoke.txt; then
+            echo "::error::db/*.sql and the Flyway migrations build different schemas (< is db/*.sql, > is the migrations)."
+            echo "The migrations are what production runs. Make db/01-schema.sql and db/02-indexes.sql match them."
+            exit 1
+          fi
+          echo "Both build the same schema: $(wc -l < /tmp/olp_test.txt) definitions."
+
   # ============================================================================
   # 2b. Python AI Microservice & Rule-Table Parity Tests
   # ============================================================================
