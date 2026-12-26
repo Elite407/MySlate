@@ -1,0 +1,56 @@
+name: Render Daytime Keep-Alive (IST)
+
+# Keeps myslate-backend and myslate-ai warm from 09:00 to ~20:05 IST (11 hrs/day).
+# Render Free web services share 750 instance hours/month per workspace;
+# 11h * 2 services * 31 days = ~682 hrs/month (~68h buffer below 750h).
+# Render spins down after 15 min of inactivity, so we ping every 10 min.
+#
+# UTC conversion (IST = UTC+05:30):
+#   03:30-03:50 UTC  =  09:00-09:20 IST
+#   04:00-13:50 UTC  =  09:30-19:20 IST
+#   14:00-14:20 UTC  =  19:30-19:50 IST (last spin-down ~20:05 IST)
+on:
+  schedule:
+    - cron: '30,40,50 3 * * *'
+    - cron: '*/10 4-13 * * *'
+    - cron: '0,10,20 14 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: render-daytime-keep-alive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    name: Ping Render Health Endpoints
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Wake and check myslate-backend and myslate-ai
+        run: |
+          set -u
+          ping_service() {
+            name="$1"
+            url="$2"
+            timeout="$3"
+            out=$(curl -sS -m "$timeout" -o "/tmp/${name}.body" -w "%{http_code} %{time_total}s" "$url" || echo "000 err")
+            echo "$name ($url) -> $out"
+            code="${out%% *}"
+            if [ "$code" != "200" ]; then
+              echo "::warning::$name returned $out"
+              return 1
+            fi
+            return 0
+          }
+
+          ping_service "myslate-backend" "https://myslate-backend.onrender.com/actuator/health" 220 &
+          pid_be=$!
+          ping_service "myslate-ai" "https://myslate-ai.onrender.com/health" 90 &
+          pid_ai=$!
+
+          rc=0
+          wait "$pid_be" || rc=1
+          wait "$pid_ai" || rc=1
+          exit "$rc"
