@@ -6,7 +6,9 @@ import com.olp.exception.AccountStatusException;
 import com.olp.exception.DuplicateEmailException;
 import com.olp.exception.InvalidCredentialsException;
 import com.olp.exception.ResourceNotFoundException;
+import com.olp.exception.TooManyOtpAttemptsException;
 import com.olp.repository.UserRepository;
+import com.olp.security.AttemptLimiter;
 import com.olp.security.JwtUtil;
 import com.olp.security.UserRoles;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,7 +20,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.DigestUtils;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -30,6 +34,10 @@ public class AuthService {
 
     private static final Logger logger = LoggerFactory.getLogger(AuthService.class);
 
+    /** Wrong passwords for one account, whichever address they come from. */
+    private static final AttemptLimiter.Rule PER_ACCOUNT = new AttemptLimiter.Rule("olp:auth:account:", 10, 600_000L);
+
+    private AttemptLimiter attempts;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
@@ -63,6 +71,16 @@ public class AuthService {
             PasswordEncoder passwordEncoder,
             JwtUtil jwtUtil) {
         this(userRepository, passwordEncoder, jwtUtil, new TokenBlacklistService(), null);
+    }
+
+    @Autowired(required = false)
+    public void setAttemptLimiter(AttemptLimiter attempts) {
+        this.attempts = attempts;
+    }
+
+    /** The address itself never goes to Redis. */
+    private static String accountKey(String email) {
+        return DigestUtils.md5DigestAsHex(email.getBytes(StandardCharsets.UTF_8));
     }
 
     public void setPublicApiUrl(String publicApiUrl) {
@@ -143,14 +161,23 @@ public class AuthService {
      * Throws AccountStatusException if account is pending or suspended.
      */
     public AuthResponse login(LoginRequest request) {
+        String cleanEmail = request.getEmail().toLowerCase().trim();
+        // Counted for unknown addresses too, so the limit never reveals who has an account.
+        String account = accountKey(cleanEmail);
+        if (attempts != null && !attempts.allow(PER_ACCOUNT, account)) {
+            throw new TooManyOtpAttemptsException("That’s too many tries for this account. Please wait ten minutes, or sign in with Google.");
+        }
+
         // 1. Look up user by email
-        User user = userRepository.findByEmail(request.getEmail().toLowerCase().trim())
+        User user = userRepository.findByEmail(cleanEmail)
                 .orElseThrow(() -> new InvalidCredentialsException("Invalid email or password"));
 
         // 2. Compare passwords
         if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
             throw new InvalidCredentialsException("Invalid email or password");
         }
+
+        if (attempts != null) attempts.reset(PER_ACCOUNT, account);
 
         // 3. Verify account status
         // ADM-033: Block soft-deleted/anonymized accounts from logging in
