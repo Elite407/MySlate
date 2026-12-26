@@ -6,8 +6,10 @@ import Pip from '../Pip';
 import { subjectName } from '../subjects';
 import BaseTenBlocks from './BaseTenBlocks';
 import NumberLineSlider from './NumberLineSlider';
+import PipIsland from './PipIsland';
 import RegroupingCard, { parseArithmeticExpression } from './RegroupingCard';
 import { canSpeak, isAutoReadOn, setAutoReadOn, speakText, stopSpeaking, toSpokenMath } from './speech';
+import { newlyBuilt } from './islandItems';
 import { PausedCard, PipSays, StudioHeader } from './StudioKit';
 import './slate.css';
 
@@ -87,6 +89,7 @@ export default function SlateStudio() {
   const [session, setSession] = useState(null);
   const [countedDone, setCountedDone] = useState(0);
   const [question, setQuestion] = useState(null);
+  const [island, setIsland] = useState([]);
   const [draftAnswer, setDraftAnswer] = useState('');
   const [manipulated, setManipulated] = useState(false);
   const [feedback, setFeedback] = useState(null); // AdaptiveAnswerResponse
@@ -111,6 +114,16 @@ export default function SlateStudio() {
     }
   }, []);
 
+  /** The island is a treat, not a must: without it, practice carries on. */
+  const loadIsland = useCallback(async () => {
+    try {
+      const res = await slateAPI.island();
+      setIsland(Array.isArray(res.data) ? res.data : []);
+    } catch {
+      // Keep showing what we last knew.
+    }
+  }, []);
+
   const bootstrap = useCallback(async () => {
     const stored = getSlateSession();
     if (!stored?.token) {
@@ -122,12 +135,13 @@ export default function SlateStudio() {
       setLearner(meRes.data);
       setCourses(Array.isArray(courseRes.data) ? courseRes.data : []);
       loadRewards();
+      loadIsland();
       setAuthState('ready');
     } catch {
       clearSlateSession();
       setAuthState('locked');
     }
-  }, [loadRewards]);
+  }, [loadIsland, loadRewards]);
 
   useEffect(() => { bootstrap(); }, [bootstrap]);
 
@@ -138,7 +152,7 @@ export default function SlateStudio() {
     else if (view === 'session' && question) speakText(questionSpeech(question), rate);
     else if (view === 'rest') speakText('Let’s take a cozy break! You worked really hard today.', rate);
     else if (view === 'paused') speakText('It’s okay to pause. Take a slow, deep breath. Then find a grown-up you trust for a hug or a chat.', rate);
-    else stopSpeaking();
+    else if (view !== 'island') stopSpeaking(); // Pip does his own talking there.
   }, [autoRead, view, question, feedback, probeResult, rate]);
 
   useEffect(() => stopSpeaking, []);
@@ -164,10 +178,10 @@ export default function SlateStudio() {
     const done = await slateAPI.completeSession(sessionId);
     setSummary(done.data);
     const before = stickerCount(rewards);
-    const latest = await loadRewards();
+    const [latest] = await Promise.all([loadRewards(), loadIsland()]);
     setEarnedSticker(Boolean(latest) && stickerCount(latest) > before);
     setView('summary');
-  }, [loadRewards, rewards]);
+  }, [loadIsland, loadRewards, rewards]);
 
   const fetchNext = useCallback(async (sessionId) => {
     setBusy(true);
@@ -304,6 +318,7 @@ export default function SlateStudio() {
     );
   }
 
+  const islandNews = newlyBuilt(island, learner?.childProfileId).length > 0;
   const targetTotal = session?.targetLength || 6;
   const progressPct = Math.min(100, Math.round((countedDone / Math.max(1, targetTotal)) * 100));
   const options = parseOptions(question?.optionsJson);
@@ -316,7 +331,7 @@ export default function SlateStudio() {
 
   return (
     <div className="sl-shell">
-      <StudioHeader title={view === 'session' ? 'Maths' : `Hi, ${learner?.nickname}!`} onBack={view === 'session' ? () => setView('hub') : null}>
+      <StudioHeader title={{ session: 'Maths', island: 'Pip’s island' }[view] || `Hi, ${learner?.nickname}!`} onBack={['session', 'island'].includes(view) ? () => setView('hub') : null}>
         {canSpeak() && (
           <button type="button" className="sl-icon-btn" aria-label="Read everything aloud" aria-pressed={autoRead} onClick={toggleAutoRead}>
             {autoRead ? <Volume2 size={24} aria-hidden="true" /> : <VolumeX size={24} aria-hidden="true" />}
@@ -340,6 +355,13 @@ export default function SlateStudio() {
               <button type="button" className="sl-hub-card is-reading" onClick={() => navigate('/slate/reading')}><BookOpen size={44} aria-hidden="true" /><b>Reading</b></button>
               <button type="button" className="sl-hub-card is-writing" onClick={() => navigate('/slate/writing')}><PenLine size={44} aria-hidden="true" /><b>Writing</b></button>
             </div>
+            {island.length > 0 && (
+              <button type="button" className="sl-island-card" onClick={() => setView('island')}>
+                <span style={{ fontSize: '2.6rem' }} aria-hidden="true">🏝️</span>
+                <b>Pip’s island</b>
+                {islandNews && <span className="sl-pill sl-pill-star">Something new!</span>}
+              </button>
+            )}
             <div className="sl-hub-foot">
               <span className="sl-chip"><span aria-hidden="true">🌞</span> {rewards.streakDays} day streak</span>
               <button type="button" className="sl-chip" aria-expanded={showStickers} onClick={() => setShowStickers((v) => !v)}><span aria-hidden="true">⭐</span> {stickerCount(rewards)} stickers</button>
@@ -440,6 +462,8 @@ export default function SlateStudio() {
           </section>
         )}
 
+        {view === 'island' && <PipIsland items={island} childId={learner?.childProfileId} autoRead={autoRead} rate={rate} />}
+
         {view === 'rest' && (
           <section className="sl-calm-card" aria-label="Cozy break">
             <Pip mood="rest" size={140} />
@@ -466,7 +490,8 @@ export default function SlateStudio() {
               <div className="sl-row sl-center">{summary.strengthsSummary.map((text) => <span key={text} className="sl-chip">{text}</span>)}</div>
             )}
             <div className="sl-row sl-center">
-              <button type="button" className="sl-btn sl-btn-primary" onClick={() => setView('hub')}>Play again</button>
+              {islandNews && <button type="button" className="sl-btn sl-btn-primary" onClick={() => setView('island')}>See what’s new on Pip’s island</button>}
+              <button type="button" className={`sl-btn ${islandNews ? '' : 'sl-btn-primary'}`} onClick={() => setView('hub')}>Play again</button>
               <button type="button" className="sl-btn" onClick={handleExitToParent}>I’m done for today</button>
             </div>
           </section>

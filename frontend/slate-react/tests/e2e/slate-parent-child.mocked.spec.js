@@ -54,7 +54,8 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
       }));
     await page.route('**/api/slate/rewards?*', (r) =>
       r.fulfill({ json: { streakDays: 2, practiceDays: 3 } }));
-
+    await page.route('**/api/slate/island', (r) =>
+      r.fulfill({ json: [{ skill: 'counting-to-10', stage: 'BUILT' }, { skill: 'letter-sounds', stage: 'STARTED' }] }));
     await page.route('**/api/slate/sessions', (r) =>
       r.fulfill({ status: 201, json: { sessionId: 500, courseId: 12, targetLength: 4, status: 'IN_PROGRESS' } }));
 
@@ -99,6 +100,14 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
     await expect(page.getByText('Hi, Mia!')).toBeVisible();
     await expect(page.getByText('2 day streak')).toBeVisible();
     await expect(page.getByText('3 stickers')).toBeVisible();
+
+    // The island celebrates what is new once, and explains what built each thing.
+    await expect(page.getByText('Something new!')).toBeVisible();
+    await page.getByRole('button', { name: /Pip’s island/ }).click();
+    await page.getByRole('button', { name: /The stepping stones!/ }).click();
+    await expect(page.getByRole('status')).toHaveText('The stepping stones! You built this by learning to count to 10.');
+    await page.getByRole('button', { name: 'Back to all activities' }).click();
+    await expect(page.getByText('Something new!')).toHaveCount(0);
     // Reading and writing appear once each, as their own studios.
     await expect(page.locator('.sl-hub-card')).toHaveCount(3);
     await page.locator('.sl-hub-card', { hasText: 'Maths' }).click();
