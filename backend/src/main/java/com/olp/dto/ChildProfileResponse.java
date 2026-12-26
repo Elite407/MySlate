@@ -8,4 +8,5 @@ public record ChildProfileResponse(
         String avatarKey,
         Integer dailyGoalMinutes,
         boolean hasPin,
-        boolean active) {}
+        boolean active,
+        String hintLanguage) {}

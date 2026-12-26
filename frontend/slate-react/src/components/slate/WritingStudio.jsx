@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom';
 import { Eraser, Undo2 } from 'lucide-react';
 import { getSlateSession, slateAPI } from '../../services/api';
+import HomeHint from './HomeHint';
 import { nextPromptIndex, promptKey } from './promptQueue';
 import { summarizeStrokes } from './strokeAnalysis';
 import {
@@ -356,6 +357,8 @@ export default function WritingStudio() {
           ) : (
             <PipSays>{showWordGhost ? 'Trace each letter, and leave a little gap in between.' : prompt.cue}</PipSays>
           )}
+
+          {result && !done && !result.guardrailBlocked && <HomeHint tag={result.misconceptionTag} language={learner?.hintLanguage} />}
 
           <canvas
             ref={canvasRef}

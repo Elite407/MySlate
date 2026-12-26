@@ -6,4 +6,5 @@ public record SlateLearnerResponse(
         String nickname,
         String ageBand,
         String avatarKey,
-        Integer dailyGoalMinutes) {}
+        Integer dailyGoalMinutes,
+        String hintLanguage) {}

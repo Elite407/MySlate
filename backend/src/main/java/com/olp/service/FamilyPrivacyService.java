@@ -51,7 +51,7 @@ public class FamilyPrivacyService {
     @Transactional(readOnly = true)
     public Map<String, Object> export(User parent, Integer childId) {
         List<Map<String, Object>> profile = jdbc.queryForList(
-                "SELECT nickname, age_band, avatar_key, daily_goal_minutes, is_active, quick_pin_hash IS NOT NULL AS has_pin, created_at "
+                "SELECT nickname, age_band, avatar_key, daily_goal_minutes, hint_language, is_active, quick_pin_hash IS NOT NULL AS has_pin, created_at "
                         + "FROM child_profiles WHERE id = ? AND parent_id = ?", childId, parent.getId());
         if (profile.isEmpty()) {
             throw new ResourceNotFoundException("Child profile not found");

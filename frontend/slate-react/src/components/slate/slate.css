@@ -70,6 +70,9 @@
 .sl-regroup { position: relative; display: inline-grid; grid-template-columns: 54px 54px; gap: 6px 10px; padding: 18px 24px 18px 34px; border-radius: 18px; background: #fff; font-size: 2rem; font-weight: 700; text-align: center; }
 .sl-regroup small { font-size: .9rem; color: var(--muted); } .sl-regroup-op { position: absolute; left: 12px; bottom: 66px; } .sl-regroup-line { grid-column: 1 / -1; height: 3px; background: var(--ink); } .sl-regroup-borrow { min-height: 26px; font-size: 1.1rem; color: var(--blue); }
 
+/* The hint again, in the language spoken at home */
+.sl-home-hint { display: flex; align-items: center; gap: 14px; padding: 14px 20px; border-radius: 20px; background: var(--sand); font-size: 1.2rem; font-weight: 600; line-height: 1.6; } .sl-home-hint p { flex: 1; }
+
 /* Teach Pip */
 .sl-pip-work { min-width: min(100%, 280px); padding: 18px 28px; display: grid; gap: 6px; justify-items: center; border-radius: 22px; background: #0d9488; color: #fff; border: 6px solid #fbbf24; font-size: 1.4rem; font-weight: 700; }
 .sl-pip-work strong { font-size: 2.6rem; line-height: 1.2; } .sl-pip-work .is-wrong { text-decoration: underline wavy #fecdd3 3px; text-underline-offset: 8px; }

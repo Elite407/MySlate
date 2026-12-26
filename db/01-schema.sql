@@ -2237,3 +2237,8 @@ CREATE TABLE IF NOT EXISTS parent_weekly_notes (
     sent_at    TIMESTAMP NOT NULL DEFAULT NOW(),
     CONSTRAINT uq_parent_weekly_notes_week UNIQUE (parent_id, week_start)
 );
+
+-- V30: the home language a child's hints are also given in. English only unless the parent chooses.
+ALTER TABLE child_profiles ADD COLUMN IF NOT EXISTS hint_language VARCHAR(2) NOT NULL DEFAULT 'en';
+ALTER TABLE child_profiles DROP CONSTRAINT IF EXISTS chk_child_profiles_hint_language;
+ALTER TABLE child_profiles ADD CONSTRAINT chk_child_profiles_hint_language CHECK (hint_language IN ('en', 'hi', 'gu'));

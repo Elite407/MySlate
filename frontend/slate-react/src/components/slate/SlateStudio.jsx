@@ -5,11 +5,13 @@ import { clearSlateSession, getSlateSession, slateAPI } from '../../services/api
 import Pip from '../Pip';
 import { subjectName } from '../subjects';
 import BaseTenBlocks from './BaseTenBlocks';
+import HomeHint from './HomeHint';
 import NumberLineSlider from './NumberLineSlider';
 import PipIsland from './PipIsland';
 import RegroupingCard, { parseArithmeticExpression } from './RegroupingCard';
 import TeachPip from './TeachPip';
-import { canSpeak, isAutoReadOn, setAutoReadOn, speakText, stopSpeaking, toSpokenMath } from './speech';
+import { canSpeak, isAutoReadOn, setAutoReadOn, speakInLanguage, speakText, stopSpeaking, toSpokenMath } from './speech';
+import { homeHint } from './hintTranslations';
 import { newlyBuilt } from './islandItems';
 import { PausedCard, PipSays, StudioHeader } from './StudioKit';
 import './slate.css';
@@ -72,6 +74,13 @@ function feedbackSpeech(feedback, probeResult) {
   return toSpokenMath(feedback.followUpProbe
     ? `${message} Quick detective question! ${feedback.followUpProbe}`
     : message);
+}
+
+/** The mistake to explain in the home language, or null once the child has it right. */
+function hintTag(feedback, probeResult) {
+  if (probeResult) return probeResult.probeCorrect ? null : probeResult.misconceptionTag;
+  const right = !feedback || feedback.evaluationStatus === 'CORRECT' || feedback.attemptEvidence === 'SCAFFOLD';
+  return right || feedback.guardrailBlocked ? null : feedback.misconceptionTag;
 }
 
 export default function SlateStudio() {
@@ -157,15 +166,21 @@ export default function SlateStudio() {
 
   useEffect(() => { bootstrap(); }, [bootstrap]);
 
+  const homeLanguage = learner?.hintLanguage;
+  const speakFeedback = useCallback(() => {
+    speakText(feedbackSpeech(feedback, probeResult), rate);
+    speakInLanguage(homeHint(hintTag(feedback, probeResult), homeLanguage), homeLanguage, rate, { after: true });
+  }, [feedback, probeResult, rate, homeLanguage]);
+
   // Read each new question, hint and calm message aloud: many 4-6 year olds cannot read them yet.
   useEffect(() => {
     if (!autoRead) return;
-    if (view === 'session' && feedback) speakText(feedbackSpeech(feedback, probeResult), rate);
+    if (view === 'session' && feedback) speakFeedback();
     else if (view === 'session' && question) speakText(questionSpeech(question), rate);
     else if (view === 'rest') speakText('Let’s take a cozy break! You worked really hard today.', rate);
     else if (view === 'paused') speakText('It’s okay to pause. Take a slow, deep breath. Then find a grown-up you trust for a hug or a chat.', rate);
     else if (!['island', 'teach'].includes(view)) stopSpeaking(); // Pip does his own talking there.
-  }, [autoRead, view, question, feedback, probeResult, rate]);
+  }, [autoRead, view, question, feedback, speakFeedback, rate]);
 
   useEffect(() => stopSpeaking, []);
 
@@ -411,7 +426,7 @@ export default function SlateStudio() {
             <div className="sl-row">
               <h1 className="sl-question">{question.questionText}</h1>
               {canSpeak() && (
-                <button type="button" className="sl-icon-btn" aria-label={feedback ? 'Hear the hint' : 'Hear it'} onClick={() => speakText(feedback ? feedbackSpeech(feedback, probeResult) : questionSpeech(question), rate)}>
+                <button type="button" className="sl-icon-btn" aria-label={feedback ? 'Hear the hint' : 'Hear it'} onClick={() => (feedback ? speakFeedback() : speakText(questionSpeech(question), rate))}>
                   <Volume2 size={24} aria-hidden="true" />
                 </button>
               )}
@@ -461,6 +476,7 @@ export default function SlateStudio() {
                     ? probeResult.gentleHint || (probeResult.probeCorrect ? PROBE_RIGHT : PROBE_WRONG)
                     : right ? feedback.feedback || PRAISE : feedback.gentleHint || feedback.feedback || RETRY}
                 </PipSays>
+                <HomeHint tag={hintTag(feedback, probeResult)} language={homeLanguage} rate={rate} />
 
                 {needsProbe ? (
                   <div className="sl-probe-box">
