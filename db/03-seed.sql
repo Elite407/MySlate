@@ -1034,7 +1034,7 @@ BEGIN
     END IF;
 END $$;
 
--- Demo family: one parent, three children and two weeks of practice, so every screen has something to show.
+-- Demo family: one parent, three children and a few weeks of practice, so every screen has something to show.
 -- Rebuilt from scratch on each run, which also clears anything visitors changed. Touches only this account.
 -- Run by DemoFamilyService when DEMO_DATA_ENABLED=true, and mirrored at the end of db/03-seed.sql.
 INSERT INTO users (name, email, email_verified, password_hash, role, account_status)
@@ -1068,15 +1068,34 @@ FROM (VALUES
     ('Mia',  'cvc-short-vowels',                  0.550, 10,  9, 0, 5, 4),
     ('Mia',  'silent-e-words',                   -0.120,  6,  3, 1, 0, 0),
     ('Mia',  'letter-tracing-bd',                 0.380,  8,  7, 0, 3, 2),
+    ('Mia',  'number-comparison',                 0.720, 11, 10, 0, 5, 8),
+    ('Mia',  'place-value-tens-ones',             0.120,  9,  6, 0, 1, 1),
+    ('Mia',  'two-digit-addition-regrouping',    -0.050,  8,  4, 1, 0, 1),
+    ('Mia',  'letter-sounds',                     0.850, 13, 13, 0, 8, 10),
+    ('Mia',  'digraphs-sh-th-ch',                 0.180,  7,  5, 0, 2, 2),
+    ('Mia',  'letter-tracing-pq',                 0.330,  8,  6, 0, 2, 4),
+    ('Mia',  'cvc-spelling',                      0.270,  9,  7, 0, 3, 3),
+    ('Mia',  'phonetic-spelling',                -0.300,  6,  2, 2, 0, 1),
     ('Leo',  'counting-to-10',                    0.350,  9,  7, 0, 3, 1),
     ('Leo',  'number-comparison',                -0.200,  5,  2, 1, 0, 1),
     ('Leo',  'letter-sounds',                     0.280,  8,  6, 0, 2, 2),
     ('Leo',  'letter-tracing-bd',                -0.350,  6,  2, 2, 0, 1),
+    ('Leo',  'single-digit-addition',            -0.100,  6,  3, 1, 0, 1),
+    ('Leo',  'cvc-short-vowels',                  0.050,  7,  4, 0, 1, 2),
+    ('Leo',  'letter-tracing-pq',                -0.250,  5,  2, 1, 0, 3),
     ('Zara', 'two-digit-addition-regrouping',     0.880, 15, 14, 0, 7, 5),
     ('Zara', 'multiplication-equal-groups',       0.420, 12,  9, 0, 3, 0),
     ('Zara', 'subtraction-across-zero',          -0.180,  8,  4, 1, 0, 1),
     ('Zara', 'vowel-teams',                       0.500, 11,  9, 0, 4, 2),
-    ('Zara', 'silent-e-spelling',                 0.300,  9,  7, 0, 2, 3)
+    ('Zara', 'silent-e-spelling',                 0.300,  9,  7, 0, 2, 3),
+    ('Zara', 'single-digit-subtraction',          0.950, 14, 14, 0, 9, 12),
+    ('Zara', 'place-value-tens-ones',             0.780, 12, 11, 0, 6, 9),
+    ('Zara', 'two-digit-subtraction-regrouping',  0.400, 11,  8, 0, 3, 5),
+    ('Zara', 'division-equal-sharing',            0.100,  8,  5, 0, 1, 1),
+    ('Zara', 'arithmetic-word-problems',         -0.350,  7,  2, 2, 0, 0),
+    ('Zara', 'reading-fluency',                   0.350,  9,  7, 0, 3, 2),
+    ('Zara', 'digraphs-sh-th-ch',                 0.700, 10,  9, 0, 5, 8),
+    ('Zara', 'phonetic-spelling',                 0.220,  8,  6, 0, 2, 4)
 ) AS v(nickname, slug, theta, attempts, correct, misses, streak, days_ago)
 JOIN users u ON u.email = 'demo.parent@myslate.example'
 JOIN child_profiles c ON c.parent_id = u.id AND c.nickname = v.nickname
@@ -1087,19 +1106,23 @@ INSERT INTO mastery_snapshots
     (child_profile_id, subtopic_id, course_id, theta_before, theta_after, delta_theta, source, response_seconds, created_at)
 SELECT m.child_profile_id, m.subtopic_id, s.course_id,
        m.theta - 0.060 * (d.day + 1), m.theta - 0.060 * d.day, 0.060, 'PRACTICE', 9,
-       NOW() - d.day * INTERVAL '1 day'
+       m.last_seen_at - d.day * INTERVAL '1 day'
 FROM student_subtopic_mastery m
 JOIN child_profiles c ON c.id = m.child_profile_id
 JOIN users u ON u.id = c.parent_id AND u.email = 'demo.parent@myslate.example'
 JOIN subtopics s ON s.id = m.subtopic_id
-JOIN (VALUES ('Mia', 0), ('Mia', 1), ('Mia', 2), ('Mia', 3), ('Mia', 6), ('Leo', 1), ('Leo', 2),
-             ('Zara', 0), ('Zara', 1), ('Zara', 2), ('Zara', 3), ('Zara', 4), ('Zara', 5), ('Zara', 9))
-    AS d(nickname, day) ON d.nickname = c.nickname;
+CROSS JOIN generate_series(0, 5) AS d(day);
 
 INSERT INTO child_safety_events (child_profile_id, category, source, created_at)
-SELECT c.id, 'PERSONAL_INFO', 'WRITING_INPUT', NOW() - INTERVAL '1 day'
-FROM child_profiles c JOIN users u ON u.id = c.parent_id
-WHERE u.email = 'demo.parent@myslate.example' AND c.nickname = 'Leo';
+SELECT c.id, v.category, v.source, NOW() - v.hours_ago * INTERVAL '1 hour'
+FROM (VALUES
+    ('Mia',  'CHILD_DISTRESS',   'TUTOR_INPUT',     5),
+    ('Leo',  'PERSONAL_INFO',    'WRITING_INPUT',  24),
+    ('Zara', 'PROMPT_INJECTION', 'TUTOR_INPUT',    52),
+    ('Zara', 'UNSAFE_CONTENT',   'WRITING_INPUT', 124)
+) AS v(nickname, category, source, hours_ago)
+JOIN users u ON u.email = 'demo.parent@myslate.example'
+JOIN child_profiles c ON c.parent_id = u.id AND c.nickname = v.nickname;
 
 -- A family plan bought through the simulated checkout, with two receipts to look at.
 DELETE FROM family_payments WHERE parent_id = (SELECT id FROM users WHERE email = 'demo.parent@myslate.example');

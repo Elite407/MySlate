@@ -141,7 +141,7 @@ class FamilyPrivacyPostgresIntegrationTest {
         jdbc.execute(sql);
         assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM child_profiles c JOIN users u ON u.id = c.parent_id "
                 + "WHERE u.email = ?", Integer.class, DemoFamilyService.EMAIL));
-        assertEquals(16, jdbc.queryForObject("SELECT COUNT(*) FROM student_subtopic_mastery m JOIN child_profiles c "
+        assertEquals(35, jdbc.queryForObject("SELECT COUNT(*) FROM student_subtopic_mastery m JOIN child_profiles c "
                 + "ON c.id = m.child_profile_id JOIN users u ON u.id = c.parent_id WHERE u.email = ?", Integer.class, DemoFamilyService.EMAIL),
                 "every demo skill still exists in the curriculum");
         assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM family_payments p JOIN family_subscriptions f "
