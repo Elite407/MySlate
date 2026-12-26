@@ -2,7 +2,7 @@ import React, { useEffect, lazy } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import SignInPage from './components/SignInPage';
 import LandingPage from './components/landing/LandingPage';
-import { ConsentConfirmPage, PrivacyPage, TermsPage } from './components/legal/LegalPages';
+import { ConsentConfirmPage, PrivacyPage, StopWeeklyNotePage, TermsPage } from './components/legal/LegalPages';
 import { useAuth } from './context/AuthContext';
 import { authAPI } from './services/api';
 
@@ -118,6 +118,7 @@ export default function App() {
       <Route path="/privacy" element={<PrivacyPage />} />
       <Route path="/terms" element={<TermsPage />} />
       <Route path="/consent/confirm" element={<ConsentConfirmPage />} />
+      <Route path="/weekly-note/stop" element={<StopWeeklyNotePage />} />
 
       <Route path="/dashboard" element={<HomeForRole onLogout={signOut} />} />
 

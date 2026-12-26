@@ -36,6 +36,7 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
           }],
         },
       }));
+    await page.route('**/api/parent/weekly-note', (r) => r.fulfill({ json: { emailEnabled: false, emailAvailable: false, children: [] } }));
     await page.route('**/api/parent/children/100/digest-open', (r) =>
       r.fulfill({ json: { recorded: true, eventType: 'OPENED' } }));
     await page.route('**/api/parent/children/100/session', (r) =>
@@ -53,6 +54,7 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
       }));
     await page.route('**/api/slate/rewards?*', (r) =>
       r.fulfill({ json: { streakDays: 2, practiceDays: 3 } }));
+
     await page.route('**/api/slate/sessions', (r) =>
       r.fulfill({ status: 201, json: { sessionId: 500, courseId: 12, targetLength: 4, status: 'IN_PROGRESS' } }));
 
@@ -120,6 +122,41 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
     await expect(page.getByText('Let’s take a cozy break!')).toBeVisible();
 
     expect(errors).toEqual([]);
+  });
+
+  test('weekly note: parent reads it, turns the email on, and can stop it from the email link', async ({ page }) => {
+    let saved = null;
+    let stopped = null;
+    await page.route('**/api/auth/options', (r) => r.fulfill({ json: { googleClientId: '', demo: false } }));
+    await page.route('**/api/auth/me', (r) => r.fulfill({ json: { id: 7, name: 'Pat Parent', email: 'pat@family.test', role: 'parent' } }));
+    await page.route('**/api/parent/**', (r) => r.fulfill({ json: [] }));
+    await page.route('**/api/parent/children', (r) =>
+      r.fulfill({ json: [{ id: 100, nickname: 'Mia', ageBand: '6-7', avatarKey: 'owl', dailyGoalMinutes: 10, hasPin: false, active: true }] }));
+    await page.route('**/api/parent/privacy/consent', (r) => r.fulfill({ json: { status: 'GRANTED', policyVersion: '2026-12-25' } }));
+    await page.route('**/api/parent/children/100/mastery', (r) => r.fulfill({ json: { courses: [] } }));
+    await page.route('**/api/parent/weekly-note', (r) => r.fulfill({ json: { emailEnabled: false, emailAvailable: true,
+      children: [{ childId: 100, nickname: 'Mia', lines: ['Mia practised on 3 days this week.', 'Try this at home: Count the stairs.'] }] } }));
+    await page.route('**/api/parent/weekly-note/email', (r) => { saved = r.request().postDataJSON(); return r.fulfill({ json: saved }); });
+    await page.route('**/api/auth/weekly-note/stop', (r) => { stopped = r.request().postDataJSON(); return r.fulfill({ json: { message: 'ok' } }); });
+    await page.addInitScript(() => {
+      localStorage.setItem('olp_token', 'parent-jwt');
+      localStorage.setItem('olp_user', JSON.stringify({ id: 7, name: 'Pat Parent', role: 'parent' }));
+    });
+
+    await page.goto(`${BASE_URL}/parent`);
+    await page.getByRole('button', { name: 'Progress' }).click();
+    await expect(page.getByText('Mia practised on 3 days this week.')).toBeVisible();
+    const email = page.getByRole('checkbox', { name: /Email me this note/ });
+    await expect(email).not.toBeChecked();
+    await email.click();
+    await expect(email).toBeChecked();
+    expect(saved).toEqual({ enabled: true });
+
+    await page.goto(`${BASE_URL}/weekly-note/stop?token=abc`);
+    expect(stopped).toBeNull();
+    await page.getByRole('button', { name: 'Stop weekly notes' }).click();
+    await expect(page.getByText('Weekly notes are off')).toBeVisible();
+    expect(stopped).toEqual({ token: 'abc' });
   });
 
   test('sign-in page: Google signs a parent in, and a forgotten password can be replaced', async ({ page }) => {

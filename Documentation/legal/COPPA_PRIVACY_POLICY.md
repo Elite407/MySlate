@@ -94,7 +94,7 @@ When the tutor’s guardrail catches a safety concern (`CHILD_DISTRESS`, `UNSAFE
 | Database | Neon Serverless PostgreSQL | Encrypted parent accounts, zero-PII child profiles, mastery history, category-only safety alerts |
 | Caching / Telemetry | Redis (when configured via `REDIS_URL`) | Aggregate routing counters & rate-limit state |
 | AI Hint Generation | Google Gemini API (Tier-1 fallback only) | De-identified, PII-scrubbed learning context |
-| Email Delivery | Brevo (HTTPS API) | Parent account emails (verification, password reset, consent confirmation, category-only safety alerts) |
+| Email Delivery | Brevo (HTTPS API) | Parent account emails (verification, password reset, consent confirmation, category-only safety alerts). If the parent opts in, a weekly note with the child’s nickname and practice summary; off by default, with a stop link in every note |
 | Browser Speech Recognition | User’s browser/OS vendor (only if child taps mic) | Audio handled by browser Web Speech API |
 
 *Final subprocessor list, regions, and DPA links: `[LEGAL REVIEW REQUIRED]`.*

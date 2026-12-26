@@ -110,5 +110,8 @@ app.consent.email-confirmation=${CONSENT_EMAIL_CONFIRMATION:true}
 app.demo.enabled=${DEMO_DATA_ENABLED:false}
 app.demo.password=${DEMO_PASSWORD:}
 
+# Weekly note to parents who turned it on. Goes out from Sunday 5 pm to Tuesday 8 pm in this time zone.
+app.weekly-note.zone=${WEEKLY_NOTE_ZONE:Asia/Kolkata}
+
 # Family plan checkout. It is a labelled simulation: no card details are asked for and no money moves.
 app.family-plan.simulated-checkout=${SIMULATED_PAYMENTS_ENABLED:true}

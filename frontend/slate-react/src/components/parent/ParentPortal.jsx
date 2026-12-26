@@ -20,6 +20,7 @@ import { subjectName } from '../subjects';
 import ConsentPanel from './ConsentPanel';
 import ParentGateModal from './ParentGateModal';
 import PlanPanel from './PlanPanel';
+import WeeklyNote from './WeeklyNote';
 import PrivacyPanel from './PrivacyPanel';
 import './parent.css';
 
@@ -338,6 +339,7 @@ export default function ParentPortal({ onNavigateHome }) {
               </div>
             )}
             {!selectedChild && <p className="pr-card">Add a child first, and their progress will show here.</p>}
+            {selectedChild && <WeeklyNote childId={selectedChild.id} isDemo={isDemo} />}
             {selectedChild && mastery?.courses?.map((course) => <SubjectProgress key={course.courseId} course={course} name={selectedChild.nickname} />)}
             {selectedChild && mastery && (
               <div className="pr-card pr-card-row">

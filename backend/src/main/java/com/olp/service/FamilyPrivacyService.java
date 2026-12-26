@@ -91,6 +91,8 @@ public class FamilyPrivacyService {
     public void withdrawConsent(User parent, String confirmation) {
         requireConfirmed(confirmation);
         jdbc.update("DELETE FROM child_profiles WHERE parent_id = ?", parent.getId());
+        jdbc.update("DELETE FROM parent_weekly_note_settings WHERE parent_id = ?", parent.getId());
+        jdbc.update("DELETE FROM parent_weekly_notes WHERE parent_id = ?", parent.getId());
         consent.withdraw(parent);
     }
 

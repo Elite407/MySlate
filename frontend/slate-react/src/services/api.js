@@ -101,6 +101,7 @@ export const authAPI = {
   me: () => api.get('/auth/me'),
   options: () => api.get('/auth/options'),
   demo: () => api.post('/auth/demo'),
+  stopWeeklyNote: (token) => api.post('/auth/weekly-note/stop', { token }),
   confirmConsent: (token) => api.post('/auth/parent-consent/confirm', { token }),
   verifyEmail: (token) => api.get(`/auth/verify-email?token=${token}`),
 };
@@ -146,6 +147,8 @@ export const parentAPI = {
     api.get(`/parent/children/${childId}/mastery`, { params: courseId ? { courseId } : undefined }),
   recordDigestOpen: (childId, understood = null) =>
     api.post(`/parent/children/${childId}/digest-open`, understood === null ? {} : { understood }),
+  getWeeklyNote: () => api.get('/parent/weekly-note'),
+  setWeeklyNoteEmail: (enabled) => api.put('/parent/weekly-note/email', { enabled }),
   listSafetyEvents: () => api.get('/parent/safety-events'),
   acknowledgeSafetyEvent: (eventId) => api.post(`/parent/safety-events/${eventId}/acknowledge`),
   getSubscription: () => api.get('/parent/subscription'),
