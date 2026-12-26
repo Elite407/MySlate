@@ -128,6 +128,15 @@ public class EmailService {
      */
     public void sendParentEmail(String toEmail, String name, String subject, String heading,
                                 java.util.List<String> paragraphs, String buttonLabel, String link) {
+        sendParentEmail(toEmail, name, subject, heading, paragraphs, buttonLabel, link, null, null);
+    }
+
+    /** With a small link under the signature, for messages a parent must be able to turn off. */
+    public void sendParentEmail(String toEmail, String name, String subject, String heading,
+                                java.util.List<String> paragraphs, String buttonLabel, String link,
+                                String footerLabel, String footerLink) {
+        String footer = footerLink == null ? "" : "<p style=\"font-size:13px;\"><a href=\"" + escapeHtml(footerLink)
+                + "\" style=\"color:#6d6a63;\">" + escapeHtml(footerLabel) + "</a></p>";
         StringBuilder body = new StringBuilder();
         for (String paragraph : paragraphs) {
             body.append("<p style=\"color:#4a4d57;font-size:15px;line-height:24px;\">").append(escapeHtml(paragraph)).append("</p>");
@@ -143,12 +152,13 @@ public class EmailService {
                       %s
                       <div style="margin:26px 0;"><a href="%s" style="background:#3f6593;color:#ffffff;padding:13px 26px;text-decoration:none;border-radius:999px;font-weight:600;display:inline-block;">%s</a></div>
                       <p style="color:#6d6a63;font-size:13px;">With care,<br>MySlate</p>
+                      %s
                     </td></tr>
                   </table>
                 </body>
                 </html>
                 """.formatted(escapeHtml(heading), escapeHtml(name == null || name.isBlank() ? "there" : name.trim()),
-                body, escapeHtml(link), escapeHtml(buttonLabel));
+                body, escapeHtml(link), escapeHtml(buttonLabel), footer);
         if (!canDeliver()) {
             throw new com.olp.exception.MailDeliveryException("Email delivery is not configured.", false);
         }
@@ -170,8 +180,14 @@ public class EmailService {
     /** Same, for messages that must never interrupt what the family is doing. */
     public boolean trySendParentEmail(String toEmail, String name, String subject, String heading,
                                       java.util.List<String> paragraphs, String buttonLabel, String link) {
+        return trySendParentEmail(toEmail, name, subject, heading, paragraphs, buttonLabel, link, null, null);
+    }
+
+    public boolean trySendParentEmail(String toEmail, String name, String subject, String heading,
+                                      java.util.List<String> paragraphs, String buttonLabel, String link,
+                                      String footerLabel, String footerLink) {
         try {
-            sendParentEmail(toEmail, name, subject, heading, paragraphs, buttonLabel, link);
+            sendParentEmail(toEmail, name, subject, heading, paragraphs, buttonLabel, link, footerLabel, footerLink);
             return true;
         } catch (RuntimeException e) {
             log.error("[EmailService] Parent email could not be sent: {}", e.getMessage());
