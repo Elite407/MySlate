@@ -108,14 +108,14 @@ class PilotTelemetryPostgresIntegrationTest {
                 jdbc.update("INSERT INTO parent_digest_events (parent_id, child_profile_id, event_type, understood) VALUES (?, ?, 'COMPREHENSION_CHECK', FALSE)",
                         parentId, childOldChurned);
 
-                // AI token usage: child usage = 1,000,000 tokens ($0.30); legacy adult = 5,000,000 tokens (must NOT leak!).
+                // AI token usage: child usage = 1,000,000 tokens ($0.30); usage without a child = 5,000,000 tokens (must NOT leak!).
                 jdbc.update(
                         "INSERT INTO ai_token_usage (user_id, child_profile_id, feature, provider, prompt_tokens, completion_tokens, used_byok) "
                                 + "VALUES (?, ?, 'K3_CHILD_DIAGNOSIS', 'GEMINI', 600000, 400000, FALSE)",
                         parentId, childOldReturned);
                 jdbc.update(
                         "INSERT INTO ai_token_usage (user_id, child_profile_id, feature, provider, prompt_tokens, completion_tokens, used_byok) "
-                                + "VALUES (?, NULL, 'LEGACY_TUTOR', 'GEMINI', 3000000, 2000000, FALSE)",
+                                + "VALUES (?, NULL, 'NO_CHILD', 'GEMINI', 3000000, 2000000, FALSE)",
                         parentId);
 
                 assertTrue(new SlateRewardsController(jdbc)
@@ -144,7 +144,6 @@ class PilotTelemetryPostgresIntegrationTest {
                 assertEquals(0.3333, out.get("parentDigestOpenRate"));
                 assertEquals(0.5, out.get("parentDigestComprehensionRate"));
                 assertEquals(1_000_000L, out.get("childAiTokens30d"));
-                assertEquals(5_000_000L, out.get("legacyStudentAiTokens30d"));
                 assertEquals(0.3, out.get("childAiCostUsd30d"));
                 assertEquals(0.1, out.get("childAiCostPerActiveChildUsd"));
             } finally {

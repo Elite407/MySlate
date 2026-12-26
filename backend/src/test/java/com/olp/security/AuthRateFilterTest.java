@@ -47,11 +47,6 @@ class AuthRateFilterTest {
                 "/api/auth/login",
                 "/api/auth/register",
                 "/api/auth/google",
-                "/api/auth/student-phone/send",
-                "/api/auth/password-reset/send-mobile-otp",
-                "/api/auth/password-reset/reset-mobile",
-                "/api/auth/otp/verify",
-                "/api/auth/register/send-otp",
                 "/api/auth/password-reset/send-otp",
                 "/api/auth/password-reset/request",
                 "/api/auth/password-reset/confirm",
@@ -64,7 +59,7 @@ class AuthRateFilterTest {
             assertFalse(filter.shouldNotFilter(req), "Expected filter to apply to " + path);
         }
 
-        // -otp suffix outside /api/auth/register/ is not matched
+        // An -otp suffix alone is not matched
         MockHttpServletRequest otherOtp = new MockHttpServletRequest("POST", "/api/other/send-otp");
         assertTrue(filter.shouldNotFilter(otherOtp));
     }
@@ -75,7 +70,7 @@ class AuthRateFilterTest {
         ReflectionTestUtils.setField(filter, "trustedProxy", "10.0.0.0/8");
 
         // Trusted proxy uses validated X-Real-IP and allows count == 30 boundary
-        MockHttpServletRequest trustedReq = new MockHttpServletRequest("POST", "/api/auth/otp/send");
+        MockHttpServletRequest trustedReq = new MockHttpServletRequest("POST", "/api/auth/password-reset/send-otp");
         trustedReq.setRemoteAddr("10.1.2.3");
         trustedReq.addHeader("X-Real-IP", "203.0.113.5");
         MockHttpServletResponse okResp = new MockHttpServletResponse();
@@ -95,7 +90,7 @@ class AuthRateFilterTest {
         verifyNoMoreInteractions(chain);
 
         // Untrusted remoteAddr ignores X-Real-IP; null Redis result also returns 429
-        MockHttpServletRequest untrustedReq = new MockHttpServletRequest("POST", "/api/auth/otp/send");
+        MockHttpServletRequest untrustedReq = new MockHttpServletRequest("POST", "/api/auth/password-reset/send-otp");
         untrustedReq.setRemoteAddr("192.168.1.9");
         untrustedReq.addHeader("X-Real-IP", "203.0.113.5");
         MockHttpServletResponse nullCountResp = new MockHttpServletResponse();
@@ -115,7 +110,7 @@ class AuthRateFilterTest {
         FilterChain localChain = mock(FilterChain.class);
 
         for (int i = 0; i < 30; i++) {
-            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/auth/otp/send");
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/auth/password-reset/send-otp");
             req.setRemoteAddr("10.0.0.1");
             MockHttpServletResponse res = new MockHttpServletResponse();
             localFilter.doFilter(req, res, localChain);
@@ -123,7 +118,7 @@ class AuthRateFilterTest {
         }
         verify(localChain, times(30)).doFilter(any(), any());
 
-        MockHttpServletRequest blockedReq = new MockHttpServletRequest("POST", "/api/auth/otp/send");
+        MockHttpServletRequest blockedReq = new MockHttpServletRequest("POST", "/api/auth/password-reset/send-otp");
         blockedReq.setRemoteAddr("10.0.0.1");
         MockHttpServletResponse blockedRes = new MockHttpServletResponse();
         localFilter.doFilter(blockedReq, blockedRes, localChain);

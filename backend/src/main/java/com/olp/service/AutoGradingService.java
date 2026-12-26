@@ -3,9 +3,7 @@ package com.olp.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.olp.dto.GradingPolicy;
-import com.olp.dto.QuestionAnswerSubmission;
 import com.olp.dto.QuestionEvaluationResult;
-import com.olp.dto.QuizEvaluationSummary;
 import com.olp.entity.*;
 import org.springframework.stereotype.Service;
 
@@ -57,119 +55,6 @@ public class AutoGradingService {
         );
     }
 
-    public QuestionEvaluationResult evaluateQuizQuestion(QuizQuestion quizQuestion, String submittedAnswer) {
-        return evaluateQuizQuestion(quizQuestion, submittedAnswer, GradingPolicy.defaultPolicy());
-    }
-
-    public QuestionEvaluationResult evaluateQuizQuestion(QuizQuestion quizQuestion, String submittedAnswer, GradingPolicy policy) {
-        if (quizQuestion == null || quizQuestion.getQuestion() == null) {
-            return new QuestionEvaluationResult(
-                    null, null, EvaluationStatus.INVALID_SUBMISSION,
-                    BigDecimal.ZERO, BigDecimal.ZERO, submittedAnswer, null, null,
-                    "Quiz question cannot be null", false);
-        }
-
-        Question question = quizQuestion.getQuestion();
-        BigDecimal maxMarks = quizQuestion.getMarks() != null ? quizQuestion.getMarks() : question.getDefaultMarks();
-        if (maxMarks == null) {
-            maxMarks = BigDecimal.ONE;
-        }
-
-        BigDecimal negativeMarks = quizQuestion.getNegativeMarks() != null
-                ? quizQuestion.getNegativeMarks()
-                : question.getNegativeMarks();
-        if (negativeMarks == null) {
-            negativeMarks = BigDecimal.ZERO;
-        }
-
-        BigDecimal tolerance = resolveTolerance(question.getNumericalTolerance(), policy);
-
-        return evaluateInternal(
-                question.getId(),
-                question.getQuestionType(),
-                question.getCorrectAnswer(),
-                maxMarks,
-                negativeMarks,
-                tolerance,
-                question.getGradingRubric(),
-                submittedAnswer,
-                policy
-        );
-    }
-
-    // =========================================================================
-    // QUIZ SUBMISSION EVALUATION
-    // =========================================================================
-
-    public QuizEvaluationSummary evaluateQuizSubmission(Quiz quiz,
-                                                        List<QuizQuestion> quizQuestions,
-                                                        List<QuestionAnswerSubmission> submissions,
-                                                        GradingPolicy customPolicy) {
-        GradingPolicy policy = customPolicy != null ? customPolicy : GradingPolicy.defaultPolicy();
-        Map<Integer, String> answersByQuestionId = new LinkedHashMap<>();
-
-        if (submissions != null) {
-            for (QuestionAnswerSubmission sub : submissions) {
-                if (sub != null && sub.getQuestionId() != null) {
-                    String ans = sub.getAnswer();
-                    if ((ans == null || ans.trim().isEmpty()) && sub.getSelectedOptions() != null && !sub.getSelectedOptions().isEmpty()) {
-                        ans = toJson(sub.getSelectedOptions());
-                    }
-                    answersByQuestionId.put(sub.getQuestionId(), ans);
-                }
-            }
-        }
-
-        QuizEvaluationSummary summary = new QuizEvaluationSummary();
-        if (quiz != null) {
-            summary.setQuizId(quiz.getId());
-            summary.setPassingMarks(quiz.getPassingMarks());
-        }
-
-        List<QuizQuestion> safeQuestions = quizQuestions != null ? quizQuestions : List.of();
-        BigDecimal totalAwarded = BigDecimal.ZERO;
-        BigDecimal totalMax = BigDecimal.ZERO;
-        int correctCount = 0;
-        int incorrectCount = 0;
-        int partiallyCorrectCount = 0;
-        int manualGradingCount = 0;
-        int unansweredCount = 0;
-        List<QuestionEvaluationResult> results = new ArrayList<>(safeQuestions.size());
-
-        for (QuizQuestion qq : safeQuestions) {
-            String answer = answersByQuestionId.get(qq.getQuestion().getId());
-            QuestionEvaluationResult res = evaluateQuizQuestion(qq, answer, policy);
-            results.add(res);
-
-            totalAwarded = totalAwarded.add(res.getAwardedMarks());
-            totalMax = totalMax.add(res.getMaxMarks());
-
-            switch (res.getStatus()) {
-                case CORRECT -> correctCount++;
-                case INCORRECT -> incorrectCount++;
-                case PARTIALLY_CORRECT -> partiallyCorrectCount++;
-                case MANUAL_GRADING_REQUIRED -> manualGradingCount++;
-                case UNANSWERED -> unansweredCount++;
-                case INVALID_SUBMISSION -> incorrectCount++;
-            }
-        }
-
-        summary.setTotalAwardedMarks(totalAwarded.setScale(2, RoundingMode.HALF_UP));
-        summary.setTotalMaxMarks(totalMax.setScale(2, RoundingMode.HALF_UP));
-        summary.setCorrectCount(correctCount);
-        summary.setIncorrectCount(incorrectCount);
-        summary.setPartiallyCorrectCount(partiallyCorrectCount);
-        summary.setManualGradingCount(manualGradingCount);
-        summary.setUnansweredCount(unansweredCount);
-        summary.setResults(results);
-
-        if (summary.getPassingMarks() != null) {
-            summary.setPassed(totalAwarded.compareTo(summary.getPassingMarks()) >= 0);
-        }
-
-        return summary;
-    }
-
     // =========================================================================
     // CORE DETERMINISTIC EVALUATOR PER QUESTION TYPE
     // =========================================================================
@@ -196,7 +81,7 @@ public class AutoGradingService {
         if (questionType == QuestionType.DESCRIPTIVE) {
             String feedback = rubric != null && !rubric.trim().isEmpty()
                     ? "Submission marked for manual grading (Rubric: " + rubric.trim() + ")"
-                    : "Submission marked for manual grading by instructor";
+                    : "Submission marked for manual grading";
             return new QuestionEvaluationResult(
                     questionId, questionType, EvaluationStatus.MANUAL_GRADING_REQUIRED,
                     BigDecimal.ZERO, maxMarks, trimmedSubmission, null, null,

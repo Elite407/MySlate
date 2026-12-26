@@ -58,7 +58,7 @@ public class AuthController {
     /**
      * GET /api/auth/verify-email?token=...
      * Public — no token header required.
-     * FR-I01: Validates instructor email verification link.
+     * FR-I01: Validates an email verification link.
      */
     @GetMapping("/verify-email")
     public ResponseEntity<ApiResponse> verifyEmail(@RequestParam("token") String token) {

@@ -151,13 +151,10 @@ public class PilotTelemetryController {
         long compTotal = toLong(comp.get("total_resp"));
         long compOk = toLong(comp.get("ok_resp"));
 
-        // Child AI usage isolated from legacy adult student tools.
+        // Child AI usage.
         long childAiTokens30d = queryLong(
                 "SELECT COALESCE(SUM(prompt_tokens + completion_tokens), 0) FROM ai_token_usage "
                         + "WHERE child_profile_id IS NOT NULL AND created_at >= NOW() - INTERVAL '30 days'");
-        long legacyStudentAiTokens30d = queryLong(
-                "SELECT COALESCE(SUM(prompt_tokens + completion_tokens), 0) FROM ai_token_usage "
-                        + "WHERE child_profile_id IS NULL AND created_at >= NOW() - INTERVAL '30 days'");
 
         double childAiCostUsd30d = round4(childAiTokens30d * GEMINI_FLASH_EST_USD_PER_TOKEN);
         Double childAiCostPerActiveChildUsd = activeChildren == 0
@@ -197,7 +194,6 @@ public class PilotTelemetryController {
         out.put("childAiTokens30d", childAiTokens30d);
         out.put("childAiCostUsd30d", childAiCostUsd30d);
         out.put("childAiCostPerActiveChildUsd", childAiCostPerActiveChildUsd);
-        out.put("legacyStudentAiTokens30d", legacyStudentAiTokens30d);
         out.put("metricDefinitions", definitions());
         return out;
     }

@@ -84,10 +84,6 @@ services:
           type: web
           name: olp-ai-service
           envVarKey: AI_SERVICE_SECRET
-      - key: SUPABASE_URL
-        sync: false
-      - key: SUPABASE_PUBLISHABLE_KEY
-        sync: false
       - key: PORT
         value: "8080"
 

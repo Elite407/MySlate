@@ -10,9 +10,6 @@ import java.util.Map;
 /**
  * Every tunable constant of the K-3 adaptive engine (Phase 3.5 Step 3), in one place so {@code eval/}
  * can sweep them through {@code app.k3.*} properties without a code change.
- *
- * <p>A learner with no age band is a legacy LMS student. They keep the pre-K-3 behaviour: flat
- * prior, {@link #legacyPStar}, and a {@link #legacyHalfLifeCapDays} spacing ceiling.
  */
 @Component
 @ConfigurationProperties(prefix = "app.k3")
@@ -25,7 +22,6 @@ public class K3TuningProperties {
     private Map<String, Double> bandOffset = new HashMap<>(Map.of("4-5", -0.60, "6-7", 0.00, "8-9", 0.40));
     private double depthPenalty = 0.35;
     private Map<String, Double> pStar = new HashMap<>(Map.of("4-5", 0.85, "6-7", 0.80, "8-9", 0.75));
-    private double legacyPStar = 0.70;
     /** Penalty per unit of probability below / above the target: too hard hurts less than too easy. */
     private double underTargetPenalty = 0.6;
     private double overTargetPenalty = 1.4;
@@ -60,7 +56,6 @@ public class K3TuningProperties {
     private double missRecallWeight = 0.3;
     private double minHalfLifeDays = 0.5;
     private Map<String, Double> halfLifeCapDays = new HashMap<>(Map.of("4-5", 30.0, "6-7", 60.0, "8-9", 90.0));
-    private double legacyHalfLifeCapDays = 365.0;
 
     // ---- 3.6 remediation ladder ----------------------------------------------------------------
     /** Careful misses inside one ladder level before stepping down a level. */
@@ -70,9 +65,8 @@ public class K3TuningProperties {
 
     // ---- derived helpers -------------------------------------------------------------------------
 
-    /** θ₀ for a child in {@code childBand} on a skill taught at {@code skillBand}; 0 for legacy learners. */
+    /** θ₀ for a child in {@code childBand} on a skill taught at {@code skillBand}. */
     public double initialTheta(String childBand, String skillBand) {
-        if (childBand == null) return 0.0;
         double offset = bandOffset.getOrDefault(childBand, 0.0);
         return offset - depthPenalty * depthAboveChild(childBand, skillBand);
     }
@@ -87,7 +81,7 @@ public class K3TuningProperties {
     }
 
     public double targetP(String childBand) {
-        return childBand == null ? legacyPStar : pStar.getOrDefault(childBand, legacyPStar);
+        return pStar.getOrDefault(childBand, 0.80);
     }
 
     /** Asymmetric information gain: 1 at the target, falling faster on the too-easy side. */
@@ -97,7 +91,7 @@ public class K3TuningProperties {
     }
 
     public double halfLifeCap(String childBand) {
-        return childBand == null ? legacyHalfLifeCapDays : halfLifeCapDays.getOrDefault(childBand, legacyHalfLifeCapDays);
+        return halfLifeCapDays.getOrDefault(childBand, 60.0);
     }
 
     // ---- getters / setters (property binding) --------------------------------------------------
@@ -108,8 +102,6 @@ public class K3TuningProperties {
     public void setDepthPenalty(double depthPenalty) { this.depthPenalty = depthPenalty; }
     public Map<String, Double> getPStar() { return pStar; }
     public void setPStar(Map<String, Double> pStar) { this.pStar = pStar; }
-    public double getLegacyPStar() { return legacyPStar; }
-    public void setLegacyPStar(double legacyPStar) { this.legacyPStar = legacyPStar; }
     public double getUnderTargetPenalty() { return underTargetPenalty; }
     public void setUnderTargetPenalty(double underTargetPenalty) { this.underTargetPenalty = underTargetPenalty; }
     public double getOverTargetPenalty() { return overTargetPenalty; }
@@ -158,8 +150,6 @@ public class K3TuningProperties {
     public void setMinHalfLifeDays(double minHalfLifeDays) { this.minHalfLifeDays = minHalfLifeDays; }
     public Map<String, Double> getHalfLifeCapDays() { return halfLifeCapDays; }
     public void setHalfLifeCapDays(Map<String, Double> halfLifeCapDays) { this.halfLifeCapDays = halfLifeCapDays; }
-    public double getLegacyHalfLifeCapDays() { return legacyHalfLifeCapDays; }
-    public void setLegacyHalfLifeCapDays(double legacyHalfLifeCapDays) { this.legacyHalfLifeCapDays = legacyHalfLifeCapDays; }
     public int getLadderStepDownMisses() { return ladderStepDownMisses; }
     public void setLadderStepDownMisses(int ladderStepDownMisses) { this.ladderStepDownMisses = ladderStepDownMisses; }
     public int getConfidenceRestoreAfterMisses() { return confidenceRestoreAfterMisses; }

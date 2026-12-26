@@ -160,18 +160,6 @@ jobs:
           PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d olp_test -f db/02-indexes.sql
           echo "Applying 03-seed.sql..."
           PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d olp_test -f db/03-seed.sql
-          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d olp_test -f db/04-payment-schema.sql
-          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d olp_test -f db/migrations/20261110-payment-claims.sql
-          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d olp_test -f db/migrations/20261110-payment-hardening.sql
-          PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d olp_test -f db/migrations/20261111-payment-completion.sql
-          if [ -f db/phase1-student-exams.sql ]; then
-            echo "Applying Phase 1 student exam schema..."
-            PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d olp_test -f db/phase1-student-exams.sql
-          fi
-          if [ -f db/04-student-study-schedule.sql ]; then
-            echo "Applying Phase 4 student study schedule schema..."
-            PGPASSWORD=postgres psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U postgres -d olp_test -f db/04-student-study-schedule.sql
-          fi
           echo "PostgreSQL schema successfully initialized."
 
       - name: Verify shared K-3 rule table has not drifted
@@ -192,14 +180,7 @@ jobs:
           SPRING_DATASOURCE_PASSWORD: postgres
           JWT_SECRET: dGVzdC1qd3Qtc2VjcmV0LWZvci1jaS1waXBlbGluZS12YWxpZGF0aW9uMTIzNDU2
           JWT_EXPIRATION_MS: '86400000'
-        run: |
-          mvn test -B
-          if ls ../ops/payments/test_*.py >/dev/null 2>&1 && [ -f src/test/java/com/olp/service/PaymentServiceTest.java ]; then
-            python3 scripts/check-payment-coverage.py
-            python3 -m unittest discover -s ../ops/payments -p 'test_*.py'
-          else
-            echo "Full payment coverage checks run after the feature layer is added."
-          fi
+        run: mvn test -B
 
       - name: Render Production Boot & Health Smoke Test (Flyway + Hibernate + Spring Boot)
         working-directory: ./backend

@@ -348,59 +348,6 @@ public class Question {
         return Boolean.TRUE.equals(isLatest);
     }
 
-    public Question cloneForReuse(Course targetCourse, User actor) {
-        Question copy = new Question(
-                targetCourse != null ? targetCourse : this.course,
-                actor != null ? actor : this.createdBy,
-                this.questionText,
-                this.questionType,
-                this.optionsJson,
-                this.correctAnswer,
-                this.defaultMarks,
-                this.negativeMarks,
-                this.numericalTolerance,
-                this.gradingRubric,
-                this.requiresManualGrading
-        );
-        copy.setTopic(this.topic);
-        copy.setDifficulty(this.difficulty);
-        copy.setExplanation(this.explanation);
-        copy.setIsBankQuestion(this.isBankQuestion);
-        copy.setOrigin(this.origin);
-        copy.setTags(this.tags);
-        copy.setVersion(1);
-        copy.setParentQuestion(null);
-        copy.setIsLatest(Boolean.TRUE);
-        return copy;
-    }
-
-    public Question createNextVersion(User actor) {
-        Question root = this.parentQuestion != null ? this.parentQuestion : this;
-        Question next = new Question(
-                this.course,
-                actor != null ? actor : this.createdBy,
-                this.questionText,
-                this.questionType,
-                this.optionsJson,
-                this.correctAnswer,
-                this.defaultMarks,
-                this.negativeMarks,
-                this.numericalTolerance,
-                this.gradingRubric,
-                this.requiresManualGrading
-        );
-        next.setTopic(this.topic);
-        next.setDifficulty(this.difficulty);
-        next.setExplanation(this.explanation);
-        next.setIsBankQuestion(this.isBankQuestion);
-        next.setOrigin(this.origin);
-        next.setTags(this.tags);
-        next.setVersion((this.version != null ? this.version : 1) + 1);
-        next.setParentQuestion(root);
-        next.setIsLatest(Boolean.TRUE);
-        return next;
-    }
-
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }

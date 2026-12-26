@@ -8,7 +8,6 @@ import java.time.LocalDateTime;
 @Table(
     name = "student_subtopic_mastery",
     uniqueConstraints = {
-        @UniqueConstraint(name = "uq_mastery_student_subtopic", columnNames = {"student_id", "subtopic_id"}),
         @UniqueConstraint(name = "uq_mastery_child_subtopic", columnNames = {"child_profile_id", "subtopic_id"})
     }
 )
@@ -18,12 +17,7 @@ public class StudentSubtopicMastery {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
-    /** Legacy LMS learner. Exactly one of {@code student} / {@code childProfile} is set (V19 CHECK). */
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "student_id")
-    private User student;
-
-    /** Option B child learner. */
+    /** The child this mastery belongs to. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "child_profile_id")
     private ChildProfile childProfile;
@@ -69,11 +63,6 @@ public class StudentSubtopicMastery {
 
     public StudentSubtopicMastery() {}
 
-    public StudentSubtopicMastery(User student, Subtopic subtopic) {
-        this.student = student;
-        this.subtopic = subtopic;
-    }
-
     public static StudentSubtopicMastery forChild(ChildProfile child, Subtopic subtopic) {
         StudentSubtopicMastery m = new StudentSubtopicMastery();
         m.childProfile = child;
@@ -95,8 +84,6 @@ public class StudentSubtopicMastery {
 
     public Integer getId() { return id; }
     public void setId(Integer id) { this.id = id; }
-    public User getStudent() { return student; }
-    public void setStudent(User student) { this.student = student; }
     public Subtopic getSubtopic() { return subtopic; }
     public void setSubtopic(Subtopic subtopic) { this.subtopic = subtopic; }
     public BigDecimal getTheta() { return theta; }

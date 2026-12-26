@@ -4,6 +4,7 @@ import com.olp.dto.AdaptiveAnswerRequest;
 import com.olp.dto.AdaptiveAnswerResponse;
 import com.olp.dto.QuestionEvaluationResult;
 import com.olp.entity.*;
+import com.olp.security.ChildPrincipal;
 import com.olp.repository.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,10 +37,6 @@ class AdaptiveQuizChildSafetyTest {
     @Mock private QuestionRepository questionRepository;
     @Mock private QuestionStatsRepository questionStatsRepository;
     @Mock private CourseRepository courseRepository;
-    @Mock private EnrollmentRepository enrollmentRepository;
-    @Mock private QuizRepository quizRepository;
-    @Mock private QuizAttemptRepository quizAttemptRepository;
-    @Mock private QuizAttemptAnswerRepository quizAttemptAnswerRepository;
     @Mock private AutoGradingService autoGradingService;
     @Mock private MasteryService masteryService;
     @Mock private ChildSafetyService childSafetyService;
@@ -48,7 +45,7 @@ class AdaptiveQuizChildSafetyTest {
     @InjectMocks
     private AdaptiveQuizService service;
 
-    private User learnerUser;
+    private final ChildPrincipal kid = new ChildPrincipal(100, 7, "8-9");
     private ChildProfile child;
     private AdaptiveQuizSession session;
     private Question question;
@@ -62,8 +59,6 @@ class AdaptiveQuizChildSafetyTest {
 
         User parent = new User("Pat Parent", "pat@family.test", "hash", "parent", "active");
         parent.setId(7);
-        learnerUser = new User("Legacy Learner", "l@x.test", "hash", "student", "active");
-        learnerUser.setId(1);
         child = new ChildProfile(parent, "Mia", AgeBand.AGE_8_9);
         child.setId(100);
 
@@ -71,13 +66,11 @@ class AdaptiveQuizChildSafetyTest {
         course.setId(10);
         session = new AdaptiveQuizSession();
         session.setId(55);
-        session.setStudent(learnerUser);
         session.setChildProfile(child);
         session.setCourse(course);
         session.setStatus(AdaptiveQuizService.STATUS_IN_PROGRESS);
         session.setTargetLength(5);
         session.setQuestionsServed(1);
-        session.setAttempt(new QuizAttempt());
 
         question = new Question();
         question.setId(501);
@@ -90,7 +83,7 @@ class AdaptiveQuizChildSafetyTest {
         served.setQuestion(question);
         served.setOrderIndex(1);
 
-        when(sessionRepository.findByIdAndStudentId(55, 1)).thenReturn(Optional.of(session));
+        when(sessionRepository.findByIdAndChildProfileId(55, 100)).thenReturn(Optional.of(session));
         when(questionRepository.findById(501)).thenReturn(Optional.of(question));
         when(servedRepository.findBySessionIdOrderByOrderIndex(55)).thenReturn(List.of(served));
         when(sessionRepository.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -102,7 +95,7 @@ class AdaptiveQuizChildSafetyTest {
         req.setQuestionId(501);
         req.setSubmittedAnswer(text);
         req.setResponseSeconds(seconds);
-        return service.submitAnswer(learnerUser, 55, req);
+        return service.submitAnswerForChild(kid, 55, req);
     }
 
     private void gradeAs(EvaluationStatus status, String awarded) {
@@ -131,7 +124,6 @@ class AdaptiveQuizChildSafetyTest {
         verify(childSafetyService).record(child, session, ChildSafetyEvent.CATEGORY_CHILD_DISTRESS);
         verifyNoInteractions(autoGradingService, llm);
         verify(masteryService, never()).recordOutcome(any(MasteryService.Learner.class), any(), any(), any(), any(), any());
-        verify(quizAttemptAnswerRepository, never()).save(any());
         assertNull(served.getSubmittedAnswer(), "the child's words are not stored");
         assertNotNull(served.getAnsweredAt());
     }
@@ -140,15 +132,7 @@ class AdaptiveQuizChildSafetyTest {
     void pausedSessionAcceptsNoFurtherAnswersOrQuestions() {
         answer("i want to die", 5);
         assertThrows(IllegalStateException.class, () -> answer("25", 5));
-        assertThrows(IllegalStateException.class, () -> service.getNextQuestion(learnerUser, 55));
-    }
-
-    @Test
-    void legacySessionWithoutAChildStillPausesButHasNoChildToAlertAbout() {
-        session.setChildProfile(null);
-        AdaptiveAnswerResponse res = answer("I want to hurt myself", 5);
-        assertTrue(res.isSessionPaused());
-        verifyNoInteractions(childSafetyService);
+        assertThrows(IllegalStateException.class, () -> service.getNextQuestionForChild(kid, 55));
     }
 
     // ---- other blocked input ----------------------------------------------------------------
@@ -184,7 +168,6 @@ class AdaptiveQuizChildSafetyTest {
 
         verify(autoGradingService).evaluateQuestion(question, "my phone is +91 98765 43210"); // graded as written
         verify(childSafetyService).record(child, session, ChildSafetyEvent.CATEGORY_PERSONAL_INFO);
-        verify(quizAttemptAnswerRepository).save(argThat(a -> !a.getSubmittedAnswer().contains("98765")));
         assertFalse(served.getSubmittedAnswer().contains("98765"));
         assertTrue(served.getSubmittedAnswer().contains("[REDACTED_PHONE]"));
     }
@@ -231,7 +214,7 @@ class AdaptiveQuizChildSafetyTest {
         assertNull(served.getResponseSeconds());
         assertEquals(new BigDecimal("1.0000"), served.getOutcomeFraction());
         // The child's own profile owns the mastery update, never the users row
-        verify(masteryService).recordOutcome(argThat(l -> l.child() == child && l.student() == null), eq(question), any(),
+        verify(masteryService).recordOutcome(argThat(l -> l.child() == child), eq(question), any(),
                 isNull(), eq(AttemptEvidence.CAREFUL), isNull());
     }
 }

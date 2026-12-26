@@ -3,16 +3,16 @@
 **MySlate** is a 1-on-1 private AI tutor helping young children (ages 4–9) master **reading, writing, and arithmetic** through adaptive IRT/ELO knowledge tracing, 3-stage misconception diagnostics, and child-safe scaffolding.
 
 > [!NOTE]
-> The prior adult MOOC / enterprise LMS v1 codebase is preserved on Git tag `archive/lms-v1-snapshot` (`87f5024`). Active product development on `pranamya` follows the Option B startup roadmap in [implementation_plan.md](file:///d:/Project/MySlate/implementation_plan.md) and [yc-privatter-k3-tutor-strategy.md](file:///d:/Project/MySlate/Documentation/plans/yc-privatter-k3-tutor-strategy.md).
+> MySlate is for children aged 4 to 9 and their parents only. It began as an adult course platform; that code was removed and remains in the Git history (commit `87f5024`).
 
 ---
 
 ## Tech Stack
 
-- **Backend:** Java 21, Spring Boot 3.3.4, Spring Security, Spring Data JPA (`ddl-auto=validate`), Flyway (`V1`–`V18`), JJWT 0.12.5
-- **AI Microservice:** Python 3, Flask, Pydantic, `google-genai` (`GEMINI_MODELS` fallback chain), deterministic-first K–3 misconception diagnostics & COPPA/child-safe guardrails
+- **Backend:** Java 21, Spring Boot 3.3.4, Spring Security, Spring Data JPA (`ddl-auto=validate`), Flyway, JJWT 0.12.5
+- **AI Microservice:** Python 3, Flask, `google-genai` (`GEMINI_MODELS` fallback chain), deterministic-first K–3 misconception diagnostics & COPPA/child-safe guardrails
 - **Frontend:** React 19, Vite, Tailwind CSS, Lucide Icons, Axios ([`frontend/slate-react`](file:///d:/Project/MySlate/frontend/slate-react))
-- **Database & Cache:** PostgreSQL (Neon Serverless PostgreSQL / local Docker Compose), Redis, Caffeine
+- **Database & Cache:** PostgreSQL (Neon Serverless PostgreSQL / local Docker Compose), Redis
 - **Containerization:** Docker & Docker Compose
 
 ---
@@ -33,16 +33,13 @@
 ## Project Structure
 
 ```text
-├── backend/                       # Spring Boot 3 REST API & Flyway migrations (V1..V18)
+├── backend/                       # Spring Boot 3 REST API & Flyway migrations
 ├── ai-service/                    # Python Flask AI & K-3 misconception diagnostic service
 ├── frontend/slate-react/          # React 19 + Vite frontend
 ├── db/                            # Authoritative PostgreSQL schema, indexes, and seed SQL
 ├── eval/                          # K-3 tutor evaluation harness & parameters
-├── benchmarks/                    # k6 & HikariCP load/latency benchmarking scripts & reports
-├── design/                        # Warm Radiant EdTech UI design system & prototypes
-├── Documentation/                 # Active architecture, strategy, and verification reports
+├── Documentation/                 # Architecture, strategy, operations and legal documents
 ├── implementation_plan.md         # Phased Option B startup implementation plan
-├── FR-IMPLEMENTATION-ROADMAP.md   # Module disposition & FR baseline mapping
 └── docker-compose.yml             # Local PostgreSQL + Redis containers
 ```
 
@@ -54,7 +51,7 @@
 ```bash
 docker compose up -d
 ```
-Runs PostgreSQL (`localhost:5432/online_learning`, `postgres` / `postgres`) initialized from `db/01-schema.sql`, `db/02-indexes.sql`, and `db/03-seed.sql`, plus Redis on `127.0.0.1:6379`.
+Runs PostgreSQL (`localhost:5432/online_learning`, `postgres` / `postgres`), plus Redis on `127.0.0.1:6379`.
 
 ### 2. Run & Verify Backend
 ```bash
@@ -85,7 +82,7 @@ Vite dev server runs on `http://localhost:3000`.
 ### 5. Try It with the Demo Family
 Start the backend with `DEMO_DATA_ENABLED=true`, then choose **Look around the demo family** on the sign-in page. It has three children with practice history and can't be changed.
 
-- **Without Docker:** point `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD` at Neon. The backend applies missing migrations when it starts. Never run `db/03-seed.sql` on Neon: it deletes users and courses.
+- **Without Docker:** point `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD` at Neon. The backend applies missing migrations when it starts. Never run `db/03-seed.sql` on Neon: it gives the demo parent a well-known password.
 - **Without email:** set `CONSENT_EMAIL_CONFIRMATION=false` for local development only. To read the emails MySlate would send, such as password reset codes, set `LOCAL_MAIL_DIR` to a folder and each one is saved there as a web page.
 - **Email, Google sign-in and deployment settings:** see [the pilot runbook](Documentation/ops/PILOT_RUNBOOK.md).
 - **Windows, "Unable to establish loopback connection":** set `JAVA_TOOL_OPTIONS=-Djdk.net.unixdomain.tmpdir=<repo>/backend/target`.

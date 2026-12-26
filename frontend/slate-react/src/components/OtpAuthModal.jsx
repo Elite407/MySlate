@@ -4,12 +4,10 @@ import { Eye, EyeOff } from 'lucide-react';
 import api from '../services/api';
 
 /**
- * OTP Verification & Password Recovery Module.
+ * Password reset with a code sent by email.
  */
 export default function OtpAuthModal({
-  mode, // 'verify-signup' | 'forgot-password'
   email,
-  onSuccessSession, // callback with (token, user)
   onResetDone, // callback with (email) once the new password is saved
   onCancel,
   setAlertMessage,
@@ -19,9 +17,6 @@ export default function OtpAuthModal({
   // Common states
   const [isLoading, setIsLoading] = useState(false);
 
-  // Sign up verification state
-  const [signupOtpCode, setSignupOtpCode] = useState('');
-
   // Password reset states
   const [resetEmail, setResetEmail] = useState(email || '');
   const [resetOtpSent, setResetOtpSent] = useState(false);
@@ -30,52 +25,6 @@ export default function OtpAuthModal({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
 
-  // =========================================================================
-  // SIGN UP STEP 2: VERIFY REGISTRATION OTP
-  // =========================================================================
-  const handleVerifySignupOtp = async (e) => {
-    e.preventDefault();
-    if (signupOtpCode.trim().length !== 6) {
-      setAlertMessage({ type: 'error', text: 'Please enter the 6-digit verification code.' });
-      return;
-    }
-
-    setIsLoading(true);
-    setAlertMessage(null);
-
-    try {
-      const data = await api.verifyRegistrationOtp(email.trim(), signupOtpCode.trim());
-      if (onSuccessSession) {
-        onSuccessSession(data.token, data.user);
-      }
-    } catch (err) {
-      const msg = authErrorMessage(err);
-      setAlertMessage({ type: 'error', text: msg });
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleResendSignupOtp = async () => {
-    if (resendCooldown > 0) return;
-    setIsLoading(true);
-    setAlertMessage(null);
-
-    try {
-      const res = await api.resendRegistrationOtp(email.trim());
-      startCooldown(15);
-      setAlertMessage(null);
-    } catch (err) {
-      const msg = authErrorMessage(err);
-      setAlertMessage({ type: 'error', text: msg });
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // =========================================================================
-  // FORGOT PASSWORD FLOW (EMAIL OTP RESET)
-  // =========================================================================
   const handleSendResetOtp = async (e) => {
     e.preventDefault();
     const targetEmail = resetEmail.trim();
@@ -130,26 +79,6 @@ export default function OtpAuthModal({
   // Styled by ./auth/auth.css (.au scope); rendered inside SignInPage.
   const spinner = <span className="au-spin" aria-hidden="true" />;
 
-  // ── VIEW 1: SIGN UP EMAIL OTP VERIFICATION ─────────────────────────────────
-  if (mode === 'verify-signup') {
-    return (
-      <form onSubmit={handleVerifySignupOtp} className="au-form">
-        <p className="au-note">We sent a 6-digit code to <strong>{email}</strong>.</p>
-        <div className="au-field">
-          <label htmlFor="signup-code">Verification code</label>
-          <input id="signup-code" className="au-input au-code" autoComplete="one-time-code" inputMode="numeric" type="text" maxLength="6" required autoFocus
-            value={signupOtpCode} onChange={(e) => setSignupOtpCode(e.target.value.replace(/\D/g, ''))} />
-        </div>
-        <button type="submit" className="au-go" disabled={isLoading || signupOtpCode.length !== 6}>{isLoading ? spinner : null}{isLoading ? 'Checking…' : 'Verify and continue'}</button>
-        <div className="au-row">
-          <button type="button" className="au-link" onClick={onCancel}>Edit my details</button>
-          <button type="button" className="au-link" onClick={handleResendSignupOtp} disabled={isLoading || resendCooldown > 0}>{resendCooldown > 0 ? `Send a new code in ${resendCooldown}s` : 'Send a new code'}</button>
-        </div>
-      </form>
-    );
-  }
-
-  // ── VIEW 2: FORGOT PASSWORD (EMAIL OTP AUTHENTICATION) ───────────────────────
   return (
     <div className="au-form">
       {!resetOtpSent ? (

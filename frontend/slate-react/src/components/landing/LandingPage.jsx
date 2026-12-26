@@ -35,12 +35,12 @@ const STEPS = [
   ['Something to move', 'Numbers become blocks and number lines. Then it climbs back up.'],
 ];
 
-export default function LandingPage({ isAuthenticated, user, onSignIn, onSignUp, onDashboard, onDemo, onLogout }) {
+export default function LandingPage({ isAuthenticated, onSignIn, onSignUp, onDashboard, onDemo, onLogout }) {
   const [open, setOpen] = useState('maths');
   const { demo } = useSignInOptions();
   const folder = FOLDERS[open];
   const start = isAuthenticated ? onDashboard : onSignUp;
-  const startLabel = isAuthenticated ? (user?.role === 'parent' ? 'Open my dashboard' : 'Open dashboard') : 'Start free';
+  const startLabel = isAuthenticated ? 'Open my dashboard' : 'Start free';
 
   return (
     <div className="lp">

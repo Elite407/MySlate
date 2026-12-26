@@ -28,7 +28,6 @@ class MarkingRulesAutoGradingTest {
     private AutoGradingService autoGradingService;
     private User instructor;
     private Course course;
-    private Quiz quiz;
 
     @BeforeEach
     void setUp() {
@@ -40,10 +39,6 @@ class MarkingRulesAutoGradingTest {
         course = new Course(instructor, "Computer Systems", "CS Course", CourseStatus.PUBLISHED);
         course.setId(20);
 
-        quiz = new Quiz(course, null, null, instructor, "Marking Rules Quiz", "Desc", "Instructions", QuizStatus.PUBLISHED);
-        quiz.setId(100);
-        quiz.setTimeLimitMinutes(30);
-        quiz.setMaxAttempts(2);
     }
 
     // =========================================================================
@@ -267,88 +262,6 @@ class MarkingRulesAutoGradingTest {
     }
 
     // =========================================================================
-    // 6. COMBINATION: PARTIAL MARKING + NUMERICAL TOLERANCE
-    // =========================================================================
-
-    @Test
-    @DisplayName("Combination (Partial + Tolerance): Both rules operate harmoniously in the same quiz")
-    void testCombination_PartialAndTolerance_InSameQuiz() {
-        Question q1 = new Question(course, instructor, "Select JVM languages", QuestionType.MULTIPLE_SELECT,
-                "[\"Java\", \"Kotlin\", \"Scala\", \"C++\"]", "[\"Java\", \"Kotlin\", \"Scala\"]",
-                new BigDecimal("6.00"), BigDecimal.ZERO, BigDecimal.ZERO, null, false);
-        q1.setId(11);
-
-        Question q2 = new Question(course, instructor, "Gravitational acceleration g (m/s^2)", QuestionType.NUMERICAL,
-                null, "9.81",
-                new BigDecimal("4.00"), BigDecimal.ZERO, new BigDecimal("0.05"), null, false);
-        q2.setId(12);
-
-        QuizQuestion qq1 = new QuizQuestion(quiz, q1, 1, new BigDecimal("6.00"), BigDecimal.ZERO, true);
-        QuizQuestion qq2 = new QuizQuestion(quiz, q2, 2, new BigDecimal("4.00"), BigDecimal.ZERO, true);
-
-        GradingPolicy policy = new GradingPolicy(false, true, new BigDecimal("0.05"));
-
-        List<QuestionAnswerSubmission> submissions = List.of(
-                new QuestionAnswerSubmission(11, "[\"Java\", \"Kotlin\"]"), // 2/3 of 6 = 4.00
-                new QuestionAnswerSubmission(12, "9.83")                     // within tolerance = 4.00
-        );
-
-        QuizEvaluationSummary summary = autoGradingService.evaluateQuizSubmission(
-                quiz, List.of(qq1, qq2), submissions, policy);
-
-        assertEquals(new BigDecimal("8.00"), summary.getTotalAwardedMarks());
-        assertEquals(new BigDecimal("10.00"), summary.getTotalMaxMarks());
-        assertEquals(1, summary.getCorrectCount());
-        assertEquals(1, summary.getPartiallyCorrectCount());
-    }
-
-    // =========================================================================
-    // 7. COMBINATION: ALL THREE COMBINED (NEGATIVE + PARTIAL + TOLERANCE)
-    // =========================================================================
-
-    @Test
-    @DisplayName("Combination (All Three): Negative + Partial + Tolerance combined full evaluation")
-    void testCombination_AllThreeCombined() {
-        Question q1 = new Question(course, instructor, "Capital of France?", QuestionType.MULTIPLE_CHOICE,
-                "[\"Paris\", \"Berlin\"]", "Paris",
-                new BigDecimal("2.00"), new BigDecimal("0.50"), BigDecimal.ZERO, null, false);
-        q1.setId(21);
-
-        Question q2 = new Question(course, instructor, "Select prime numbers", QuestionType.MULTIPLE_SELECT,
-                "[\"2\", \"3\", \"4\", \"5\"]", "[\"2\", \"3\", \"5\"]",
-                new BigDecimal("6.00"), new BigDecimal("1.00"), BigDecimal.ZERO, null, false);
-        q2.setId(22);
-
-        Question q3 = new Question(course, instructor, "Pi approximation", QuestionType.NUMERICAL,
-                null, "3.1415",
-                new BigDecimal("4.00"), new BigDecimal("1.00"), BigDecimal.ZERO, null, false);
-        q3.setId(23);
-
-        QuizQuestion qq1 = new QuizQuestion(quiz, q1, 1, new BigDecimal("2.00"), new BigDecimal("0.50"), true);
-        QuizQuestion qq2 = new QuizQuestion(quiz, q2, 2, new BigDecimal("6.00"), new BigDecimal("1.00"), true);
-        QuizQuestion qq3 = new QuizQuestion(quiz, q3, 3, new BigDecimal("4.00"), new BigDecimal("1.00"), true);
-
-        // Policy with all 3 rules enabled and quiz-level tolerance 0.01
-        GradingPolicy policy = new GradingPolicy(true, true, new BigDecimal("0.01"));
-
-        List<QuestionAnswerSubmission> submissions = List.of(
-                new QuestionAnswerSubmission(21, "Berlin"),             // Incorrect -> -0.50
-                new QuestionAnswerSubmission(22, "[\"2\", \"3\"]"),     // 2/3 of 6 = +4.00
-                new QuestionAnswerSubmission(23, "3.1450")             // Within 0.01 tolerance (diff 0.0035) -> +4.00
-        );
-
-        QuizEvaluationSummary summary = autoGradingService.evaluateQuizSubmission(
-                quiz, List.of(qq1, qq2, qq3), submissions, policy);
-
-        // Expected: -0.50 + 4.00 + 4.00 = 7.50
-        assertEquals(new BigDecimal("7.50"), summary.getTotalAwardedMarks());
-        assertEquals(new BigDecimal("12.00"), summary.getTotalMaxMarks());
-        assertEquals(1, summary.getCorrectCount());
-        assertEquals(1, summary.getIncorrectCount());
-        assertEquals(1, summary.getPartiallyCorrectCount());
-    }
-
-    // =========================================================================
     // 8. DEFAULT POLICY (ALL RULES DISABLED)
     // =========================================================================
 
@@ -376,86 +289,5 @@ class MarkingRulesAutoGradingTest {
         QuestionEvaluationResult r2 = autoGradingService.evaluateQuestion(q2, "[\"2\", \"3\"]", defaultPolicy);
         assertEquals(EvaluationStatus.INCORRECT, r2.getStatus());
         assertEquals(new BigDecimal("0.00"), r2.getAwardedMarks());
-    }
-
-    // =========================================================================
-    // 9. DETERMINISM: IDENTICAL INPUTS ALWAYS PRODUCE IDENTICAL RESULTS
-    // =========================================================================
-
-    @Test
-    @DisplayName("Determinism: Multiple evaluation runs with identical inputs produce identical results")
-    void testGraderDeterminism() {
-        Question q = new Question(course, instructor, "What is 10/2?", QuestionType.NUMERICAL,
-                null, "5.0",
-                new BigDecimal("5.00"), new BigDecimal("1.00"), new BigDecimal("0.1"), null, false);
-        q.setId(41);
-        QuizQuestion qq = new QuizQuestion(quiz, q, 1, new BigDecimal("5.00"), new BigDecimal("1.00"), true);
-
-        GradingPolicy policy = new GradingPolicy(true, true, new BigDecimal("0.1"));
-        List<QuestionAnswerSubmission> submissions = List.of(new QuestionAnswerSubmission(41, "5.05"));
-
-        QuizEvaluationSummary run1 = autoGradingService.evaluateQuizSubmission(quiz, List.of(qq), submissions, policy);
-        QuizEvaluationSummary run2 = autoGradingService.evaluateQuizSubmission(quiz, List.of(qq), submissions, policy);
-        QuizEvaluationSummary run3 = autoGradingService.evaluateQuizSubmission(quiz, List.of(qq), submissions, policy);
-
-        assertEquals(run1.getTotalAwardedMarks(), run2.getTotalAwardedMarks());
-        assertEquals(run2.getTotalAwardedMarks(), run3.getTotalAwardedMarks());
-        assertEquals(run1.getCorrectCount(), run2.getCorrectCount());
-        assertEquals(run2.getCorrectCount(), run3.getCorrectCount());
-    }
-
-    // =========================================================================
-    // 10. DR-ED03: MARKING RULES DISPLAY & MARKS CONSISTENCY
-    // =========================================================================
-
-    @Test
-    @DisplayName("DR-ED03: Marking rules and summary are correctly computed and visible on settings response")
-    void testMarkingRulesDisplayOnQuizSettings() {
-        quiz.setNegativeMarking(true);
-        quiz.setPartialMarking(true);
-        quiz.setNumericTolerance(new BigDecimal("0.05"));
-        quiz.setTotalMarks(new BigDecimal("10.00"));
-
-        Question q = new Question(course, instructor, "Question 1", QuestionType.MULTIPLE_CHOICE,
-                "[\"A\", \"B\"]", "A",
-                new BigDecimal("10.00"), new BigDecimal("2.00"), BigDecimal.ZERO, null, false);
-        QuizQuestion qq = new QuizQuestion(quiz, q, 1, new BigDecimal("10.00"), new BigDecimal("2.00"), true);
-
-        QuizService quizService = new QuizService(null, null, null, null, null, null, null, null);
-        QuizSettingsResponse settingsResponse = quizService.buildQuizSettingsResponse(
-                quiz, List.of(qq), LocalDateTime.now(), 0L);
-
-        assertTrue(Boolean.TRUE.equals(settingsResponse.getNegativeMarking()));
-        assertTrue(Boolean.TRUE.equals(settingsResponse.getPartialMarking()));
-        assertEquals(new BigDecimal("0.05"), settingsResponse.getNumericTolerance());
-        assertNotNull(settingsResponse.getMarkingRulesSummary());
-        assertTrue(settingsResponse.getMarkingRulesSummary().contains("Negative marking is ENABLED"));
-        assertTrue(settingsResponse.getMarkingRulesSummary().contains("Partial marking is ENABLED"));
-        assertTrue(settingsResponse.getMarkingRulesSummary().contains("Numerical tolerance: \u00b10.05"));
-        assertTrue(settingsResponse.isMarksConsistent());
-    }
-
-    @Test
-    @DisplayName("DR-ED03: Marking rules summary handles default (all disabled)")
-    void testMarkingRulesSummary_Default() {
-        String summary = QuizSettingsResponse.computeMarkingRulesSummary(false, false, BigDecimal.ZERO);
-        assertEquals(
-                "Negative marking is DISABLED (no marks deducted for incorrect answers). Partial marking is DISABLED (all-or-nothing for multiple-select questions).",
-                summary
-        );
-    }
-
-    @Test
-    @DisplayName("DR-ED03: Quiz entity toGradingPolicy creates policy matching configured rules")
-    void testQuizToGradingPolicy() {
-        quiz.setNegativeMarking(true);
-        quiz.setPartialMarking(true);
-        quiz.setNumericTolerance(new BigDecimal("0.10"));
-
-        GradingPolicy policy = quiz.toGradingPolicy();
-
-        assertTrue(policy.isEnableNegativeMarking());
-        assertTrue(policy.isEnablePartialMarking());
-        assertEquals(new BigDecimal("0.10"), policy.getCustomTolerance());
     }
 }

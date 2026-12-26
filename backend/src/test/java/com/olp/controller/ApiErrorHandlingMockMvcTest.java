@@ -2,7 +2,6 @@ package com.olp.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.olp.dto.AuthResponse;
-import com.olp.dto.CourseResponse;
 import com.olp.dto.LoginRequest;
 import com.olp.dto.RegisterRequest;
 import com.olp.dto.SendOtpResponse;
@@ -15,7 +14,6 @@ import com.olp.exception.GlobalExceptionHandler;
 import com.olp.exception.InvalidCredentialsException;
 import com.olp.exception.ResourceNotFoundException;
 import com.olp.service.AuthService;
-import com.olp.service.InstructorCourseService;
 import com.olp.service.OtpAuthService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,8 +53,6 @@ class ApiErrorHandlingMockMvcTest {
     private AuthService authService;
     @Mock
     private OtpAuthService otpAuthService;
-    @Mock
-    private InstructorCourseService instructorCourseService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private MockMvc mockMvc;
@@ -66,8 +62,7 @@ class ApiErrorHandlingMockMvcTest {
         mockMvc = MockMvcBuilders
                 .standaloneSetup(
                         new AuthController(authService),
-                        new OtpAuthController(otpAuthService),
-                        new InstructorCourseController(instructorCourseService))
+                        new OtpAuthController(otpAuthService))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
@@ -80,10 +75,10 @@ class ApiErrorHandlingMockMvcTest {
 
     private Map<String, String> validRegisterBody() {
         return Map.of(
-                "name", "Sam Student",
+                "name", "Sam Parent",
                 "email", "sam@example.com",
                 "password", "password123",
-                "role", "student");
+                "role", "parent");
     }
 
     // ===== @Valid failures -> 400 "field: message" =====
@@ -119,7 +114,7 @@ class ApiErrorHandlingMockMvcTest {
 
         mockMvc.perform(postJson("/api/auth/register", body))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("role: Role must be 'student', 'instructor' or 'parent'"));
+                .andExpect(jsonPath("$.message").value("role: Role must be 'parent'"));
 
         verifyNoInteractions(authService);
     }
@@ -146,17 +141,6 @@ class ApiErrorHandlingMockMvcTest {
                 .andExpect(jsonPath("$.message").value("otpCode: OTP must be exactly 6 digits"));
 
         verifyNoInteractions(otpAuthService);
-    }
-
-    @Test
-    void testCreateCourse_BlankTitle_Returns400() throws Exception {
-        Authentication auth = new UsernamePasswordAuthenticationToken(instructorUser(5), null);
-
-        mockMvc.perform(postJson("/api/instructor/courses", Map.of("title", "", "description", "d")).principal(auth))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("title: Title is required"));
-
-        verifyNoInteractions(instructorCourseService);
     }
 
     // ===== Malformed body -> 400 =====
@@ -220,64 +204,12 @@ class ApiErrorHandlingMockMvcTest {
                         .value("Email does not exist. No account is registered with this email address."));
     }
 
-    @Test
-    void testRegistrationSendOtp_UndeliverableDomain_Returns400() throws Exception {
-        when(otpAuthService.sendRegistrationOtp(any(RegisterRequest.class)))
-                .thenThrow(new IllegalArgumentException("Email does not exist. The domain is invalid or cannot receive emails."));
-
-        mockMvc.perform(postJson("/api/auth/register/send-otp", validRegisterBody()))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.message")
-                        .value("Email does not exist. The domain is invalid or cannot receive emails."));
-    }
-
-    @Test
-    void testInstructorCourses_QueryParamForAnotherInstructor_Returns403() throws Exception {
-        User instructor = instructorUser(5);
-        Authentication auth = new UsernamePasswordAuthenticationToken(instructor, null);
-        when(instructorCourseService.resolveUser(any(Authentication.class))).thenReturn(instructor);
-
-        mockMvc.perform(get("/api/instructor/courses").param("instructorId", "99").principal(auth))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.status").value(403))
-                .andExpect(jsonPath("$.message").value("Cannot access another instructor's courses"));
-
-        verify(instructorCourseService, never()).getInstructorCourses(any());
-    }
-
-    @Test
-    void testInstructorCourses_UserIdQueryParamForAnotherInstructor_Returns403() throws Exception {
-        User instructor = instructorUser(5);
-        Authentication auth = new UsernamePasswordAuthenticationToken(instructor, null);
-        when(instructorCourseService.resolveUser(any(Authentication.class))).thenReturn(instructor);
-
-        mockMvc.perform(get("/api/instructors/courses").param("userId", "42").principal(auth))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("Cannot access another instructor's courses"));
-    }
-
-    @Test
-    void testInstructorCourses_MatchingInstructorId_Returns200WithCourses() throws Exception {
-        User instructor = instructorUser(5);
-        Authentication auth = new UsernamePasswordAuthenticationToken(instructor, null);
-        CourseResponse course = new CourseResponse(10, 5, "Spring Boot", "Desc", CourseStatus.DRAFT, null);
-        when(instructorCourseService.resolveUser(any(Authentication.class))).thenReturn(instructor);
-        when(instructorCourseService.getInstructorCourses(instructor)).thenReturn(List.of(course));
-
-        mockMvc.perform(get("/api/instructor/courses").param("instructorId", "5").principal(auth))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(10))
-                .andExpect(jsonPath("$[0].title").value("Spring Boot"))
-                .andExpect(jsonPath("$[0].instructorId").value(5));
-    }
-
     // ===== Success response shapes =====
 
     @Test
     void testRegister_Success_Returns201WithAuthResponseShape() throws Exception {
         AuthResponse authResponse = new AuthResponse("Registration successful", "jwt-token",
-                new UserResponse(1, "Sam Student", "sam@example.com", "student"));
+                new UserResponse(1, "Sam Parent", "sam@example.com", "student"));
         when(authService.register(any(RegisterRequest.class))).thenReturn(authResponse);
 
         mockMvc.perform(postJson("/api/auth/register", validRegisterBody()))
@@ -314,17 +246,6 @@ class ApiErrorHandlingMockMvcTest {
                         .value("Password has been successfully reset. You may now log in with your new password."));
 
         verify(otpAuthService, times(1)).resetPasswordWithOtp(any());
-    }
-
-    @Test
-    void testVerifyRegistrationOtp_Success_Returns201() throws Exception {
-        AuthResponse authResponse = new AuthResponse("Account successfully verified! Welcome to MySlate.", "jwt-token",
-                new UserResponse(1, "Sam Student", "sam@example.com", "student"));
-        when(otpAuthService.verifyRegistrationOtp(any())).thenReturn(authResponse);
-
-        mockMvc.perform(postJson("/api/auth/register/verify-otp", Map.of("email", "sam@example.com", "otpCode", "123456")))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.token").value("jwt-token"));
     }
 
     @Test

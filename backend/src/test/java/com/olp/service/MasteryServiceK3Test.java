@@ -81,10 +81,9 @@ class MasteryServiceK3Test {
         masteryService.seedColdStartMastery(learner, course);
 
         verify(masteryRepository).save(argThat(m -> m.getSubtopic() == addition && m.getChildProfile() == child
-                && m.getStudent() == null && m.getTheta().compareTo(new BigDecimal("-0.600")) == 0));
+                && m.getTheta().compareTo(new BigDecimal("-0.600")) == 0));
         verify(masteryRepository).save(argThat(m -> m.getSubtopic() == advanced
                 && m.getTheta().compareTo(new BigDecimal("-1.300")) == 0));
-        verify(masteryRepository, never()).findByStudentIdAndSubtopicId(any(), any());
     }
 
     @Test
@@ -181,17 +180,15 @@ class MasteryServiceK3Test {
     void childQueriesAndCurriculumDetection() {
         when(masteryRepository.findByChildProfileIdAndCourseId(100, 10)).thenReturn(List.of(row));
         assertEquals(List.of(row), masteryService.getMasteryForCourse(learner, 10));
-        verify(masteryRepository, never()).findByStudentIdAndCourseId(any(), any());
 
-        Subtopic legacy = new Subtopic(course, null, "Pointers", "pointers");
-        when(subtopicRepository.findByCourseId(10)).thenReturn(List.of(legacy));
+        Subtopic untagged = new Subtopic(course, null, "Pointers", "pointers");
+        when(subtopicRepository.findByCourseId(10)).thenReturn(List.of(untagged));
         assertFalse(masteryService.isK3Curriculum(10));
-        when(subtopicRepository.findByCourseId(10)).thenReturn(List.of(legacy, addition));
+        when(subtopicRepository.findByCourseId(10)).thenReturn(List.of(untagged, addition));
         assertTrue(masteryService.isK3Curriculum(10));
         assertFalse(masteryService.isK3Curriculum(null));
 
         assertEquals("4-5", learner.ageBand());
-        assertNull(Learner.of(new User()).ageBand());
     }
 
     // ---- rankForPractice: reading and writing studio order ------------------------------------------

@@ -4,27 +4,14 @@ import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(
-    name = "adaptive_quiz_sessions",
-    uniqueConstraints = @UniqueConstraint(name = "uq_adaptive_sessions_attempt", columnNames = "attempt_id")
-)
+@Table(name = "adaptive_quiz_sessions")
 public class AdaptiveQuizSession {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
-    /** LMS quiz attempt; null for child-owned sessions, which record answers on the served items (V19). */
-    @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "attempt_id")
-    private QuizAttempt attempt;
-
-    /** Legacy LMS learner. Exactly one of {@code student} / {@code childProfile} is set (V19 CHECK). */
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "student_id")
-    private User student;
-
-    /** Option B child learner. */
+    /** The child who owns this session. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "child_profile_id")
     private ChildProfile childProfile;
@@ -104,10 +91,6 @@ public class AdaptiveQuizSession {
 
     public Integer getId() { return id; }
     public void setId(Integer id) { this.id = id; }
-    public QuizAttempt getAttempt() { return attempt; }
-    public void setAttempt(QuizAttempt attempt) { this.attempt = attempt; }
-    public User getStudent() { return student; }
-    public void setStudent(User student) { this.student = student; }
     public Course getCourse() { return course; }
     public void setCourse(Course course) { this.course = course; }
     public Integer getTargetLength() { return targetLength; }

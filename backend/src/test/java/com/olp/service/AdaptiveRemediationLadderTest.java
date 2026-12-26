@@ -37,10 +37,6 @@ class AdaptiveRemediationLadderTest {
     @Mock private QuestionRepository questionRepository;
     @Mock private QuestionStatsRepository questionStatsRepository;
     @Mock private CourseRepository courseRepository;
-    @Mock private EnrollmentRepository enrollmentRepository;
-    @Mock private QuizRepository quizRepository;
-    @Mock private QuizAttemptRepository quizAttemptRepository;
-    @Mock private QuizAttemptAnswerRepository quizAttemptAnswerRepository;
     @Mock private AutoGradingService autoGradingService;
     @Mock private MasteryService masteryService;
     @Mock private ChildProfileRepository childProfileRepository;
@@ -124,7 +120,7 @@ class AdaptiveRemediationLadderTest {
     // ---- session start -------------------------------------------------------------------------
 
     @Test
-    void childSessionsRunOnK3CurriculumWithoutAnLmsAttempt() {
+    void childSessionsRunOnlyOnK3Curriculum() {
         when(courseRepository.findById(10)).thenReturn(Optional.of(course));
         when(masteryService.isK3Curriculum(10)).thenReturn(false);
         assertThrows(AccessDeniedException.class, () -> service.startChildSession(principal, 10, 5));
@@ -140,9 +136,8 @@ class AdaptiveRemediationLadderTest {
         assertEquals(77, res.getSessionId());
         assertNull(res.getAttemptId());
         assertEquals(5, res.getTargetLength());
-        verify(sessionRepository).save(argThat(s -> s.getChildProfile() == child && s.getStudent() == null && s.getAttempt() == null));
+        verify(sessionRepository).save(argThat(s -> s.getChildProfile() == child));
         verify(masteryService).seedColdStartMastery(argThat((MasteryService.Learner l) -> l.child() == child), eq(course));
-        verify(quizAttemptRepository, never()).save(any());
 
         // Another child's session is invisible
         assertThrows(ResourceNotFoundException.class,

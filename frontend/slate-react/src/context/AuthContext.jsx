@@ -78,20 +78,15 @@ export function AuthProvider({ children }) {
   }, [persistSession]);
 
   // ── Register ──────────────────────────────────────────────────────────────
-  const register = useCallback(async (name, email, password, role = 'student', extra = {}, deferSession = false) => {
+  const register = useCallback(async (name, email, password, role = 'parent') => {
     setLoading(true);
     setError(null);
     try {
-      const payload = typeof extra === 'object'
-        ? { name, email, password, role, ...extra }
-        : { name, email, password, role };
+      const payload = { name, email, password, role };
       const res = await authAPI.register(payload);
       const { token: jwt, user: userData, message } = res.data;
 
-      // For pending instructors, do not auto-login to active dashboard
-      if (!deferSession && (role !== 'instructor' || (userData && userData.accountStatus === 'active'))) {
-        persistSession(jwt, userData, true);
-      }
+      persistSession(jwt, userData, true);
       return { success: true, message, user: userData, token: jwt };
     } catch (err) {
       const msg =
@@ -158,9 +153,7 @@ export function AuthProvider({ children }) {
   }, [persistSession]);
 
   const isAuthenticated = !!token && !!user;
-  const isStudent = user?.role === 'student';
   const isParent = user?.role === 'parent';
-  const isInstructor = user?.role === 'instructor';
   const isAdmin = user?.role === 'admin' || user?.role === 'sub_admin';
 
   const value = {
@@ -170,9 +163,7 @@ export function AuthProvider({ children }) {
     loading,
     error,
     isAuthenticated,
-    isStudent,
     isParent,
-    isInstructor,
     isAdmin,
     login,
     register,

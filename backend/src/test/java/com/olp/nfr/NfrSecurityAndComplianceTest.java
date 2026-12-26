@@ -1,16 +1,10 @@
 package com.olp.nfr;
 
-import com.olp.controller.AdminAuditController;
-import com.olp.controller.MediaStreamController;
 import com.olp.dto.ErrorResponse;
 import com.olp.exception.GlobalExceptionHandler;
 import com.olp.exception.ResourceNotFoundException;
 import com.olp.security.JwtUtil;
-import com.olp.service.PaymentGateway;
-import com.olp.service.PaymentService;
 import com.olp.service.TokenBlacklistService;
-import com.olp.service.storage.LocalStorageService;
-import com.olp.service.storage.ObjectStorageService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.config.BeanDefinition;
@@ -75,16 +69,6 @@ class NfrSecurityAndComplianceTest {
     }
 
     @Test
-    void nfr19_adminAuditControllerExposesReadOnlyEndpoints() {
-        for (Method m : AdminAuditController.class.getDeclaredMethods()) {
-            assertNull(m.getAnnotation(PostMapping.class), "Audit controller must not expose POST");
-            assertNull(m.getAnnotation(PutMapping.class), "Audit controller must not expose PUT");
-            assertNull(m.getAnnotation(PatchMapping.class), "Audit controller must not expose PATCH");
-            assertNull(m.getAnnotation(DeleteMapping.class), "Audit controller must not expose DELETE");
-        }
-    }
-
-    @Test
     void nfr23_globalExceptionHandlerReturnsSanitizedErrorResponses() {
         GlobalExceptionHandler handler = new GlobalExceptionHandler();
 
@@ -105,17 +89,6 @@ class NfrSecurityAndComplianceTest {
     }
 
     @Test
-    void nfr27AndNfr29_thirdPartyIntegrationsAbstractedBehindInterfaces() {
-        boolean usesPaymentGatewayInterface = Arrays.stream(PaymentService.class.getDeclaredFields())
-                .anyMatch(f -> f.getType().equals(PaymentGateway.class));
-        assertTrue(usesPaymentGatewayInterface, "PaymentService must depend on PaymentGateway interface (NFR-29)");
-
-        boolean usesStorageInterface = Arrays.stream(MediaStreamController.class.getDeclaredFields())
-                .anyMatch(f -> f.getType().equals(ObjectStorageService.class));
-        assertTrue(usesStorageInterface, "MediaStreamController must depend on ObjectStorageService interface (NFR-29)");
-    }
-
-    @Test
     void nfr15_jwtGenerationAndValidationWithinBudget() {
         JwtUtil jwtUtil = new JwtUtil("test-jwt-secret-key-at-least-256-bits-long-for-nfr-checks", 3600000L);
         // Warm-up: the first call in a fresh JVM pays one-off class loading (jjwt, Jackson, JCA providers),
@@ -127,16 +100,6 @@ class NfrSecurityAndComplianceTest {
         assertEquals(1, jwtUtil.getUserIdFromToken(token));
         long elapsedMs = (System.nanoTime() - start) / 1_000_000L;
         assertTrue(elapsedMs < 1000, "JWT roundtrip should complete well under 1000ms");
-    }
-
-    @Test
-    void nfr27_storagePathTraversalBlockedAndPresignedTokenVerified() {
-        LocalStorageService storage = new LocalStorageService(tempDir.toString());
-        assertThrows(IllegalArgumentException.class, () -> storage.loadAsResource("../../etc/passwd"));
-
-        String url = storage.generatePresignedDownloadUrl("courses/intro.pdf", Duration.ofMinutes(5));
-        assertNotNull(url);
-        assertTrue(url.contains("token="));
     }
 
     @Test

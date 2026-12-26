@@ -36,7 +36,7 @@ Operational checklist for launching, smoke-testing, observing, tuning, and measu
    - `VITE_OPERATOR_NAME` and `VITE_SUPPORT_EMAIL`: shown on `/privacy` and `/terms`. Set both before inviting families.
 
 ### B. Neon PostgreSQL & Flyway Migration Check (`V28`)
-1. Confirm credentials work against Neon (`neondb`) with **no `28P01` auth error**. The backend applies any missing migrations when it starts. **Never run `db/03-seed.sql` on Neon:** it deletes users and courses.
+1. Confirm credentials work against Neon (`neondb`) with **no `28P01` auth error**. The backend applies any missing migrations when it starts. **Never run `db/03-seed.sql` on Neon:** it gives the demo parent a well-known password.
 2. Inspect `flyway_schema_history` (read-only query in Neon SQL Editor or `psql`):
    ```sql
    SELECT version, description, installed_on, success
@@ -133,9 +133,9 @@ All constants live in [K3TuningProperties.java](../../backend/src/main/java/com/
 
 | Property (`app.k3.*`) | Default | Purpose / When to Tune |
 | :--- | :--- | :--- |
-| `band-offset` (`4-5` / `6-7` / `8-9`) | `-0.60` / `0.00` / `0.40` | Initial $\theta_0$ offset per child age band (`legacy`: `0.0`). Raise if first items feel too easy; lower if discouraging. |
+| `band-offset` (`4-5` / `6-7` / `8-9`) | `-0.60` / `0.00` / `0.40` | Initial $\theta_0$ offset per child age band. Raise if first items feel too easy; lower if discouraging. |
 | `depth-penalty` | `0.35` | $\theta_0$ penalty per band a skill sits above the child’s band. |
-| `p-star` (`4-5` / `6-7` / `8-9`) | `0.85` / `0.80` / `0.75` | Target success probability $P^*$ (`legacy-p-star`: `0.70`). Lower slightly if older kids are bored; keep `>= 0.80` for ages 4–5 confidence. |
+| `p-star` (`4-5` / `6-7` / `8-9`) | `0.85` / `0.80` / `0.75` | Target success probability $P^*$. Lower slightly if older kids are bored; keep `>= 0.80` for ages 4–5 confidence. |
 | `under-target-penalty` / `over-target-penalty` | `0.6` / `1.4` | Asymmetric `infoGain`: penalizes too-easy items faster than slightly hard ones. |
 | `weight-info` / `weight-review` / `weight-coverage` | `1.00` / `0.60` / `0.50` | Item selection score blend (information gain, spaced review urgency, coverage). |
 | `isolation-miss-threshold` | `2` | Per-subtopic misses needed to trigger isolation mode. |
@@ -149,7 +149,7 @@ All constants live in [K3TuningProperties.java](../../backend/src/main/java/com/
 | `fatigue-streak-to-rest` | `2` | Consecutive `FATIGUE` answers before setting `restSuggested = true`. |
 | `correct-growth` / `miss-base` / `miss-recall-weight` | `1.2` / `0.4` / `0.3` | Retrievability-weighted spacing half-life update multipliers. |
 | `min-half-life-days` | `0.5` | Shortest review interval (12 hours). |
-| `half-life-cap-days` (`4-5` / `6-7` / `8-9`) | `30.0` / `60.0` / `90.0` | Maximum spacing ceiling by band (`legacy-half-life-cap-days`: `365.0`). |
+| `half-life-cap-days` (`4-5` / `6-7` / `8-9`) | `30.0` / `60.0` / `90.0` | Maximum spacing ceiling by band. |
 | `ladder-step-down-misses` | `3` | Careful misses at a ladder level before stepping down (`0` frontier -> `1` isolate -> `2` prerequisite -> `3` scaffold manipulative). |
 | `confidence-restore-after-misses` / `confidence-restore-min-p` | `2` / `0.85` | Triggers an easy-win `CONFIDENCE_RESTORE` item (`countsTowardLength: false`). |
 
@@ -181,6 +181,6 @@ curl.exe -H "Authorization: Bearer $env:ADMIN_JWT" "https://<your-backend>.onren
 | `readingAttempts30d` / `writingAttempts30d` / `arithmeticAttempts30d` | `mastery_snapshots` counts by `source` in last 30 days | Never | Balanced usage across all 3 studios |
 | `parentDigestOpenRate` | Distinct children with `OPENED` event / active learners | No active learners | `>= 0.50` |
 | `parentDigestComprehensionRate` | `COMPREHENSION_CHECK` with `understood = TRUE` / total check responses | `compTotal == 0` | `>= 0.80` |
-| `childAiTokens30d` / `childAiCostUsd30d` / `childAiCostPerActiveChildUsd` | Strictly `ai_token_usage` rows where `child_profile_id IS NOT NULL` (isolated from `legacyStudentAiTokens30d`), blended **`$0.30 / 1M tokens`** Gemini Flash estimate | `childAiCostPerActiveChildUsd` is `null` if `activeChildren == 0` | Compare against `$0.11–$0.50`/child/mo estimate |
+| `childAiTokens30d` / `childAiCostUsd30d` / `childAiCostPerActiveChildUsd` | Strictly `ai_token_usage` rows where `child_profile_id IS NOT NULL`, blended **`$0.30 / 1M tokens`** Gemini Flash estimate | `childAiCostPerActiveChildUsd` is `null` if `activeChildren == 0` | Compare against `$0.11–$0.50`/child/mo estimate |
 
 Also inspect `metricDefinitions` inside the JSON response for the exact live definition strings returned by the running backend version, and cross-check `GET https://<ai-service>/metrics/routing` (with `X-AI-Service-Token`) to verify the **real Redis-backed zero-LLM routing ratio** vs. the `0.80` held-out CI estimate.

@@ -1,10 +1,10 @@
-// Playwright E2E smoke suite for critical OLP user journeys (Issue #318)
+// Playwright E2E smoke suite for the public pages
 import { test, expect } from '@playwright/test';
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:5173';
 
-test.describe('Online Learning Platform Smoke Suite', () => {
-  test('landing page loads and displays course discovery', async ({ page }) => {
+test.describe('MySlate smoke suite', () => {
+  test('landing page loads', async ({ page }) => {
     await page.goto(BASE_URL);
     await expect(page).toHaveTitle(/MySlate|Private AI Tutor/i);
   });

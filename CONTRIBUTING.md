@@ -1,4 +1,4 @@
-# Contributing to Online Learning Platform (OLP)
+# Contributing to MySlate
 
 ## Branching & Commits
 - Always work on a feature branch (never commit directly to `main`).

@@ -56,18 +56,11 @@ public class MasteryService {
         return tuning;
     }
 
-    /**
-     * Whoever owns the tutoring state: a legacy LMS student or an Option B child. A null age band marks
-     * a legacy learner, who keeps the flat prior and legacy target difficulty.
-     */
-    public record Learner(User student, ChildProfile child) {
-        public static Learner of(User student) { return new Learner(student, null); }
-        public static Learner child(ChildProfile child) { return new Learner(null, child); }
-        public static Learner of(AdaptiveQuizSession session) {
-            return session.getChildProfile() != null ? child(session.getChildProfile()) : of(session.getStudent());
-        }
-        public boolean isChild() { return child != null; }
-        public boolean isPresent() { return (child != null && child.getId() != null) || (student != null && student.getId() != null); }
+    /** The child whose tutoring state is being read or updated. */
+    public record Learner(ChildProfile child) {
+        public static Learner child(ChildProfile child) { return new Learner(child); }
+        public static Learner of(AdaptiveQuizSession session) { return child(session.getChildProfile()); }
+        public boolean isPresent() { return child != null && child.getId() != null; }
         public String ageBand() {
             return child != null ? AiGuardrailService.normalizeAgeBand(child.getAgeBand()) : null;
         }
@@ -76,12 +69,6 @@ public class MasteryService {
     /** One skill's tutoring state right after an answer was recorded. */
     public record SkillUpdate(Integer subtopicId, double theta, int consecutiveMisses, int consecutiveCorrect,
                               String previousMisconceptionTag) {}
-
-    @Transactional
-    public void seedColdStartMastery(User student, Course course) {
-        if (student == null) return;
-        seedColdStartMastery(Learner.of(student), course);
-    }
 
     /** Creates missing mastery rows at the developmental prior θ₀ (Step 3.1). */
     @Transactional
@@ -92,12 +79,6 @@ public class MasteryService {
                 masteryRepository.save(newMastery(learner, subtopic));
             }
         }
-    }
-
-    @Transactional
-    public void recordOutcome(User student, Question question, BigDecimal outcomeFraction, Integer responseSeconds) {
-        if (student == null) return;
-        recordOutcome(Learner.of(student), question, outcomeFraction, responseSeconds, AttemptEvidence.CAREFUL, null);
     }
 
     /**
@@ -167,7 +148,7 @@ public class MasteryService {
             m.setTheta(thetaAfter);
             m.setAttempts(attempts + 1);
 
-            if (learner.isChild() && jdbcTemplate != null && qs.getSubtopic().getId() != null) {
+            if (jdbcTemplate != null && qs.getSubtopic().getId() != null) {
                 BigDecimal deltaTheta = thetaAfter.subtract(thetaBefore).setScale(3, RoundingMode.HALF_UP);
                 jdbcTemplate.update(
                         "INSERT INTO mastery_snapshots "
@@ -260,19 +241,9 @@ public class MasteryService {
     }
 
     @Transactional(readOnly = true)
-    public List<StudentSubtopicMastery> getStudentMasteryForCourse(Integer studentId, Integer courseId) {
-        if (studentId == null || courseId == null) return List.of();
-        return masteryRepository.findByStudentIdAndCourseId(studentId, courseId);
-    }
-
-    @Transactional(readOnly = true)
     public List<StudentSubtopicMastery> getMasteryForCourse(Learner learner, Integer courseId) {
-        if (learner == null || courseId == null) return List.of();
-        if (learner.isChild()) {
-            return learner.child().getId() == null ? List.of()
-                    : masteryRepository.findByChildProfileIdAndCourseId(learner.child().getId(), courseId);
-        }
-        return learner.student() == null ? List.of() : getStudentMasteryForCourse(learner.student().getId(), courseId);
+        if (learner == null || !learner.isPresent() || courseId == null) return List.of();
+        return masteryRepository.findByChildProfileIdAndCourseId(learner.child().getId(), courseId);
     }
 
     /** A course is K-3 curriculum when its skills carry developmental bands (V19). */
@@ -287,11 +258,6 @@ public class MasteryService {
         int attempts = mastery.getAttempts() != null ? mastery.getAttempts() : 0;
         double theta = mastery.getTheta() != null ? mastery.getTheta().doubleValue() : 0.0;
         return attempts >= 2 && theta <= tuning.getLowMasteryThetaThreshold();
-    }
-
-    @Transactional(readOnly = true)
-    public ParentMasterySummary summarizeParentMastery(Integer studentId, Integer courseId) {
-        return summarize(getStudentMasteryForCourse(studentId, courseId));
     }
 
     @Transactional(readOnly = true)
@@ -403,16 +369,11 @@ public class MasteryService {
     }
 
     private Optional<StudentSubtopicMastery> findMastery(Learner learner, Integer subtopicId) {
-        if (learner.isChild()) {
-            return masteryRepository.findByChildProfileIdAndSubtopicId(learner.child().getId(), subtopicId);
-        }
-        return masteryRepository.findByStudentIdAndSubtopicId(learner.student().getId(), subtopicId);
+        return masteryRepository.findByChildProfileIdAndSubtopicId(learner.child().getId(), subtopicId);
     }
 
     private StudentSubtopicMastery newMastery(Learner learner, Subtopic subtopic) {
-        StudentSubtopicMastery m = learner.isChild()
-                ? StudentSubtopicMastery.forChild(learner.child(), subtopic)
-                : new StudentSubtopicMastery(learner.student(), subtopic);
+        StudentSubtopicMastery m = StudentSubtopicMastery.forChild(learner.child(), subtopic);
         m.setTheta(BigDecimal.valueOf(initialTheta(learner, subtopic)).setScale(3, RoundingMode.HALF_UP));
         return m;
     }

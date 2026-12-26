@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a reproducible bug in the Online Learning Platform
+description: Report a reproducible bug in MySlate
 title: "[Bug]: "
 labels: ["bug"]
 body:
