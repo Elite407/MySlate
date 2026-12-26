@@ -72,7 +72,7 @@ class ParentDashboardControllerTest {
         sub2.setBand("6-7");
 
         when(subtopicRepository.findPublishedCoursesWithBandedSubtopics()).thenReturn(List.of(arithmetic));
-        when(subtopicRepository.findBandedByCourseId(12)).thenReturn(List.of(add1, sub2));
+        when(subtopicRepository.findBandedByCourseIds(List.of(12))).thenReturn(List.of(add1, sub2));
     }
 
     @Test
@@ -109,7 +109,7 @@ class ParentDashboardControllerTest {
         m2.setCorrectCount(1);
 
         when(masteryService.getMasteryForCourse(any(), eq(12))).thenReturn(List.of(m1, m2));
-        when(masteryService.summarizeParentMastery(any(MasteryService.Learner.class), eq(12)))
+        when(masteryService.summarize(List.of(m1, m2)))
                 .thenReturn(new MasteryService.ParentMasterySummary(
                         List.of("Strong grasp of Single-Digit Addition"),
                         List.of("Practicing next: Two-Digit Subtraction")));

@@ -26,4 +26,7 @@ public interface SubtopicRepository extends JpaRepository<Subtopic, Integer> {
 
     @Query("SELECT s FROM Subtopic s WHERE s.course.id = :courseId AND s.band IS NOT NULL ORDER BY s.id ASC")
     List<Subtopic> findBandedByCourseId(@Param("courseId") Integer courseId);
+
+    @Query("SELECT s FROM Subtopic s WHERE s.course.id IN :courseIds AND s.band IS NOT NULL ORDER BY s.id ASC")
+    List<Subtopic> findBandedByCourseIds(@Param("courseIds") List<Integer> courseIds);
 }

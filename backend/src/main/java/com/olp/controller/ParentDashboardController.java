@@ -32,6 +32,7 @@ import java.math.RoundingMode;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * Option B parent dashboard read APIs: available K-3 banded courses, per-child mastery summary
@@ -104,8 +105,9 @@ public class ParentDashboardController {
         }
 
         MasteryService.Learner learner = MasteryService.Learner.child(child);
+        Map<Integer, List<Subtopic>> skillsByCourse = skillsByCourse(subtopicRepository, courses);
         List<ParentChildMasteryResponse.CourseMastery> summaries = courses.stream().map(course -> {
-            List<Subtopic> banded = subtopicRepository.findBandedByCourseId(course.getId());
+            List<Subtopic> banded = skillsByCourse.getOrDefault(course.getId(), List.of());
             List<StudentSubtopicMastery> rows = masteryService.getMasteryForCourse(learner, course.getId());
             Map<Integer, StudentSubtopicMastery> bySubtopic = new HashMap<>();
             for (StudentSubtopicMastery row : rows) {
@@ -114,7 +116,7 @@ public class ParentDashboardController {
                 }
             }
 
-            MasteryService.ParentMasterySummary summary = masteryService.summarizeParentMastery(learner, course.getId());
+            MasteryService.ParentMasterySummary summary = masteryService.summarize(rows);
             List<ParentChildMasteryResponse.SkillProgress> skills = banded.stream().map(sub -> {
                 StudentSubtopicMastery m = bySubtopic.get(sub.getId());
                 int attempts = m != null && m.getAttempts() != null ? m.getAttempts() : 0;
@@ -146,8 +148,10 @@ public class ParentDashboardController {
     }
 
     static List<ParentCourseDto> buildCourseList(SubtopicRepository subtopicRepository) {
-        return subtopicRepository.findPublishedCoursesWithBandedSubtopics().stream().map(course -> {
-            List<Subtopic> skills = subtopicRepository.findBandedByCourseId(course.getId());
+        List<Course> courses = subtopicRepository.findPublishedCoursesWithBandedSubtopics();
+        Map<Integer, List<Subtopic>> skillsByCourse = skillsByCourse(subtopicRepository, courses);
+        return courses.stream().map(course -> {
+            List<Subtopic> skills = skillsByCourse.getOrDefault(course.getId(), List.of());
             List<String> bands = skills.stream()
                     .map(Subtopic::getBand)
                     .filter(b -> b != null && !b.isBlank())
@@ -157,6 +161,13 @@ public class ParentDashboardController {
             return new ParentCourseDto(course.getId(), course.getTitle(), course.getDescription(),
                     course.getCategory(), skills.size(), bands);
         }).toList();
+    }
+
+    /** Every course's K-3 skills in one query, in the same order as before. */
+    private static Map<Integer, List<Subtopic>> skillsByCourse(SubtopicRepository subtopicRepository, List<Course> courses) {
+        if (courses.isEmpty()) return Map.of();
+        return subtopicRepository.findBandedByCourseIds(courses.stream().map(Course::getId).toList()).stream()
+                .collect(Collectors.groupingBy(s -> s.getCourse().getId()));
     }
 
     private static void requireParent(User user) {

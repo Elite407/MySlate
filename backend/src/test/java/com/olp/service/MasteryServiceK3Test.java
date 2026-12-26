@@ -75,8 +75,7 @@ class MasteryServiceK3Test {
         advanced.setId(301);
         advanced.setBand("8-9");
         when(subtopicRepository.findByCourseId(10)).thenReturn(List.of(addition, advanced));
-        when(masteryRepository.findByChildProfileIdAndSubtopicId(100, 300)).thenReturn(Optional.empty());
-        when(masteryRepository.findByChildProfileIdAndSubtopicId(100, 301)).thenReturn(Optional.empty());
+        when(masteryRepository.findByChildProfileIdAndCourseId(100, 10)).thenReturn(List.of());
 
         masteryService.seedColdStartMastery(learner, course);
 

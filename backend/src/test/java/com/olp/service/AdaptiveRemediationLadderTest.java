@@ -98,7 +98,6 @@ class AdaptiveRemediationLadderTest {
         });
         when(questionRepository.findAdaptiveEligibleQuestionsByCourseId(10)).thenAnswer(inv -> new ArrayList<>(bank));
         when(questionRepository.findById(any())).thenAnswer(inv -> Optional.ofNullable(questions.get((Integer) inv.getArgument(0))));
-        when(questionStatsRepository.findById(any())).thenReturn(Optional.empty());
         when(masteryService.getMasteryForCourse(any(MasteryService.Learner.class), eq(10))).thenAnswer(inv -> new ArrayList<>(masteryRows));
         when(masteryService.computeRecallProbability(any(), any())).thenReturn(0.9);
         when(masteryService.recordOutcome(any(MasteryService.Learner.class), any(), any(), any(), any(), any()))
