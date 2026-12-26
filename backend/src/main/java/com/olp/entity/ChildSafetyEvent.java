@@ -44,6 +44,13 @@ public class ChildSafetyEvent {
     @JoinColumn(name = "acknowledged_by")
     private User acknowledgedBy;
 
+    /** Set once here. Afterwards only the email sender changes it, so saving this entity never does. */
+    @Column(name = "email_status", length = 10, updatable = false)
+    private String emailStatus;
+
+    @Column(name = "email_next_at", updatable = false)
+    private LocalDateTime emailNextAt;
+
     public ChildSafetyEvent() {}
 
     public ChildSafetyEvent(ChildProfile childProfile, AdaptiveQuizSession session, String category, String source) {
@@ -57,6 +64,11 @@ public class ChildSafetyEvent {
     protected void onCreate() {
         if (createdAt == null) createdAt = LocalDateTime.now();
         if (source == null) source = "TUTOR_INPUT";
+        // Typing instructions at the tutor is worth showing on the dashboard, not an email.
+        if (!CATEGORY_PROMPT_INJECTION.equals(category)) {
+            emailStatus = "PENDING";
+            emailNextAt = createdAt;
+        }
     }
 
     public Integer getId() { return id; }
