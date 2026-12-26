@@ -56,6 +56,12 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
       r.fulfill({ json: { streakDays: 2, practiceDays: 3 } }));
     await page.route('**/api/slate/island', (r) =>
       r.fulfill({ json: [{ skill: 'counting-to-10', stage: 'BUILT' }, { skill: 'letter-sounds', stage: 'STARTED' }] }));
+    await page.route('**/api/slate/teach', (r) => r.fulfill({ json: {
+      spelling: false, tip: 'Trade a ten when there aren’t enough ones.',
+      choices: ['Add the ones together.', 'Trade a ten when there aren’t enough ones.', 'Always take the small digit from the big one.'],
+      example: { question: 'What is 42 - 17?', pipAnswer: '35', rightAnswer: '25' },
+      retry: { question: 'What is 53 - 28?', pipAnswer: '35', rightAnswer: '25' },
+    } }));
     await page.route('**/api/slate/sessions', (r) =>
       r.fulfill({ status: 201, json: { sessionId: 500, courseId: 12, targetLength: 4, status: 'IN_PROGRESS' } }));
 
@@ -108,6 +114,20 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
     await expect(page.getByRole('status')).toHaveText('The stepping stones! You built this by learning to count to 10.');
     await page.getByRole('button', { name: 'Back to all activities' }).click();
     await expect(page.getByText('Something new!')).toHaveCount(0);
+
+    // Teach Pip: a wrong fix and a wrong tip are both met kindly.
+    await page.getByRole('button', { name: 'Teach Pip' }).click();
+    await expect.poll(() => page.evaluate(() => window.__spoken.at(-1))).toContain('What is 42 minus 17? I said 35.');
+    await page.getByLabel('The right answer').fill('59');
+    await page.getByRole('button', { name: 'Show Pip' }).click();
+    await expect(page.getByText('Hmm, not quite. Have one more try!')).toBeVisible();
+    await page.getByLabel('The right answer').fill('25');
+    await page.getByRole('button', { name: 'Show Pip' }).click();
+    await page.getByRole('button', { name: 'Add the ones together.' }).click();
+    await expect(page.getByText('I tried that, and it didn’t work.')).toBeVisible();
+    await page.getByRole('button', { name: /Trade a ten/ }).click();
+    await expect(page.getByText('Now I get it!')).toBeVisible();
+    await page.getByRole('button', { name: 'All done' }).click();
     // Reading and writing appear once each, as their own studios.
     await expect(page.locator('.sl-hub-card')).toHaveCount(3);
     await page.locator('.sl-hub-card', { hasText: 'Maths' }).click();

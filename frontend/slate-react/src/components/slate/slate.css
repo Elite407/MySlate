@@ -70,6 +70,11 @@
 .sl-regroup { position: relative; display: inline-grid; grid-template-columns: 54px 54px; gap: 6px 10px; padding: 18px 24px 18px 34px; border-radius: 18px; background: #fff; font-size: 2rem; font-weight: 700; text-align: center; }
 .sl-regroup small { font-size: .9rem; color: var(--muted); } .sl-regroup-op { position: absolute; left: 12px; bottom: 66px; } .sl-regroup-line { grid-column: 1 / -1; height: 3px; background: var(--ink); } .sl-regroup-borrow { min-height: 26px; font-size: 1.1rem; color: var(--blue); }
 
+/* Teach Pip */
+.sl-pip-work { min-width: min(100%, 280px); padding: 18px 28px; display: grid; gap: 6px; justify-items: center; border-radius: 22px; background: #0d9488; color: #fff; border: 6px solid #fbbf24; font-size: 1.4rem; font-weight: 700; }
+.sl-pip-work strong { font-size: 2.6rem; line-height: 1.2; } .sl-pip-work .is-wrong { text-decoration: underline wavy #fecdd3 3px; text-underline-offset: 8px; }
+.sl-pip-picture { font-size: 3rem; line-height: 1.2; }
+
 /* Reading */
 .sl-sentence { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 6px 8px; }
 .sl-word { border: 0; border-radius: 14px; padding: 4px 10px; background: none; font-size: clamp(1.4rem, 3.6vw, 1.9rem); font-weight: 600; cursor: pointer; } .sl-word:hover { background: var(--sand); }
