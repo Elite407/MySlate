@@ -9,6 +9,7 @@ import com.olp.service.LlmOrchestrationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -17,8 +18,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.Authentication;
+import org.springframework.test.util.ReflectionTestUtils;
 
-import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
@@ -59,12 +62,18 @@ class AiLectureSynthesisControllerTest {
     @InjectMocks
     private AiLectureSynthesisController controller;
 
+    @TempDir
+    Path uploadDir;
+
     private User instructor;
     private Lesson lesson;
     private AiLectureSynthesis draftSynthesis;
 
     @BeforeEach
     void setUp() {
+        // @Value is not applied by @InjectMocks; without this, uploads land in backend/uploads
+        ReflectionTestUtils.setField(controller, "uploadBaseDir", uploadDir.toString());
+
         instructor = new User();
         instructor.setId(10);
         instructor.setEmail("instructor@olp.com");
@@ -102,6 +111,10 @@ class AiLectureSynthesisControllerTest {
         assertNotNull(res.getBody());
         assertEquals("lecture1.pdf", res.getBody().getFileName());
         assertEquals("Extracted text", res.getBody().getExtractedText());
+
+        Path storedFile = Path.of(res.getBody().getStoragePath());
+        assertTrue(storedFile.startsWith(uploadDir));
+        assertTrue(Files.exists(storedFile));
     }
 
     @Test

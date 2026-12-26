@@ -447,8 +447,31 @@ class OtpAuthServiceTest {
         void testSendPasswordResetOtp_UnknownEmail_ReturnsGenericReceipt() {
                 when(userRepository.findByEmail("ghost@example.com")).thenReturn(Optional.empty());
 
+                when(emailService.canDeliver()).thenReturn(true);
                 assertTrue(otpAuthService.sendPasswordResetOtp("ghost@example.com").getMessage().contains("If your account is eligible"));
-                verifyNoInteractions(tokenRepository, emailService);
+                verifyNoInteractions(tokenRepository);
+                verifyNoMoreInteractions(emailService);
+        }
+
+        @Test
+        void testSendPasswordResetOtp_NoEmailService_SaysSoWithoutRevealingWhetherTheAccountExists() {
+                assertThrows(MailDeliveryException.class, () -> otpAuthService.sendPasswordResetOtp("acct@example.com"));
+                verifyNoInteractions(userRepository, tokenRepository);
+        }
+
+        @Test
+        void testSendPasswordResetOtp_AskedAgainWithinAMinute_KeepsTheCodeAlreadySent() {
+                User active = user(4, "acct@example.com", "parent", "active");
+                LocalDateTime now = LocalDateTime.now();
+                when(emailService.canDeliver()).thenReturn(true);
+                when(userRepository.findByEmail("acct@example.com")).thenReturn(Optional.of(active));
+                when(tokenRepository.findLatestUnusedByUserAndPurpose(active, "PASSWORD_RESET")).thenReturn(Optional.of(
+                                new TwoFactorToken(active, "123456", now.minusSeconds(20), now.plusMinutes(9), "PASSWORD_RESET")));
+
+                assertTrue(otpAuthService.sendPasswordResetOtp("acct@example.com").getMessage().contains("If your account is eligible"));
+                verify(tokenRepository, never()).save(any());
+                verify(tokenRepository, never()).invalidateAllForUserAndPurpose(any(), any());
+                verifyNoMoreInteractions(emailService);
         }
 
         @ParameterizedTest
@@ -461,12 +484,15 @@ class OtpAuthServiceTest {
                 when(userRepository.findByEmail("acct@example.com"))
                                 .thenReturn(Optional.of(user(4, "acct@example.com", "instructor", status)));
 
+                when(emailService.canDeliver()).thenReturn(true);
                 assertTrue(otpAuthService.sendPasswordResetOtp("acct@example.com").getMessage().contains("If your account is eligible"));
-                verifyNoInteractions(tokenRepository, emailService);
+                verifyNoInteractions(tokenRepository);
+                verifyNoMoreInteractions(emailService);
         }
 
         @Test
         void testSendPasswordResetOtp_ActiveUser_IssuesPasswordResetToken() {
+                when(emailService.canDeliver()).thenReturn(true);
                 User active = user(4, "acct@example.com", "student", "active");
                 when(userRepository.findByEmail("acct@example.com")).thenReturn(Optional.of(active));
                 LocalDateTime before = LocalDateTime.now();
@@ -490,9 +516,11 @@ class OtpAuthServiceTest {
                 User odd = user(4, "acct@example.com", "student", "active-ish");
                 when(userRepository.findByEmail("acct@example.com")).thenReturn(Optional.of(odd));
 
+                when(emailService.canDeliver()).thenReturn(true);
                 assertDoesNotThrow(() -> otpAuthService.sendPasswordResetOtp("acct@example.com"));
 
-                verifyNoInteractions(tokenRepository, emailService);
+                verifyNoInteractions(tokenRepository);
+                verifyNoMoreInteractions(emailService);
         }
 
         // =====================================================================
@@ -504,13 +532,13 @@ class OtpAuthServiceTest {
         }
 
         @Test
-        void testResetPasswordWithOtp_UnknownEmail_ThrowsNotFound() {
+        void testResetPasswordWithOtp_UnknownEmail_LooksLikeAWrongCode() {
                 when(userRepository.findByEmail("acct@example.com")).thenReturn(Optional.empty());
 
-                ResourceNotFoundException ex = assertThrows(ResourceNotFoundException.class,
+                OtpInvalidException ex = assertThrows(OtpInvalidException.class,
                                 () -> otpAuthService.resetPasswordWithOtp(resetRequest("123456", "a", "a")));
 
-                assertTrue(ex.getMessage().contains("No account found"));
+                assertTrue(ex.getMessage().contains("no longer valid"));
         }
 
         @ParameterizedTest
@@ -539,7 +567,7 @@ class OtpAuthServiceTest {
                 OtpInvalidException ex = assertThrows(OtpInvalidException.class,
                                 () -> otpAuthService.resetPasswordWithOtp(resetRequest("123456", "a", "a")));
 
-                assertTrue(ex.getMessage().contains("No active OTP"));
+                assertTrue(ex.getMessage().contains("no longer valid"));
         }
 
         @Test
@@ -579,7 +607,7 @@ class OtpAuthServiceTest {
                 OtpInvalidException ex = assertThrows(OtpInvalidException.class,
                                 () -> otpAuthService.resetPasswordWithOtp(resetRequest("999999", "a", "a")));
 
-                assertTrue(ex.getMessage().contains("2 attempt(s) remaining"));
+                assertTrue(ex.getMessage().contains("2 tries left"));
                 assertEquals(1, t.getAttemptCount());
                 assertFalse(t.isUsed());
                 assertEquals("oldhash", u.getPasswordHash());
@@ -616,6 +644,7 @@ class OtpAuthServiceTest {
 
                 assertTrue(t.isUsed());
                 assertEquals("newhash", u.getPasswordHash());
+                assertTrue(u.isEmailVerified(), "the code proves the inbox is theirs");
                 verify(tokenRepository).save(t);
                 verify(userRepository).save(u);
         }
@@ -774,7 +803,7 @@ class OtpAuthServiceTest {
                                 () -> otpAuthService
                                                 .loginWithOtp(new VerifyOtpLoginRequest("acct@example.com", "000000")));
 
-                assertTrue(ex.getMessage().contains("1 attempt(s) remaining"));
+                assertTrue(ex.getMessage().contains("1 try left"));
                 assertEquals(2, t.getAttemptCount());
                 assertFalse(t.isUsed());
                 verifyNoInteractions(jwtUtil);

@@ -23,7 +23,11 @@ Operational checklist for launching, smoke-testing, observing, tuning, and measu
    - **Email (required for real families):** Render's free plan blocks SMTP ports, so all mail goes through Brevo's HTTPS API. Set `BREVO_API_KEY` and `MAIL_FROM_ADDRESS` (a sender verified in Brevo). `SMTP_*` is only a fallback for paid plans. Without email, parents can't confirm consent, reset a password or receive safety alerts.
    - `MAIL_FROM_NAME`: `"MySlate"`. Leave `FAIL_ON_UNCONFIGURED_MAIL=false` and `MANAGEMENT_HEALTH_MAIL_ENABLED=false` until Brevo is configured.
    - `CONSENT_EMAIL_CONFIRMATION=true`: parents confirm consent from an emailed link. Keep it on wherever real families sign up.
-   - `GOOGLE_CLIENT_ID` (optional): a Web client ID from Google Cloud Console → Credentials, with the site's address (and `http://localhost:3000` for development) under **Authorised JavaScript origins**. The Google button appears once this is set.
+   - `GOOGLE_CLIENT_ID` (optional): the Google button appears once this is set. In Google Cloud Console → **Google Auth Platform**:
+     1. Under **Branding** and **Audience**, name the app MySlate, choose **External**, and publish it. While it is still in testing, only the test users you list can sign in.
+     2. Under **Clients**, create a **Web application** client. In **Authorised JavaScript origins** add the site's address, plus `http://localhost` and `http://localhost:3000` for development. No redirect address is needed.
+     3. Copy the client ID, which ends in `.apps.googleusercontent.com`, into `GOOGLE_CLIENT_ID`. MySlate doesn't use the client secret.
+   - `SIMULATED_PAYMENTS_ENABLED=true`: shows the practice checkout under **Family plan**. It asks for no card details and moves no money. Set it to `false` to hide it before real families join.
    - `DEMO_DATA_ENABLED=true`: creates the read-only demo family (Mia, Leo and Zara) and shows **Look around the demo family**. `DEMO_PASSWORD` optionally allows signing in as `demo.parent@myslate.example`.
    - `MANAGEMENT_HEALTH_REDIS_ENABLED=false` unless backend Spring Redis health should gate `/actuator/health` (if attaching Redis to backend too, configure `SPRING_DATA_REDIS_URL` / `AUTH_REDIS_URL`).
 3. **`olp-frontend` (Static Site, Vite):**
@@ -31,7 +35,7 @@ Operational checklist for launching, smoke-testing, observing, tuning, and measu
    - `VITE_GOOGLE_CLIENT_ID` (optional; the site also reads it from the backend).
    - `VITE_OPERATOR_NAME` and `VITE_SUPPORT_EMAIL`: shown on `/privacy` and `/terms`. Set both before inviting families.
 
-### B. Neon PostgreSQL & Flyway Migration Check (`V27`)
+### B. Neon PostgreSQL & Flyway Migration Check (`V28`)
 1. Confirm credentials work against Neon (`neondb`) with **no `28P01` auth error**. The backend applies any missing migrations when it starts. **Never run `db/03-seed.sql` on Neon:** it deletes users and courses.
 2. Inspect `flyway_schema_history` (read-only query in Neon SQL Editor or `psql`):
    ```sql
@@ -40,7 +44,7 @@ Operational checklist for launching, smoke-testing, observing, tuning, and measu
    ORDER BY installed_rank DESC
    LIMIT 10;
    ```
-   - The latest migration **must** be **`V27` (`parental consent`)** with `success = true`, and `V23`, `V24` and `V26` (the K–3 curriculum) must also be `success = true`.
+   - The latest migration **must** be **`V28` (`family payments`)** with `success = true`, and `V23`, `V24` and `V26` (the K–3 curriculum) must also be `success = true`.
 3. Sanity-check seeded courses and zero-PII constraints:
    ```sql
    SELECT c.title, c.category, COUNT(DISTINCT s.id) AS skills

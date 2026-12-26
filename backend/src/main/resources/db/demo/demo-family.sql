@@ -64,3 +64,23 @@ INSERT INTO child_safety_events (child_profile_id, category, source, created_at)
 SELECT c.id, 'PERSONAL_INFO', 'WRITING_INPUT', NOW() - INTERVAL '1 day'
 FROM child_profiles c JOIN users u ON u.id = c.parent_id
 WHERE u.email = 'demo.parent@myslate.example' AND c.nickname = 'Leo';
+
+-- A family plan bought through the simulated checkout, with two receipts to look at.
+DELETE FROM family_payments WHERE parent_id = (SELECT id FROM users WHERE email = 'demo.parent@myslate.example');
+DELETE FROM family_subscriptions WHERE parent_id = (SELECT id FROM users WHERE email = 'demo.parent@myslate.example');
+
+INSERT INTO family_subscriptions
+    (parent_id, plan_code, status, price_amount, currency, provider, provider_subscription_id, current_period_start, current_period_end, payment_method)
+SELECT id, 'FAMILY_MONTHLY', 'ACTIVE', 799.00, 'INR', 'SIMULATED', 'SIM-DEMO-PLAN',
+       NOW() - INTERVAL '9 days', NOW() - INTERVAL '9 days' + INTERVAL '1 month', 'TEST_UPI'
+FROM users WHERE email = 'demo.parent@myslate.example';
+
+INSERT INTO family_payments
+    (parent_id, subscription_id, reference, method, status, amount, period_start, period_end, created_at)
+SELECT f.parent_id, f.id, v.reference, 'TEST_UPI', 'SUCCEEDED', f.price_amount,
+       f.current_period_start - v.months_ago * INTERVAL '1 month',
+       f.current_period_start - v.months_ago * INTERVAL '1 month' + INTERVAL '1 month',
+       f.current_period_start - v.months_ago * INTERVAL '1 month'
+FROM family_subscriptions f
+JOIN users u ON u.id = f.parent_id AND u.email = 'demo.parent@myslate.example'
+CROSS JOIN (VALUES ('SIM-DEMO-0001', 1), ('SIM-DEMO-0002', 0)) AS v(reference, months_ago);

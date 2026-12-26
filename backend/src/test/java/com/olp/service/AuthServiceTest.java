@@ -181,6 +181,28 @@ class AuthServiceTest {
     }
 
     @Test
+    void googleSignInReplacesAPasswordSetBeforeTheMailboxWasProven() {
+        GoogleAuthRequest req = new GoogleAuthRequest();
+        when(googleIdentity.verify(req)).thenReturn(new GoogleLoginIdentity.Identity("pat@gmail.com", "Pat"));
+        User unproven = new User("Someone", "pat@gmail.com", "their-hash", "parent", "active");
+        unproven.setId(21);
+        when(userRepository.findByEmail("pat@gmail.com")).thenReturn(Optional.of(unproven));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(passwordEncoder.encode(anyString())).thenReturn("random-hash");
+        when(jwtUtil.generateToken(21, "parent")).thenReturn("g-jwt");
+
+        assertEquals("g-jwt", authService.loginOrRegisterWithGoogle(req).getToken());
+        assertEquals("random-hash", unproven.getPasswordHash());
+        assertTrue(unproven.isEmailVerified());
+        verify(tokenBlacklistService).revokeEarlierUserTokens(21);
+
+        // From now on the account is known to be theirs, so a password they choose later is left alone.
+        unproven.setPasswordHash("chosen-later");
+        authService.loginOrRegisterWithGoogle(req);
+        assertEquals("chosen-later", unproven.getPasswordHash());
+    }
+
+    @Test
     void forgotResetPasswordAndLogoutRequestBranches() {
         User deleted = new User("Del", "del@olp.com", "pw", "student", "deleted");
         when(userRepository.findByEmail("del@olp.com")).thenReturn(Optional.of(deleted));

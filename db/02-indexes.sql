@@ -415,3 +415,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_parental_consents_open
     ON parental_consents(parent_id, policy_version) WHERE status IN ('PENDING', 'GRANTED');
 CREATE UNIQUE INDEX IF NOT EXISTS uq_parental_consents_token
     ON parental_consents(token_hash) WHERE token_hash IS NOT NULL;
+
+-- V28: family plan receipts
+CREATE INDEX IF NOT EXISTS idx_family_payments_parent ON family_payments(parent_id, id DESC);
