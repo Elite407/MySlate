@@ -12,16 +12,19 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
@@ -149,6 +152,40 @@ class OtpAuthServiceTest {
                 assertEquals("If your account is eligible, you will receive a reset code valid for 10 minutes.",
                                 response.getMessage());
                 assertEquals("ac***@example.com", response.getMaskedEmail());
+        }
+
+        @Test
+        void testSendPasswordResetOtp_CommitsTheCodeBeforeSendingTheEmail() {
+                PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
+                otpAuthService.setTransactionManager(manager);
+                User active = user(4, "acct@example.com", "parent", "active");
+                when(emailService.canDeliver()).thenReturn(true);
+                when(userRepository.findByEmail("acct@example.com")).thenReturn(Optional.of(active));
+
+                otpAuthService.sendPasswordResetOtp("acct@example.com");
+
+                InOrder order = inOrder(manager, tokenRepository, emailService);
+                order.verify(manager).getTransaction(any());
+                order.verify(tokenRepository).save(any());
+                order.verify(manager).commit(any());
+                order.verify(emailService).sendOtpEmail(any(), any(), any(), any(), anyInt());
+                order.verifyNoMoreInteractions();
+        }
+
+        @Test
+        void testSendPasswordResetOtp_WhenTheEmailFails_TheUnsentCodeDoesNotBlockAnotherTry() {
+                User active = user(4, "acct@example.com", "parent", "active");
+                when(emailService.canDeliver()).thenReturn(true);
+                when(userRepository.findByEmail("acct@example.com")).thenReturn(Optional.of(active));
+                doThrow(new MailDeliveryException("down", true)).when(emailService)
+                                .sendOtpEmail(any(), any(), any(), any(), anyInt());
+
+                assertThrows(MailDeliveryException.class, () -> otpAuthService.sendPasswordResetOtp("acct@example.com"));
+
+                InOrder order = inOrder(tokenRepository, emailService);
+                order.verify(tokenRepository).save(any());
+                order.verify(emailService).sendOtpEmail(any(), any(), any(), any(), anyInt());
+                order.verify(tokenRepository).invalidateAllForUserAndPurpose(active, "PASSWORD_RESET");
         }
 
         @Test
