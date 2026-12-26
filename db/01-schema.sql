@@ -2242,3 +2242,11 @@ CREATE TABLE IF NOT EXISTS parent_weekly_notes (
 ALTER TABLE child_profiles ADD COLUMN IF NOT EXISTS hint_language VARCHAR(2) NOT NULL DEFAULT 'en';
 ALTER TABLE child_profiles DROP CONSTRAINT IF EXISTS chk_child_profiles_hint_language;
 ALTER TABLE child_profiles ADD CONSTRAINT chk_child_profiles_hint_language CHECK (hint_language IN ('en', 'hi', 'gu'));
+
+-- V31: whether the parent has been emailed about a safety alert, so a failed email is tried again.
+-- Alerts from before this stay NULL and are never emailed.
+ALTER TABLE child_safety_events ADD COLUMN IF NOT EXISTS email_status VARCHAR(10);
+ALTER TABLE child_safety_events ADD COLUMN IF NOT EXISTS email_attempts INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE child_safety_events ADD COLUMN IF NOT EXISTS email_next_at TIMESTAMP;
+ALTER TABLE child_safety_events DROP CONSTRAINT IF EXISTS chk_child_safety_email_status;
+ALTER TABLE child_safety_events ADD CONSTRAINT chk_child_safety_email_status CHECK (email_status IN ('PENDING', 'SENT', 'SKIPPED', 'FAILED'));

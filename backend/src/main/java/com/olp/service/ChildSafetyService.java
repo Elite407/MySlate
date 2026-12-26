@@ -74,7 +74,7 @@ public class ChildSafetyService {
         log.warn("Child safety event {} ({}) recorded for child profile {} (session {})",
                 category, safeSource, child.getId(), session != null ? session.getId() : null);
         if (events != null) {
-            events.publishEvent(new com.olp.event.ChildSafetyRecordedEvent(child.getId(), category));
+            events.publishEvent(new com.olp.event.ChildSafetyRecordedEvent(saved.getId(), child.getId(), category));
         }
         return saved;
     }
