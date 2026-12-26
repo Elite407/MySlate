@@ -9,16 +9,23 @@ import com.olp.repository.*;
 import com.olp.security.ChildPrincipal;
 import com.olp.service.MasteryService.Learner;
 import com.olp.service.MasteryService.SkillUpdate;
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.engine.spi.SessionImplementor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.orm.jpa.EntityManagerHolder;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.function.Supplier;
 
 /**
  * Adaptive practice engine (Phase 3.5 Step 3).
@@ -72,6 +79,8 @@ public class AdaptiveQuizService {
     private ChildProfileRepository childProfileRepository;
     private AiTokenUsageRepository aiTokenUsageRepository;
     private K3TuningProperties tuning = new K3TuningProperties();
+    private TransactionTemplate transactions;
+    private EntityManagerFactory entityManagerFactory;
 
     public AdaptiveQuizService(
             AdaptiveQuizSessionRepository sessionRepository,
@@ -130,6 +139,16 @@ public class AdaptiveQuizService {
         selector.setTuning(tuning);
     }
 
+    @Autowired(required = false)
+    public void setTransactionManager(PlatformTransactionManager manager) {
+        this.transactions = new TransactionTemplate(manager);
+    }
+
+    @Autowired(required = false)
+    public void setEntityManagerFactory(EntityManagerFactory entityManagerFactory) {
+        this.entityManagerFactory = entityManagerFactory;
+    }
+
     private AiGuardrailService guardrail() {
         return aiGuardrailService != null ? aiGuardrailService : new AiGuardrailService();
     }
@@ -163,10 +182,23 @@ public class AdaptiveQuizService {
         return nextQuestion(loadChildSession(principal, sessionId));
     }
 
-    @Transactional
+    /**
+     * Not one transaction on purpose: diagnosing a mistake can wait seconds for the AI service, and no database
+     * connection is held meanwhile. A mistake is therefore marked, diagnosed, and only then recorded, after
+     * checking again that the session is still running and the question still unanswered. Everything else is
+     * finished in the first transaction.
+     */
     public AdaptiveAnswerResponse submitAnswerForChild(ChildPrincipal principal, Integer sessionId, AdaptiveAnswerRequest req) {
-        AdaptiveQuizSession session = loadChildSession(principal, sessionId);
-        return answer(session, req, knownNamesFor(session));
+        Marked marked = inTransaction(() -> mark(loadChildSession(principal, sessionId), req));
+        if (marked.response() != null) return marked.response();
+
+        releaseConnection();
+        Mistake mistake = marked.mistake();
+        LlmOrchestrationService.DiagnosticResult diag = diagnoseMistake(mistake.questionText(), req.getSubmittedAnswer(),
+                mistake.eval().getCorrectAnswer(), mistake.skillName(), mistake.ageBand(), mistake.knownNames());
+
+        return inTransaction(() -> record(openItem(loadChildSession(principal, sessionId), req.getQuestionId()),
+                req, mistake.screen(), mistake.eval(), diag));
     }
 
     @Transactional
@@ -239,11 +271,22 @@ public class AdaptiveQuizService {
     // Answering
     // =============================================================================================
 
-    private AdaptiveAnswerResponse answer(AdaptiveQuizSession session, AdaptiveAnswerRequest req, List<String> knownNames) {
+    /** A served question that is still waiting for its answer. */
+    private record OpenItem(AdaptiveQuizSession session, Question question, List<AdaptiveServedQuestion> history,
+                            AdaptiveServedQuestion served) {}
+
+    /** What the diagnosis needs, as plain values: no entity outlives the transaction that loaded it. */
+    private record Mistake(AiGuardrailService.GuardrailCheckResult screen, QuestionEvaluationResult eval,
+                           String questionText, String skillName, String ageBand, List<String> knownNames) {}
+
+    /** Exactly one is set: the finished reply, or a mistake to diagnose, of which nothing is saved yet. */
+    private record Marked(AdaptiveAnswerResponse response, Mistake mistake) {}
+
+    private OpenItem openItem(AdaptiveQuizSession session, Integer questionId) {
         // Includes PAUSED: once a session stops for the child's wellbeing, nothing more is graded.
         requireInProgress(session);
-        Question question = questionRepository.findById(req.getQuestionId())
-                .orElseThrow(() -> new ResourceNotFoundException("Question not found: " + req.getQuestionId()));
+        Question question = questionRepository.findById(questionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Question not found: " + questionId));
         List<AdaptiveServedQuestion> history = historyOf(session);
         AdaptiveServedQuestion servedRecord = findServedRecord(history, question.getId());
         // 3.7: only the item that was served, and only once. A replayed answer cannot move θ twice.
@@ -253,28 +296,61 @@ public class AdaptiveQuizService {
         if (servedRecord.getAnsweredAt() != null) {
             throw new IllegalStateException("That question has already been answered");
         }
+        return new OpenItem(session, question, history, servedRecord);
+    }
+
+    private Marked mark(AdaptiveQuizSession session, AdaptiveAnswerRequest req) {
+        OpenItem item = openItem(session, req.getQuestionId());
+        Question question = item.question();
+        List<String> knownNames = knownNamesFor(session);
 
         // Stage 0: screen the child's words before grading. Welfare and privacy come before scoring.
         AiGuardrailService.GuardrailCheckResult screen = guardrail().guardAndScrubInput(
                 req.getSubmittedAnswer(), knownNames, true, true, question.getQuestionText(), question.getCorrectAnswer());
         if (screen.blocked()) {
-            return respondToBlockedInput(session, question, servedRecord, screen);
+            return new Marked(respondToBlockedInput(session, question, item.served(), screen), null);
         }
+
+        // Graded on what the child wrote; persisted only in scrubbed form.
+        QuestionEvaluationResult eval = autoGradingService.evaluateQuestion(question, req.getSubmittedAnswer());
+        if (isCorrect(outcomeOf(eval)) || SOURCE_SCAFFOLD.equals(item.served().getSourceTag())) {
+            return new Marked(record(item, req, screen, eval, null), null);
+        }
+        return new Marked(null, new Mistake(screen, eval, question.getQuestionText(),
+                QuestionSkills.getDominantSubtopicName(question), Learner.of(session).ageBand(), knownNames));
+    }
+
+    private static BigDecimal maxMarksOf(QuestionEvaluationResult eval) {
+        return eval.getMaxMarks() != null && eval.getMaxMarks().compareTo(BigDecimal.ZERO) > 0
+                ? eval.getMaxMarks() : BigDecimal.ONE;
+    }
+
+    private static BigDecimal awardedOf(QuestionEvaluationResult eval) {
+        return eval.getAwardedMarks() != null ? eval.getAwardedMarks() : BigDecimal.ZERO;
+    }
+
+    private static BigDecimal outcomeOf(QuestionEvaluationResult eval) {
+        return awardedOf(eval).divide(maxMarksOf(eval), 4, RoundingMode.HALF_UP).max(BigDecimal.ZERO).min(BigDecimal.ONE);
+    }
+
+    private static boolean isCorrect(BigDecimal outcomeFraction) {
+        return outcomeFraction.doubleValue() >= 0.999;
+    }
+
+    /** Saves one marked answer. {@code diag} is null when the answer needed no diagnosis. */
+    private AdaptiveAnswerResponse record(OpenItem item, AdaptiveAnswerRequest req, AiGuardrailService.GuardrailCheckResult screen,
+                                          QuestionEvaluationResult eval, LlmOrchestrationService.DiagnosticResult diag) {
+        AdaptiveQuizSession session = item.session();
+        Question question = item.question();
+        List<AdaptiveServedQuestion> history = item.history();
+        AdaptiveServedQuestion servedRecord = item.served();
         if (screen.personalInfoDisclosed()) {
             recordSafetyEvent(session, ChildSafetyEvent.CATEGORY_PERSONAL_INFO);
         }
-        // Graded on what the child wrote; persisted only in scrubbed form.
-        String storedAnswer = screen.sanitizedText();
         Integer responseSeconds = sanitizeResponseSeconds(req.getResponseSeconds());
         Learner learner = Learner.of(session);
-
-        QuestionEvaluationResult eval = autoGradingService.evaluateQuestion(question, req.getSubmittedAnswer());
-        BigDecimal maxMarks = eval.getMaxMarks() != null && eval.getMaxMarks().compareTo(BigDecimal.ZERO) > 0
-                ? eval.getMaxMarks() : BigDecimal.ONE;
-        BigDecimal awarded = eval.getAwardedMarks() != null ? eval.getAwardedMarks() : BigDecimal.ZERO;
-        BigDecimal outcomeFraction = awarded.divide(maxMarks, 4, RoundingMode.HALF_UP)
-                .max(BigDecimal.ZERO).min(BigDecimal.ONE);
-        boolean correct = outcomeFraction.doubleValue() >= 0.999;
+        BigDecimal outcomeFraction = outcomeOf(eval);
+        boolean correct = isCorrect(outcomeFraction);
 
         String source = servedRecord.getSourceTag();
         boolean scaffoldItem = SOURCE_SCAFFOLD.equals(source);
@@ -286,17 +362,17 @@ public class AdaptiveQuizService {
                 ? AttemptEvidence.SCAFFOLD
                 : AttemptEvidence.classify(responseSeconds, expectedSeconds, correct, sessionMinutes(session), tuning);
 
-        servedRecord.setSubmittedAnswer(storedAnswer);
+        servedRecord.setSubmittedAnswer(screen.sanitizedText());
         servedRecord.setOutcomeFraction(outcomeFraction);
         servedRecord.setResponseSeconds(responseSeconds);
-        servedRecord.setAnsweredAt(LocalDateTime.now());
+        markAnswered(session, servedRecord);
         servedRecord.setAttemptEvidence(evidence.name());
 
         AdaptiveAnswerResponse res = new AdaptiveAnswerResponse();
         res.setQuestionId(question.getId());
         res.setEvaluationStatus(eval.getStatus().name());
-        res.setAwardedMarks(awarded);
-        res.setMaxMarks(maxMarks);
+        res.setAwardedMarks(awardedOf(eval));
+        res.setMaxMarks(maxMarksOf(eval));
         res.setCorrectAnswer(eval.getCorrectAnswer());
         res.setFeedback(eval.getFeedback());
         res.setAttemptEvidence(evidence.name());
@@ -304,25 +380,20 @@ public class AdaptiveQuizService {
         Integer dominantSubtopicId = QuestionSkills.getDominantSubtopicId(question);
         String dominantSubtopicName = QuestionSkills.getDominantSubtopicName(question);
 
-        // Stage 2: diagnose a wrong answer before recording it, so the misconception tag lands on the
+        // Stage 2: a wrong answer was diagnosed before it is recorded, so the misconception tag lands on the
         // skill and AI-raised distress stops the session before anything counts against mastery.
-        LlmOrchestrationService.DiagnosticResult diag = null;
-        if (!correct && !scaffoldItem) {
-            diag = diagnoseMistake(question.getQuestionText(), req.getSubmittedAnswer(),
-                    eval.getCorrectAnswer(), dominantSubtopicName, learner.ageBand(), knownNames);
-            if (diag.pauseSession()) {
-                recordSafetyEvent(session, ChildSafetyEvent.CATEGORY_CHILD_DISTRESS);
-                session.setStatus(STATUS_PAUSED);
-                sessionRepository.save(session);
-                servedRepository.save(servedRecord);
-                res.setGuardrailBlocked(true);
-                res.setGuardrailReason(diag.reasonCode());
-                res.setGentleHint(diag.gentleHint());
-                res.setSessionPaused(true);
-                res.setSessionCompleted(false);
-                PracticeResponses.fillLadderState(res, session);
-                return res;
-            }
+        if (diag != null && diag.pauseSession()) {
+            recordSafetyEvent(session, ChildSafetyEvent.CATEGORY_CHILD_DISTRESS);
+            session.setStatus(STATUS_PAUSED);
+            sessionRepository.save(session);
+            servedRepository.save(servedRecord);
+            res.setGuardrailBlocked(true);
+            res.setGuardrailReason(diag.reasonCode());
+            res.setGentleHint(diag.gentleHint());
+            res.setSessionPaused(true);
+            res.setSessionCompleted(false);
+            PracticeResponses.fillLadderState(res, session);
+            return res;
         }
 
         // Stage 1: latency-weighted θ update; returns per-skill streaks.
@@ -396,6 +467,16 @@ public class AdaptiveQuizService {
         res.setSessionCompleted(done);
         PracticeResponses.fillLadderState(res, session);
         return res;
+    }
+
+    /**
+     * Always changes the session too, so two answers to one item that commit together conflict on its version
+     * and only one counts, even when the answer changes nothing else about the session.
+     */
+    private static void markAnswered(AdaptiveQuizSession session, AdaptiveServedQuestion served) {
+        LocalDateTime now = LocalDateTime.now();
+        served.setAnsweredAt(now);
+        session.setUpdatedAt(now);
     }
 
     private static int trailingFatigue(List<AdaptiveServedQuestion> history) {
@@ -541,7 +622,7 @@ public class AdaptiveQuizService {
         if (category != null) {
             recordSafetyEvent(session, category);
         }
-        servedRecord.setAnsweredAt(LocalDateTime.now());
+        markAnswered(session, servedRecord);
         servedRepository.save(servedRecord);
         boolean done = false;
         if (screen.pauseSession()) {
@@ -562,6 +643,23 @@ public class AdaptiveQuizService {
         res.setSessionCompleted(done);
         PracticeResponses.fillLadderState(res, session);
         return res;
+    }
+
+    private <T> T inTransaction(Supplier<T> work) {
+        return transactions == null ? work.get() : transactions.execute(status -> work.get());
+    }
+
+    /**
+     * Ending the transaction is not enough in a web request. Spring keeps one Hibernate session open for the whole
+     * request (open-in-view), and that session keeps its connection. This hands the connection back until the next
+     * query, and forgets what was loaded so that the next transaction sees what changed meanwhile.
+     */
+    private void releaseConnection() {
+        if (entityManagerFactory == null || TransactionSynchronizationManager.isActualTransactionActive()) return;
+        if (TransactionSynchronizationManager.getResource(entityManagerFactory) instanceof EntityManagerHolder open) {
+            open.getEntityManager().clear();
+            open.getEntityManager().unwrap(SessionImplementor.class).getJdbcCoordinator().getLogicalConnection().manualDisconnect();
+        }
     }
 
     private void recordSafetyEvent(AdaptiveQuizSession session, String category) {
