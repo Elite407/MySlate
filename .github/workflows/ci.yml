@@ -140,6 +140,15 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
 
     steps:
       - name: Checkout repository
@@ -180,6 +189,7 @@ jobs:
           SPRING_DATASOURCE_PASSWORD: postgres
           JWT_SECRET: dGVzdC1qd3Qtc2VjcmV0LWZvci1jaS1waXBlbGluZS12YWxpZGF0aW9uMTIzNDU2
           JWT_EXPIRATION_MS: '86400000'
+          TEST_REDIS_PORT: '6379'
         run: mvn test -B
 
       - name: Render Production Boot & Health Smoke Test (Flyway + Hibernate + Spring Boot)
