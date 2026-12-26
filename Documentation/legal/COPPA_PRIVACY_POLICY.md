@@ -119,6 +119,7 @@ Under COPPA and GDPR-K, parents and legal guardians have the right to:
 
 - Passwords and optional 4-digit child PINs are stored only as BCrypt hashes.
 - Internal backend-to-AI communication uses fail-closed v2 HMAC-SHA256 tokens bound to timestamp, nonce, HTTP method, path, and SHA-256 body hash.
+- Parents stay signed in through one strictly necessary cookie that scripts cannot read. It lasts up to a day and is not used for tracking.
 - Child JWTs are short-lived and scoped strictly to `/api/slate/**`; child sessions cannot access parent billing, profile management, or admin endpoints.
 - **Retention schedule (`[LEGAL REVIEW REQUIRED]`):** Confirm exact retention windows for archived child profiles, `mastery_snapshots`, `child_safety_events`, `ai_token_usage`, server logs, and database backups.
 

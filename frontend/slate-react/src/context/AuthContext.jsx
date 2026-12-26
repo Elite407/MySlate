@@ -1,61 +1,33 @@
 import { authErrorMessage } from '../utils/authError';
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { authAPI, clearStoredAuth, getStoredToken, getStoredUser, saveStoredAuth } from '../services/api';
+import { authAPI, endSession, mayBeSignedIn, renewSession, startSession } from '../services/api';
 
 // ─── Context ────────────────────────────────────────────────────────────────
 const AuthContext = createContext(null);
 
 // ─── Provider ───────────────────────────────────────────────────────────────
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => getStoredUser());
-  const [token, setToken] = useState(() => getStoredToken());
-  const [authReady, setAuthReady] = useState(() => !getStoredToken());
+  const [user, setUser] = useState(null);
+  const [authReady, setAuthReady] = useState(() => !mayBeSignedIn());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
   const persistSession = useCallback((jwt, userData, remember = true) => {
-    if (jwt && userData) {
-      saveStoredAuth(jwt, userData, remember);
-    } else if (!jwt) {
-      clearStoredAuth();
-    }
-    setToken(jwt || null);
-    setUser(userData || null);
+    if (jwt && userData) startSession(jwt, userData, remember);
+    else endSession();
+    setUser(jwt && userData ? userData : null);
   }, []);
 
-  // ── Always re-validate cached token on mount (BUG-31) ─────────────────────
+  // ── After a reload, the sign-in cookie brings the session back (BUG-31) ───
   useEffect(() => {
-    const existingToken = getStoredToken();
-    if (!existingToken) {
-      setAuthReady(true);
-      return;
-    }
+    if (!mayBeSignedIn()) return undefined;
     let active = true;
-    setLoading(true);
-    authAPI
-      .me()
-      .then((res) => {
-        if (!active) return;
-        const keepInLocal = !!localStorage.getItem('olp_token');
-        saveStoredAuth(existingToken, res.data, keepInLocal);
-        setToken(existingToken);
-        setUser(res.data);
-      })
-      .catch(() => {
-        if (!active) return;
-        clearStoredAuth();
-        setToken(null);
-        setUser(null);
-      })
-      .finally(() => {
-        if (active) {
-          setLoading(false);
-          setAuthReady(true);
-        }
-      });
-    return () => {
-      active = false;
-    };
+    renewSession()
+      .then((userData) => { if (active) setUser(userData); })
+      // If the server could not be reached, the cookie may still be good, so the next reload tries again.
+      .catch((err) => { if (err.signedOut) endSession(); })
+      .finally(() => { if (active) setAuthReady(true); });
+    return () => { active = false; };
   }, []);
 
   // ── Login ─────────────────────────────────────────────────────────────────
@@ -63,7 +35,7 @@ export function AuthProvider({ children }) {
     setLoading(true);
     setError(null);
     try {
-      const res = await authAPI.login({ email, password });
+      const res = await authAPI.login({ email, password }, rememberMe);
       const { token: jwt, user: userData, message } = res.data;
       persistSession(jwt, userData, rememberMe);
       return { success: true, message, user: userData };
@@ -105,27 +77,20 @@ export function AuthProvider({ children }) {
     } catch {
       // Ignore errors — we're clearing local state anyway
     }
-    clearStoredAuth();
-    setToken(null);
+    endSession();
     setUser(null);
     setError(null);
   }, []);
 
   // ── Refresh user data ─────────────────────────────────────────────────────
   const refreshUser = useCallback(async () => {
-    const activeToken = getStoredToken() || token;
-    if (!activeToken) return;
+    if (!mayBeSignedIn()) return;
     try {
-      const res = await authAPI.me();
-      const keepInLocal = !!localStorage.getItem('olp_token');
-      saveStoredAuth(activeToken, res.data, keepInLocal);
-      setUser(res.data);
+      setUser((await authAPI.me()).data);
     } catch {
-      clearStoredAuth();
-      setToken(null);
-      setUser(null);
+      // A sign-in that has ended is handled by the API client.
     }
-  }, [token]);
+  }, []);
 
   // ── Set Session directly (e.g. after OTP or Google verification) ──────────
   const setSession = useCallback((jwt, userData, rememberMe = true) => {
@@ -152,13 +117,12 @@ export function AuthProvider({ children }) {
     }
   }, [persistSession]);
 
-  const isAuthenticated = !!token && !!user;
+  const isAuthenticated = !!user;
   const isParent = user?.role === 'parent';
   const isAdmin = user?.role === 'admin' || user?.role === 'sub_admin';
 
   const value = {
     user,
-    token,
     authReady,
     loading,
     error,

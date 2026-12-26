@@ -25,7 +25,7 @@ Young learners do not just need a right/wrong score or a generic chatbot. When a
 | Component | Live URL | Hosting | Notes |
 | --- | --- | --- | --- |
 | **Web App (Frontend)** | [myslate-iota.vercel.app](https://myslate-iota.vercel.app) | Vercel (Vite SPA) | Connected to `Elite407/MySlate` (`main`, root `frontend/slate-react`) |
-| **REST API (Backend)** | [myslate-backend.onrender.com](https://myslate-backend.onrender.com/actuator/health) | Render (Docker, Singapore) | Spring Boot 3.3, Flyway V1–V32, `ddl-auto=validate` |
+| **REST API (Backend)** | [myslate-backend.onrender.com](https://myslate-backend.onrender.com/actuator/health) | Render (Docker, Singapore) | Spring Boot 3.3, Flyway V1–V33, `ddl-auto=validate` |
 | **AI Diagnostic Service** | [myslate-ai.onrender.com](https://myslate-ai.onrender.com/health) | Render (Docker, Singapore) | Flask + Gunicorn (2 workers), Redis telemetry |
 | **Database** | Neon Serverless PostgreSQL 16 | Neon (`myslate` / `neondb`, Singapore) | Direct unpooled JDBC connection for Flyway |
 | **Telemetry Store** | Render Key Value (`myslate-redis`) | Render (Singapore) | Shared routing counters across AI workers |
@@ -43,7 +43,7 @@ flowchart LR
     FE -->|"HTTPS REST + JWT"| BE["Render: myslate-backend (Spring Boot 3.3 / Java 21)"]
     FE -->|"OAuth Popup"| GIS["Google Identity Services"]
 
-    BE -->|"JDBC + Flyway V1-V32"| DB[("Neon Postgres 16 (myslate)")]
+    BE -->|"JDBC + Flyway V1-V33"| DB[("Neon Postgres 16 (myslate)")]
     BE -->|"X-AI-Service-Token HMAC (5s timeout)"| AI["Render: myslate-ai (Flask + Gunicorn)"]
     BE -->|"HTTPS API"| MAIL["Brevo Email (Consent, Reset, Alerts)"]
     BE -.->|"Verify ID Token"| GIS
@@ -59,8 +59,8 @@ flowchart LR
 ### Key Architectural Boundaries
 
 - **Backend → AI timeout & graceful fallback:** [`LlmOrchestrationService.java`](backend/src/main/java/com/olp/service/LlmOrchestrationService.java) enforces a **5-second total budget** (`1s` connect + `4s` read), while [`gemini_rotator.py`](ai-service/gemini_rotator.py) caps Gemini calls at `3.5s`. If the AI service is asleep or slow, the backend falls back seamlessly to its local Java classifier ([`K3MisconceptionClassifier.java`](backend/src/main/java/com/olp/service/K3MisconceptionClassifier.java)) and logs the fallback metric.
-- **Trust & auth separation:** `myslate-backend` signs AI calls with `X-AI-Service-Token` HMAC using a shared `AI_SERVICE_SECRET`. Parents receive `ROLE_parent` JWTs; children receive scoped `CHILD_SESSION` tokens (with non-numeric `child:<id>` subjects) that [`JwtAuthenticationFilter`](backend/src/main/java/com/olp/security/JwtAuthenticationFilter.java) restricts exclusively to `/api/slate/**`.
-- **Schema governance:** `spring.jpa.hibernate.ddl-auto=validate` is strictly enforced. All schema and seed updates are explicit SQL migrations in `backend/src/main/resources/db/migration/` (`V1`–`V32`) mirrored in [`db/01-schema.sql`](db/01-schema.sql), [`db/02-indexes.sql`](db/02-indexes.sql), and [`db/03-seed.sql`](db/03-seed.sql).
+- **Trust & auth separation:** `myslate-backend` signs AI calls with `X-AI-Service-Token` HMAC using a shared `AI_SERVICE_SECRET`. Parents receive 15-minute `ROLE_parent` JWTs, held only in page memory and renewed through an `HttpOnly`, `SameSite=Strict` cookie; children receive scoped `CHILD_SESSION` tokens (with non-numeric `child:<id>` subjects) that [`JwtAuthenticationFilter`](backend/src/main/java/com/olp/security/JwtAuthenticationFilter.java) restricts exclusively to `/api/slate/**`.
+- **Schema governance:** `spring.jpa.hibernate.ddl-auto=validate` is strictly enforced. All schema and seed updates are explicit SQL migrations in `backend/src/main/resources/db/migration/` (`V1`–`V33`) mirrored in [`db/01-schema.sql`](db/01-schema.sql), [`db/02-indexes.sql`](db/02-indexes.sql), and [`db/03-seed.sql`](db/03-seed.sql).
 
 ---
 
@@ -138,7 +138,7 @@ flowchart TD
 ## Project Structure
 
 ```text
-├── backend/                       # Spring Boot 3 REST API, adaptive engine & Flyway V1-V32
+├── backend/                       # Spring Boot 3 REST API, adaptive engine & Flyway V1-V33
 ├── ai-service/                    # Python Flask K-3 diagnostics, guardrails & Gemini rotation
 ├── frontend/slate-react/          # React 19 + Vite SPA (Landing, Parent Portal, Child Studios)
 ├── db/                            # Authoritative PostgreSQL schema, indexes & local seed SQL

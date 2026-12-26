@@ -26,6 +26,7 @@ public class JwtUtil {
 
     private final SecretKey signingKey;
     private final long expirationMs;
+    private long accessExpirationMs;
 
     public JwtUtil(
             @Value("${app.jwt.secret}") String secret,
@@ -33,6 +34,13 @@ public class JwtUtil {
         // The secret string must be at least 256 bits (32 bytes) for HS256
         this.signingKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.expirationMs = expirationMs;
+        this.accessExpirationMs = expirationMs;
+    }
+
+    /** An access token is short-lived: SignInCookie fetches the next one for as long as the sign-in lasts. */
+    @Value("${app.jwt.access-expiration-ms:900000}")
+    public void setAccessExpirationMs(long accessExpirationMs) {
+        this.accessExpirationMs = Math.min(accessExpirationMs, expirationMs);
     }
 
     /**
@@ -41,7 +49,7 @@ public class JwtUtil {
      */
     public String generateToken(Integer userId, String role) {
         Date now = new Date();
-        Date expiry = new Date(now.getTime() + expirationMs);
+        Date expiry = new Date(now.getTime() + ("VERIFY_EMAIL".equals(role) ? expirationMs : accessExpirationMs));
 
         return Jwts.builder()
                 .subject(String.valueOf(userId))

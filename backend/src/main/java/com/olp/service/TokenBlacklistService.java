@@ -102,6 +102,7 @@ public class TokenBlacklistService {
         Cutoff cutoff = new Cutoff(moment, moment.plus(keepFor));
         userRevocationMap.put(userId, cutoff);
         if (jdbc == null) return;
+        jdbc.update("DELETE FROM sign_in_sessions WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM session_cutoffs WHERE expires_at < NOW()");
         jdbc.update("INSERT INTO session_cutoffs (user_id, ended_before, expires_at) VALUES (?, ?, ?) "
                         + "ON CONFLICT (user_id) DO UPDATE SET ended_before = EXCLUDED.ended_before, expires_at = EXCLUDED.expires_at",
