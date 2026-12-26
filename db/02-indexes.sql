@@ -418,3 +418,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_parental_consents_token
 
 -- V28: family plan receipts
 CREATE INDEX IF NOT EXISTS idx_family_payments_parent ON family_payments(parent_id, id DESC);
+
+-- V33: ending every sign-in of one user
+CREATE INDEX IF NOT EXISTS idx_sign_in_sessions_user ON sign_in_sessions(user_id);

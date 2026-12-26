@@ -17,6 +17,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 
@@ -55,7 +56,7 @@ class AuthControllerTest {
         AuthResponse expected = new AuthResponse("Registration successful", "jwt", userResponse);
         when(authService.register(request)).thenReturn(expected);
 
-        ResponseEntity<AuthResponse> response = authController.register(request);
+        ResponseEntity<AuthResponse> response = authController.register(request, new MockHttpServletRequest(), new MockHttpServletResponse());
 
         assertEquals(201, response.getStatusCode().value());
         assertSame(expected, response.getBody());
@@ -67,7 +68,7 @@ class AuthControllerTest {
         RegisterRequest request = new RegisterRequest();
         when(authService.register(request)).thenThrow(new DuplicateEmailException("An account with this email already exists"));
 
-        DuplicateEmailException ex = assertThrows(DuplicateEmailException.class, () -> authController.register(request));
+        DuplicateEmailException ex = assertThrows(DuplicateEmailException.class, () -> authController.register(request, new MockHttpServletRequest(), new MockHttpServletResponse()));
 
         assertTrue(ex.getMessage().contains("already exists"));
     }
@@ -80,7 +81,7 @@ class AuthControllerTest {
         AuthResponse expected = new AuthResponse("Login successful", "jwt", userResponse);
         when(authService.login(request)).thenReturn(expected);
 
-        ResponseEntity<AuthResponse> response = authController.login(request);
+        ResponseEntity<AuthResponse> response = authController.login(request, new MockHttpServletRequest(), new MockHttpServletResponse());
 
         assertEquals(200, response.getStatusCode().value());
         assertEquals("jwt", Objects.requireNonNull(response.getBody()).getToken());
@@ -92,7 +93,7 @@ class AuthControllerTest {
         LoginRequest request = new LoginRequest();
         when(authService.login(request)).thenThrow(new InvalidCredentialsException("Invalid email or password"));
 
-        assertThrows(InvalidCredentialsException.class, () -> authController.login(request));
+        assertThrows(InvalidCredentialsException.class, () -> authController.login(request, new MockHttpServletRequest(), new MockHttpServletResponse()));
     }
 
     @Test
@@ -101,7 +102,7 @@ class AuthControllerTest {
         AuthResponse expected = new AuthResponse("Authenticated successfully via Google", "jwt", userResponse);
         when(authService.loginOrRegisterWithGoogle(request)).thenReturn(expected);
 
-        ResponseEntity<AuthResponse> response = authController.loginWithGoogle(request);
+        ResponseEntity<AuthResponse> response = authController.loginWithGoogle(request, new MockHttpServletRequest(), new MockHttpServletResponse());
 
         assertEquals(200, response.getStatusCode().value());
         assertEquals("Authenticated successfully via Google", Objects.requireNonNull(response.getBody()).getMessage());
@@ -111,7 +112,7 @@ class AuthControllerTest {
     @Test
     void testLogout_Returns200WithMessageAndNoServiceCall() {
         MockHttpServletRequest httpRequest = new MockHttpServletRequest();
-        ResponseEntity<Map<String, String>> response = authController.logout(httpRequest);
+        ResponseEntity<Map<String, String>> response = authController.logout(httpRequest, new MockHttpServletResponse());
 
         assertEquals(200, response.getStatusCode().value());
         assertEquals("Logged out successfully", Objects.requireNonNull(response.getBody()).get("message"));

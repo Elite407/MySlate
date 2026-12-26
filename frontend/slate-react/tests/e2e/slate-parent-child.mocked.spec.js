@@ -12,8 +12,8 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
 
     await page.route('**/api/auth/options', (r) =>
       r.fulfill({ json: { googleClientId: '', demo: false } }));
-    await page.route('**/api/auth/me', (r) =>
-      r.fulfill({ json: { id: 7, name: 'Pat Parent', email: 'pat@family.test', role: 'parent' } }));
+    await page.route('**/api/auth/refresh', (r) =>
+      r.fulfill({ json: { token: 'parent-jwt', user: { id: 7, name: 'Pat Parent', email: 'pat@family.test', role: 'parent' } } }));
     await page.route('**/api/parent/children', (r) =>
       r.fulfill({ json: [{ id: 100, nickname: 'Mia', ageBand: '6-7', avatarKey: 'owl', dailyGoalMinutes: 10, hasPin: true, active: true }] }));
     await page.route('**/api/parent/safety-events', (r) =>
@@ -87,8 +87,7 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
     await page.addInitScript(() => {
       window.__spoken = [];
       window.speechSynthesis.speak = (utterance) => window.__spoken.push(utterance.text);
-      localStorage.setItem('olp_token', 'parent-jwt');
-      localStorage.setItem('olp_user', JSON.stringify({ id: 7, name: 'Pat Parent', role: 'parent' }));
+      localStorage.setItem('olp_signed_in', '1');
     });
 
     await page.goto(`${BASE_URL}/parent`);
@@ -157,7 +156,8 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
     let saved = null;
     let stopped = null;
     await page.route('**/api/auth/options', (r) => r.fulfill({ json: { googleClientId: '', demo: false } }));
-    await page.route('**/api/auth/me', (r) => r.fulfill({ json: { id: 7, name: 'Pat Parent', email: 'pat@family.test', role: 'parent' } }));
+    await page.route('**/api/auth/refresh', (r) =>
+      r.fulfill({ json: { token: 'parent-jwt', user: { id: 7, name: 'Pat Parent', email: 'pat@family.test', role: 'parent' } } }));
     await page.route('**/api/parent/**', (r) => r.fulfill({ json: [] }));
     await page.route('**/api/parent/children', (r) =>
       r.fulfill({ json: [{ id: 100, nickname: 'Mia', ageBand: '6-7', avatarKey: 'owl', dailyGoalMinutes: 10, hasPin: false, active: true }] }));
@@ -168,8 +168,7 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
     await page.route('**/api/parent/weekly-note/email', (r) => { saved = r.request().postDataJSON(); return r.fulfill({ json: saved }); });
     await page.route('**/api/auth/weekly-note/stop', (r) => { stopped = r.request().postDataJSON(); return r.fulfill({ json: { message: 'ok' } }); });
     await page.addInitScript(() => {
-      localStorage.setItem('olp_token', 'parent-jwt');
-      localStorage.setItem('olp_user', JSON.stringify({ id: 7, name: 'Pat Parent', role: 'parent' }));
+      localStorage.setItem('olp_signed_in', '1');
     });
 
     await page.goto(`${BASE_URL}/parent`);
@@ -239,7 +238,8 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
       signedIn = JSON.parse(r.request().postData());
       return r.fulfill({ json: { token: 'parent-jwt', user: { id: 7, name: 'Pat Parent', email: 'pat@gmail.com', role: 'parent' } } });
     });
-    await page.route('**/api/auth/me', (r) => r.fulfill({ json: { id: 7, name: 'Pat Parent', email: 'pat@gmail.com', role: 'parent' } }));
+    await page.route('**/api/auth/refresh', (r) =>
+      r.fulfill({ json: { token: 'parent-jwt', user: { id: 7, name: 'Pat Parent', email: 'pat@gmail.com', role: 'parent' } } }));
     await page.route('**/api/parent/**', (r) => r.fulfill({ json: [] }));
     const sent = [];
     await page.route('**/api/auth/password-reset/*', (r) => {

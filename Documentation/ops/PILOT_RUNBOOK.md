@@ -16,7 +16,7 @@ Operational checklist for launching, smoke-testing, observing, tuning, and measu
    - `GEMINI_MODELS`: `"gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash"`.
 2. **`olp-backend` (Docker, Spring Boot 3.3.4 / Java 21, `plan: free`, `region: singapore`):**
    - `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` pointing at **Neon Serverless PostgreSQL**.
-   - `JWT_SECRET`: auto-generated 256-bit high-entropy secret (`JWT_EXPIRATION_MS=86400000`).
+   - `JWT_SECRET`: auto-generated 256-bit high-entropy secret (`JWT_EXPIRATION_MS=86400000`: a sign-in lasts a day). Access tokens last 15 minutes (`JWT_ACCESS_EXPIRATION_MS`) and are renewed through a cookie.
    - `APP_AI_SERVICE_URL`: Public base URL of `olp-ai-service` **without** `/synthesize` (e.g., `https://olp-ai-service.onrender.com`).
    - `AI_SERVICE_SECRET`: Linked via `fromService` from `olp-ai-service` so both services can never drift.
    - `FRONTEND_URL` (no trailing slash) and `PUBLIC_API_URL`.
@@ -32,10 +32,11 @@ Operational checklist for launching, smoke-testing, observing, tuning, and measu
    - `MANAGEMENT_HEALTH_REDIS_ENABLED=false` unless backend Spring Redis health should gate `/actuator/health` (if attaching Redis to backend too, configure `SPRING_DATA_REDIS_URL` / `AUTH_REDIS_URL`).
 3. **`olp-frontend` (Static Site, Vite):**
    - `VITE_API_BASE_URL`: Backend URL **with `/api` suffix** (e.g., `https://olp-backend.onrender.com/api`).
+   - Sign-in calls always use the site's own `/api/auth`, so its host must pass that path to the backend: `vercel.json` on Vercel, `render.yaml` on Render, `nginx.conf` in Docker. **If the backend's address changes, change it there too.** If it is wrong, nobody can sign in.
    - `VITE_GOOGLE_CLIENT_ID` (optional; the site also reads it from the backend).
    - `VITE_OPERATOR_NAME` and `VITE_SUPPORT_EMAIL`: shown on `/privacy` and `/terms`. Set both before inviting families.
 
-### B. Neon PostgreSQL & Flyway Migration Check (`V32`)
+### B. Neon PostgreSQL & Flyway Migration Check (`V33`)
 1. Confirm credentials work against Neon (`neondb`) with **no `28P01` auth error**. The backend applies any missing migrations when it starts. **Never run `db/03-seed.sql` on Neon:** it gives the demo parent a well-known password.
 2. Inspect `flyway_schema_history` (read-only query in Neon SQL Editor or `psql`):
    ```sql
@@ -44,7 +45,7 @@ Operational checklist for launching, smoke-testing, observing, tuning, and measu
    ORDER BY installed_rank DESC
    LIMIT 10;
    ```
-   - The latest migration **must** be **`V32` (`ended sessions`)** with `success = true`, and `V23`, `V24` and `V26` (the K–3 curriculum) must also be `success = true`.
+   - The latest migration **must** be **`V33` (`sign in sessions`)** with `success = true`, and `V23`, `V24` and `V26` (the K–3 curriculum) must also be `success = true`.
 3. Sanity-check seeded courses and zero-PII constraints:
    ```sql
    SELECT c.title, c.category, COUNT(DISTINCT s.id) AS skills

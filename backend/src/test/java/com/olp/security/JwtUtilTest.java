@@ -121,4 +121,13 @@ class JwtUtilTest {
 
         assertThrows(JwtException.class, () -> jwtUtil.getRoleFromToken(foreign));
     }
+
+    @Test
+    void accessTokensAreShortButEmailLinksAreNot() {
+        jwtUtil.setAccessExpirationMs(1000L);
+        assertTrue(jwtUtil.validateToken(jwtUtil.generateToken(1, "parent")));
+        jwtUtil.setAccessExpirationMs(-1000L);
+        assertFalse(jwtUtil.validateToken(jwtUtil.generateToken(1, "parent")));
+        assertTrue(jwtUtil.validateToken(jwtUtil.generateToken(1, "VERIFY_EMAIL")));
+    }
 }
