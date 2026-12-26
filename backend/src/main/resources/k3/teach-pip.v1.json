@@ -1,0 +1,25 @@
+{
+  "description": "Teach Pip: Pip makes a mistake the child used to make. 'tip' is the explanation the child can give him, 'others' are two tips that don't help here. Words are [picture, word, how Pip wrote it]. TeachPipServiceTest checks every item against the mistake rules.",
+  "mistakes": {
+    "SUBTRACTION_SMALLER_FROM_LARGER": { "tip": "Trade a ten when there aren’t enough ones.", "others": ["Always take the small digit from the big one.", "Add the ones together."] },
+    "SUBTRACTION_FORGOT_BORROW": { "tip": "After you trade a ten, there is one ten less.", "others": ["The tens never change.", "Add an extra ten at the end."] },
+    "SUBTRACTION_BORROW_ACROSS_ZERO": { "tip": "A zero that lends a ten has 9 left.", "others": ["A zero stays as 10.", "Skip over the zero."] },
+    "ADDITION_FORGOT_CARRY": { "tip": "When the ones make ten, carry a ten.", "others": ["Only add the tens.", "Leave the extra ten out."] },
+    "ADDITION_CARRY_CONCATENATED": { "tip": "Only one digit fits in each place, so carry the ten.", "others": ["Write both digits in the ones place.", "Take the ones away."] },
+    "OPERATION_CONFUSION": { "tip": "Look at the sign first: plus or minus?", "others": ["Always add.", "The sign doesn’t matter."] },
+    "PLACE_VALUE_DIGIT_SWAP": { "tip": "Tens go first, then ones.", "others": ["Ones go first, then tens.", "Digits can go in any order."] },
+    "COUNTING_OFF_BY_ONE": { "tip": "Count each hop once, and don’t count the start.", "others": ["Count the start as one hop.", "Skip the last hop."] },
+    "MULTIPLICATION_ADDED_INSTEAD": { "tip": "Times means equal groups.", "others": ["Times means add the two numbers.", "Times means take away."] },
+    "MULTIPLICATION_SKIP_COUNT_SLIP": { "tip": "Count every group exactly once.", "others": ["Miss out the last group.", "Count one group twice."] },
+    "DIVISION_MULTIPLIED_INSTEAD": { "tip": "Divide means share into equal groups.", "others": ["Divide means make it bigger.", "Divide means add the two numbers."] },
+    "DIVISION_GROUP_COUNT_SLIP": { "tip": "Share one at a time, then count one group again.", "others": ["Give the first group more.", "Keep one for yourself."] },
+    "LETTER_REVERSAL_BD": { "tip": "b has its belly on the right. d has it on the left.", "others": ["b and d are the same letter.", "Add an e at the end."], "words": [["🛏️", "bed", "deb"], ["🐶", "dog", "bog"], ["🦇", "bat", "dat"], ["🦆", "duck", "buck"], ["🐻", "bear", "dear"], ["🚪", "door", "boor"]] },
+    "LETTER_REVERSAL_PQ": { "tip": "The p has its belly on the right. The q has it on the left.", "others": ["p and q are the same letter.", "Leave the first letter out."], "words": [["🐷", "pig", "qig"], ["🖊️", "pen", "qen"], ["🗺️", "map", "maq"], ["☕", "cup", "cuq"], ["🥧", "pie", "qie"]] },
+    "SILENT_E_OMISSION": { "tip": "Add a quiet e at the end.", "others": ["Take the last letter off.", "Say it louder."], "words": [["🎂", "cake", "cak"], ["🚲", "bike", "bik"], ["🪁", "kite", "kit"], ["🦴", "bone", "bon"], ["🌹", "rose", "ros"], ["🐝", "hive", "hiv"]] },
+    "DIGRAPH_CONFUSION": { "tip": "Two letters work together to make that one sound.", "others": ["One letter is always enough.", "Put an e in the middle."], "words": [["🚢", "ship", "sip"], ["🐟", "fish", "fis"], ["🐑", "sheep", "seep"], ["🐚", "shell", "sell"]] },
+    "VOWEL_TEAM_CONFUSION": { "tip": "Two vowels work as a team here.", "others": ["Only use one vowel.", "Swap the first letter."], "words": [["⛵", "boat", "bot"], ["🐐", "goat", "got"], ["🌧️", "rain", "ran"], ["🌙", "moon", "mon"], ["🦶", "feet", "fet"]] },
+    "SHORT_VOWEL_SWAP": { "tip": "Listen to the sound in the middle.", "others": ["Only listen to the first sound.", "The middle letter doesn’t matter."], "words": [["🐱", "cat", "cet"], ["🐷", "pig", "peg"], ["☀️", "sun", "san"], ["🎩", "hat", "hot"], ["🦊", "fox", "fix"], ["🕸️", "web", "wib"]] },
+    "LETTER_ORDER_TRANSPOSITION": { "tip": "Say the sounds in order and write them in order.", "others": ["Letters can go in any order.", "Start with the last sound."], "words": [["🐸", "frog", "forg"], ["🥁", "drum", "durm"], ["⭐", "star", "satr"], ["🦀", "crab", "carb"], ["🐌", "snail", "sanil"]] },
+    "PHONETIC_SPELLING": { "tip": "Some words spell that sound in a special way.", "others": ["Always write just what you hear.", "Leave that sound out."], "words": [["📱", "phone", "fone"], ["🏫", "school", "skool"], ["🦆", "duck", "duk"], ["🧦", "sock", "sok"], ["🔒", "lock", "lok"]] }
+  }
+}

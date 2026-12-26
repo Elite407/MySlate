@@ -223,6 +223,7 @@ export const slateAPI = {
   listCourses: () => slateApi.get('/slate/courses'),
   rewards: () =>
     slateApi.get('/slate/rewards', { params: { tz: Intl.DateTimeFormat().resolvedOptions().timeZone } }),
+  teachPip: () => slateApi.get('/slate/teach'),
   island: () => slateApi.get('/slate/island'),
   startSession: (courseId, targetLength = 6) =>
     slateApi.post('/slate/sessions', { courseId, targetLength }),

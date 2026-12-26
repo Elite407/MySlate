@@ -1102,6 +1102,20 @@ JOIN child_profiles c ON c.parent_id = u.id AND c.nickname = v.nickname
 JOIN courses co ON co.title LIKE 'K-3 %' AND co.is_deleted = FALSE
 JOIN subtopics s ON s.course_id = co.id AND s.slug = v.slug;
 
+UPDATE student_subtopic_mastery m SET last_misconception_tag = v.tag
+FROM (VALUES
+    ('Mia',  'single-digit-subtraction',         'OPERATION_CONFUSION'),
+    ('Mia',  'letter-tracing-bd',                'LETTER_REVERSAL_BD'),
+    ('Mia',  'two-digit-subtraction-regrouping', 'SUBTRACTION_SMALLER_FROM_LARGER'),
+    ('Leo',  'counting-to-10',                   'COUNTING_OFF_BY_ONE'),
+    ('Leo',  'letter-tracing-bd',                'LETTER_REVERSAL_BD'),
+    ('Zara', 'two-digit-subtraction-regrouping', 'SUBTRACTION_SMALLER_FROM_LARGER'),
+    ('Zara', 'multiplication-equal-groups',      'MULTIPLICATION_ADDED_INSTEAD'),
+    ('Zara', 'subtraction-across-zero',          'SUBTRACTION_BORROW_ACROSS_ZERO')
+) AS v(nickname, slug, tag), child_profiles c, users u, subtopics s
+WHERE u.email = 'demo.parent@myslate.example' AND c.parent_id = u.id AND c.nickname = v.nickname
+  AND s.slug = v.slug AND m.child_profile_id = c.id AND m.subtopic_id = s.id;
+
 INSERT INTO mastery_snapshots
     (child_profile_id, subtopic_id, course_id, theta_before, theta_after, delta_theta, source, response_seconds, created_at)
 SELECT m.child_profile_id, m.subtopic_id, s.course_id,
