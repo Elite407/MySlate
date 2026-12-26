@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Mic, MicOff, Sparkles, Volume2 } from 'lucide-react';
+import { BookOpen, Mic, MicOff, Sparkles, Volume2 } from 'lucide-react';
 import { getSlateSession, slateAPI } from '../../services/api';
 import {
   buildBlendSequence,
@@ -14,6 +14,8 @@ import {
 } from './readingPhonics';
 import { nextPromptIndex, promptKey } from './promptQueue';
 import { speakText, stopSpeaking } from './speech';
+import { readableStories } from './stories';
+import StoryTime from './StoryTime';
 import { PausedCard, PipSays, StudioHeader } from './StudioKit';
 import './slate.css';
 
@@ -35,6 +37,8 @@ export default function ReadingCoach() {
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [stories, setStories] = useState([]);
+  const [inStories, setInStories] = useState(false);
   const recogRef = useRef(null);
   const blendTimersRef = useRef([]);
   const seenRef = useRef([]);
@@ -78,6 +82,13 @@ export default function ReadingCoach() {
     });
     return () => { active = false; };
   }, [loadPrompts]);
+
+  // Stories open once this child has learned the sounds in them. Without them, word practice carries on.
+  useEffect(() => {
+    let active = true;
+    slateAPI.island().then((res) => active && setStories(readableStories(res.data))).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const activePrompt = prompts[promptIdx % prompts.length] || fallbackPrompts[0];
   const targetWord = activePrompt.targetWord;
@@ -271,6 +282,15 @@ export default function ReadingCoach() {
     );
   }
 
+  if (inStories) {
+    return (
+      <div className="sl-shell">
+        <StudioHeader title="Stories" onBack={() => setInStories(false)} />
+        <main className="sl-main"><StoryTime stories={stories} rate={getBandPace(band, 'word')} /></main>
+      </div>
+    );
+  }
+
   const done = Boolean(result?.correct);
 
   return (
@@ -278,6 +298,11 @@ export default function ReadingCoach() {
       <StudioHeader title="Reading" onBack={() => navigate('/slate')} />
 
       <main className="sl-main">
+        {stories.length > 0 && (
+          <button type="button" className="sl-btn" onClick={() => { cancelBlending(); recogRef.current?.abort?.(); setInStories(true); }}>
+            <BookOpen size={24} aria-hidden="true" /> Read a story
+          </button>
+        )}
         <section className="sl-card">
           {result
             ? <PipSays mood={done ? 'happy' : 'think'} tone={done ? 'good' : 'hint'}>{result.gentleHint}</PipSays>

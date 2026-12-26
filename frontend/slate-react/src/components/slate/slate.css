@@ -85,6 +85,13 @@
 .sl-actions3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; } .sl-actions3 .sl-btn { min-height: 92px; padding: 10px 6px; flex-direction: column; gap: 6px; line-height: 1.25; }
 .sl-btn.is-listening { animation: sl-pulse 1.4s ease-in-out infinite; } @keyframes sl-pulse { 50% { box-shadow: 0 0 0 10px rgba(63, 101, 147, .18); } }
 
+/* Stories */
+.sl-story-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
+.sl-story-card { min-height: 160px; padding: 18px 14px; display: grid; justify-items: center; align-content: center; gap: 10px; border: 2px solid var(--line); border-radius: 24px; background: var(--paper); box-shadow: 0 4px 0 var(--line); font-size: 1.1rem; text-align: center; cursor: pointer; transition: transform .12s; }
+.sl-story-card:hover { transform: translateY(-2px); border-color: var(--sage); } .sl-story-card span { font-size: 3.2rem; line-height: 1.2; }
+.sl-story-picture { font-size: 5rem; line-height: 1.2; text-align: center; }
+.sl-word.is-story { min-height: 52px; font-size: clamp(1.7rem, 5vw, 2.4rem); } .sl-story-count { text-align: center; color: var(--muted); font-size: 1rem; }
+
 /* Writing */
 .sl-pad { width: 100%; max-width: 640px; margin: 0 auto; display: block; touch-action: none; border-radius: 22px; background: #fff; border: 3px solid var(--line); cursor: crosshair; }
 .sl-pen { width: 44px; height: 44px; border: 5px solid var(--paper); border-radius: 50%; cursor: pointer; } .sl-pen[aria-pressed='true'] { box-shadow: 0 0 0 3px var(--ink); }

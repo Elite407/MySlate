@@ -188,6 +188,32 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
     expect(stopped).toEqual({ token: 'abc' });
   });
 
+  test('reading: stories open once their sounds are learned', async ({ page }) => {
+    await page.route('**/api/slate/reading/prompts', (r) =>
+      r.fulfill({ json: [{ questionId: 9, questionText: 'Read aloud: "cake"', targetWord: 'cake', band: '6-7', skillName: 'Silent-E Words' }] }));
+    await page.route('**/api/slate/island', (r) =>
+      r.fulfill({ json: [{ skill: 'letter-sounds', stage: 'BUILT' }, { skill: 'cvc-short-vowels', stage: 'BUILT' }, { skill: 'silent-e-words', stage: 'STARTED' }] }));
+    await page.addInitScript(() => {
+      window.__spoken = [];
+      window.speechSynthesis.speak = (u) => window.__spoken.push([u.lang, u.text]);
+      window.speechSynthesis.getVoices = () => [];
+      sessionStorage.setItem('olp_slate_token', 'child-jwt');
+      sessionStorage.setItem('olp_slate_child', JSON.stringify({ id: 100, nickname: 'Mia', ageBand: '6-7' }));
+    });
+
+    await page.goto(`${BASE_URL}/slate/reading`);
+    await page.getByRole('button', { name: 'Read a story' }).click();
+    await expect(page.locator('.sl-story-card')).toHaveCount(3);
+    await page.getByRole('button', { name: 'The Red Hat' }).click();
+    await page.getByRole('button', { name: 'Hear mat.' }).click();
+    expect(await page.evaluate(() => window.__spoken.at(-1)[1])).toBe('mat');
+    for (let i = 0; i < 6; i += 1) await page.getByRole('button', { name: 'Next' }).click();
+    await page.getByRole('button', { name: 'a bun' }).click();
+    await expect(page.getByText('Hmm, have another look at the story.')).toBeVisible();
+    await page.getByRole('button', { name: 'a hat' }).click();
+    await expect(page.getByText('Yes! What lovely reading.')).toBeVisible();
+  });
+
   test('sign-in page: Google signs a parent in, and a forgotten password can be replaced', async ({ page }) => {
     let signedIn = null;
     await page.route('https://accounts.google.com/gsi/client', (r) => r.fulfill({
