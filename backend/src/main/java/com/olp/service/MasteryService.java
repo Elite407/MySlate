@@ -6,6 +6,8 @@ import com.olp.repository.QuestionStatsRepository;
 import com.olp.repository.QuestionSubtopicRepository;
 import com.olp.repository.StudentSubtopicMasteryRepository;
 import com.olp.repository.SubtopicRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -29,6 +31,7 @@ public class MasteryService {
     private final SubtopicRepository subtopicRepository;
     private final QuestionSubtopicRepository questionSubtopicRepository;
     private JdbcTemplate jdbcTemplate;
+    private EntityManager entityManager;
     private K3TuningProperties tuning = new K3TuningProperties();
 
     public MasteryService(
@@ -50,6 +53,11 @@ public class MasteryService {
     @Autowired(required = false)
     public void setJdbcTemplate(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
+    }
+
+    @Autowired(required = false)
+    public void setEntityManager(EntityManager entityManager) {
+        this.entityManager = entityManager;
     }
 
     public K3TuningProperties tuning() {
@@ -104,8 +112,10 @@ public class MasteryService {
         LocalDateTime now = LocalDateTime.now();
         String band = learner.ageBand();
 
+        waitForOtherAnswers(learner, question);
         QuestionStats stats = questionStatsRepository.findById(question.getId())
                 .orElseGet(() -> new QuestionStats(question, BigDecimal.valueOf(difficultyPrior(question.getDifficulty()))));
+        reread(stats, LockModeType.PESSIMISTIC_WRITE);
         double beta = stats.getEloDifficulty() != null ? stats.getEloDifficulty().doubleValue() : 0.0;
         Double expectedSeconds = expectedSeconds(stats);
 
@@ -123,6 +133,7 @@ public class MasteryService {
             double w = qs.getWeight() != null ? qs.getWeight().doubleValue() : 1.0;
             StudentSubtopicMastery m = findMastery(learner, qs.getSubtopic().getId())
                     .orElseGet(() -> newMastery(learner, qs.getSubtopic()));
+            reread(m, LockModeType.NONE);
             masteryMap.put(qs, m);
             weightedThetaSum += w * m.getTheta().doubleValue();
             sumWeights += w;
@@ -204,6 +215,23 @@ public class MasteryService {
         }
         questionStatsRepository.save(stats);
         return updates;
+    }
+
+    /**
+     * Scores are read, changed and saved, so answers from one child, and answers to one question, take turns
+     * until the transaction ends. Always the child first and then the question, so two answers cannot deadlock.
+     */
+    private void waitForOtherAnswers(Learner learner, Question question) {
+        if (jdbcTemplate == null || entityManager == null) return;
+        jdbcTemplate.queryForList("SELECT id FROM child_profiles WHERE id = ? FOR NO KEY UPDATE", learner.child().getId());
+        // The row must exist to be locked.
+        jdbcTemplate.update("INSERT INTO question_stats (question_id, elo_difficulty) VALUES (?, ?) ON CONFLICT (question_id) DO NOTHING",
+                question.getId(), BigDecimal.valueOf(difficultyPrior(question.getDifficulty())));
+    }
+
+    /** This request may have loaded the row before another answer changed it. */
+    private void reread(Object row, LockModeType lock) {
+        if (entityManager != null && entityManager.contains(row)) entityManager.refresh(row, lock);
     }
 
     /**
