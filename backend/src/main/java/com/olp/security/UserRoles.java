@@ -14,14 +14,14 @@ public final class UserRoles {
     public static final String INSTRUCTOR = "instructor";
     public static final String ADMIN = "admin";
     public static final String SUB_ADMIN = "sub_admin";
-    /** Option B: the paying adult who owns zero-PII child profiles. */
+    /** The paying adult who owns zero-PII child profiles. */
     public static final String PARENT = "parent";
 
-    /** Every role the application can persist. */
+    /** Every role the database accepts. STUDENT and INSTRUCTOR are retired: nothing creates them any more. */
     public static final Set<String> ALL = Set.of(STUDENT, INSTRUCTOR, ADMIN, SUB_ADMIN, PARENT);
 
     /** Roles a person may choose for themselves at sign-up (email or Google). */
-    public static final Set<String> SELF_REGISTERABLE = Set.of(STUDENT, INSTRUCTOR, PARENT);
+    public static final Set<String> SELF_REGISTERABLE = Set.of(PARENT);
 
     private UserRoles() {}
 }

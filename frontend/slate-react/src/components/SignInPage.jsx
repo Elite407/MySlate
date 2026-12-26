@@ -157,7 +157,7 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
           )}
 
           {!resetToken && isForgotPassword && (
-            <OtpAuthModal mode="forgot-password" email={email} onCancel={() => { setIsForgotPassword(false); setAlertMessage(null); }}
+            <OtpAuthModal email={email} onCancel={() => { setIsForgotPassword(false); setAlertMessage(null); }}
               onResetDone={(address) => { setEmail(address); setIsForgotPassword(false); setAlertMessage({ type: 'success', text: 'Your password is changed. Please sign in with the new one.' }); }}
               setAlertMessage={setAlertMessage} startCooldown={startCooldown} resendCooldown={resendCooldown} />
           )}

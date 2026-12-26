@@ -11,7 +11,4 @@ import java.util.List;
 public interface AdaptiveServedQuestionRepository extends JpaRepository<AdaptiveServedQuestion, Integer> {
     @Query("SELECT asq FROM AdaptiveServedQuestion asq WHERE asq.session.id = :sessionId ORDER BY asq.orderIndex ASC")
     List<AdaptiveServedQuestion> findBySessionIdOrderByOrderIndex(@Param("sessionId") Integer sessionId);
-
-    @Query("SELECT asq.question.id FROM AdaptiveServedQuestion asq WHERE asq.session.id = :sessionId")
-    List<Integer> findServedQuestionIdsBySessionId(@Param("sessionId") Integer sessionId);
 }

@@ -7,7 +7,6 @@ body:
     id: problem
     attributes:
       label: Problem / Requirement
-      description: Reference the FR/NFR ID if applicable.
     validations:
       required: true
   - type: textarea

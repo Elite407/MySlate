@@ -24,7 +24,7 @@ class AdaptiveQuizEntitiesTest {
         assertEquals(BigDecimal.ONE, qs.getWeight());
         assertEquals("MANUAL", qs.getSource());
 
-        StudentSubtopicMastery mastery = new StudentSubtopicMastery(student, subtopic);
+        StudentSubtopicMastery mastery = StudentSubtopicMastery.forChild(new ChildProfile(), subtopic);
         mastery.onSave();
         assertEquals(BigDecimal.ZERO, mastery.getTheta());
         assertEquals(BigDecimal.ONE, mastery.getHalfLifeDays());

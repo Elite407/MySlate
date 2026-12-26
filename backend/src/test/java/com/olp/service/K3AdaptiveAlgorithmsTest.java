@@ -20,7 +20,7 @@ class K3AdaptiveAlgorithmsTest {
         // A skill below the child's band carries no penalty; an untagged skill counts as on-band
         assertEquals(0.40, tuning.initialTheta("8-9", "4-5"), 1e-9);
         assertEquals(0.00, tuning.initialTheta("6-7", null), 1e-9);
-        // Legacy learners (no band) keep the flat prior
+        // A missing band falls back to the middle band
         assertEquals(0.0, tuning.initialTheta(null, "8-9"), 1e-9);
     }
 
@@ -29,7 +29,7 @@ class K3AdaptiveAlgorithmsTest {
         assertEquals(0.85, tuning.targetP("4-5"), 1e-9);
         assertEquals(0.80, tuning.targetP("6-7"), 1e-9);
         assertEquals(0.75, tuning.targetP("8-9"), 1e-9);
-        assertEquals(0.70, tuning.targetP(null), 1e-9);
+        assertEquals(0.80, tuning.targetP(null), 1e-9);
     }
 
     @Test
@@ -49,7 +49,7 @@ class K3AdaptiveAlgorithmsTest {
         assertEquals(30.0, tuning.halfLifeCap("4-5"));
         assertEquals(60.0, tuning.halfLifeCap("6-7"));
         assertEquals(90.0, tuning.halfLifeCap("8-9"));
-        assertEquals(365.0, tuning.halfLifeCap(null));
+        assertEquals(60.0, tuning.halfLifeCap(null));
     }
 
     @Test

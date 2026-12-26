@@ -70,16 +70,6 @@ class TestGuardrailsAndK3Diagnostics(unittest.TestCase):
             self.assertEqual(ok_resp.status_code, 200)
             self.assertEqual(ok_resp.get_json()["misconceptionTag"], "SUBTRACTION_SMALLER_FROM_LARGER")
 
-    def test_semantic_search_topk_bounds(self):
-        bad_str = self.client.post("/search/semantic", json={"query": "addition", "topK": "abc"})
-        self.assertEqual(bad_str.status_code, 400)
-
-        too_high = self.client.post("/search/semantic", json={"query": "addition", "topK": 500})
-        self.assertEqual(too_high.status_code, 400)
-
-        zero = self.client.post("/search/semantic", json={"query": "addition", "topK": 0})
-        self.assertEqual(zero.status_code, 400)
-
     def test_zero_pii_scrubbing_and_delimiter_escaping(self):
         raw = (
             "Hi I am Aarav, my email is parent@example.com, phone 555-234-5678, "

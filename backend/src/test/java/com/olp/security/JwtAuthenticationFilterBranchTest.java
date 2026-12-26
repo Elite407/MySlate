@@ -188,13 +188,12 @@ class JwtAuthenticationFilterBranchTest {
 
     @Test
     void testPendingUser_Gets403AndChainIsNotContinued() throws Exception {
-        assertBlockedWith("pending",
-                "Awaiting admin approval: Your instructor account is pending administrator approval");
+        assertBlockedWith("pending", "This account is not active yet");
     }
 
     @Test
     void testRejectedUser_Gets403AndChainIsNotContinued() throws Exception {
-        assertBlockedWith("rejected", "Your instructor application was rejected");
+        assertBlockedWith("rejected", "This account is not active");
     }
 
     @Test

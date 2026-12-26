@@ -5,4 +5,4 @@ Do **not** open a public GitHub issue for security vulnerabilities, credential l
 
 ## Secret Hygiene
 - Automated **Gitleaks** secret scanning runs on every pull request in CI.
-- Production secrets (`SPRING_DATASOURCE_PASSWORD`, `JWT_SECRET`, `BREVO_API_KEY`, `S3_SECRET_KEY`) must only be supplied via environment variables.
+- Production secrets (`SPRING_DATASOURCE_PASSWORD`, `JWT_SECRET`, `BREVO_API_KEY`, `AI_SERVICE_SECRET`) must only be supplied via environment variables.

@@ -1,15 +1,14 @@
 package com.olp.service;
 
 import com.olp.dto.*;
-import com.olp.entity.InstructorProfile;
 import com.olp.entity.User;
 import com.olp.exception.AccountStatusException;
 import com.olp.exception.DuplicateEmailException;
 import com.olp.exception.InvalidCredentialsException;
 import com.olp.exception.ResourceNotFoundException;
-import com.olp.repository.InstructorProfileRepository;
 import com.olp.repository.UserRepository;
 import com.olp.security.JwtUtil;
+import com.olp.security.UserRoles;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,7 +31,6 @@ public class AuthService {
     private static final Logger logger = LoggerFactory.getLogger(AuthService.class);
 
     private final UserRepository userRepository;
-    private final InstructorProfileRepository instructorProfileRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
     private final TokenBlacklistService tokenBlacklistService;
@@ -49,13 +47,11 @@ public class AuthService {
     @Autowired
     public AuthService(
             UserRepository userRepository,
-            InstructorProfileRepository instructorProfileRepository,
             PasswordEncoder passwordEncoder,
             JwtUtil jwtUtil,
             TokenBlacklistService tokenBlacklistService,
             EmailService emailService) {
         this.userRepository = userRepository;
-        this.instructorProfileRepository = instructorProfileRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtUtil = jwtUtil;
         this.tokenBlacklistService = tokenBlacklistService != null ? tokenBlacklistService : new TokenBlacklistService();
@@ -64,10 +60,9 @@ public class AuthService {
 
     public AuthService(
             UserRepository userRepository,
-            InstructorProfileRepository instructorProfileRepository,
             PasswordEncoder passwordEncoder,
             JwtUtil jwtUtil) {
-        this(userRepository, instructorProfileRepository, passwordEncoder, jwtUtil, new TokenBlacklistService(), null);
+        this(userRepository, passwordEncoder, jwtUtil, new TokenBlacklistService(), null);
     }
 
     public void setPublicApiUrl(String publicApiUrl) {
@@ -92,9 +87,6 @@ public class AuthService {
     /**
      * Register a new user.
      * Throws DuplicateEmailException if the email already exists.
-     * FR-I01: Instructors are registered with pending status, their profile is
-     * initialized
-     * with expertise & qualification, and an email verification link is dispatched.
      */
     @Transactional
     public AuthResponse register(RegisterRequest request) {
@@ -109,9 +101,9 @@ public class AuthService {
             throw new IllegalArgumentException("Cannot self-register as an administrator");
         }
 
-        // 2. Determine initial account status
-        // Instructors must undergo administrative approval (FR-A03, FR-I01)
-        String initialStatus = "instructor".equals(role) ? "pending" : "active";
+        if (!UserRoles.SELF_REGISTERABLE.contains(role)) {
+            throw new IllegalArgumentException("MySlate accounts are for parents");
+        }
 
         // 3. Hash the password
         String hashedPassword = passwordEncoder.encode(request.getPassword());
@@ -122,7 +114,7 @@ public class AuthService {
                 cleanEmail,
                 hashedPassword,
                 role,
-                initialStatus);
+                "active");
         String normalizedPhone = SmsService.normalizePhoneNumber(request.getPhoneNumber());
         if (normalizedPhone != null) {
             if (userRepository.existsByPhoneNumber(normalizedPhone)) {
@@ -132,34 +124,7 @@ public class AuthService {
         }
         user = userRepository.save(user);
 
-        // 5. FR-I01: If instructor, initialize profile and dispatch email verification
-        // link
-        if ("instructor".equals(role)) {
-            String qual = request.getQualification() != null ? request.getQualification().trim()
-                    : request.getQualifications();
-            String exp = request.getExpertise() != null ? request.getExpertise().trim() : request.getExpertiseAreas();
-            InstructorProfile profile = new InstructorProfile(user, qual, exp, null);
-            instructorProfileRepository.save(profile);
-
-            // Generate verification token using JWT authentication setup
-            String verificationToken = jwtUtil.generateToken(user.getId(), "VERIFY_EMAIL");
-            String verificationLink = cleanBaseUrl(publicApiUrl, "http://localhost:8080") + "/api/auth/verify-email?token=" + verificationToken;
-
-            // Dispatch verification link through email channel & operational log
-            if (emailService != null) {
-                try {
-                    emailService.sendEmailVerificationLinkEmail(user.getEmail(), user.getName(), verificationLink);
-                } catch (Exception mailEx) {
-                    logger.warn("[EMAIL DISPATCH] Verification email dispatch failed for {}: {}", user.getEmail(), mailEx.getMessage());
-                }
-            }
-            logger.info("[EMAIL DISPATCH] Verification link requested for user id {}", user.getId());
-        }
-
-        // 6. Generate an ACCESS JWT only for active accounts (never for pending accounts, BUG-15)
-        String token = "active".equalsIgnoreCase(initialStatus)
-                ? jwtUtil.generateToken(user.getId(), user.getRole())
-                : null;
+        String token = jwtUtil.generateToken(user.getId(), user.getRole());
 
         // 7. Build and return the response
         UserResponse userResponse = new UserResponse(
@@ -169,18 +134,13 @@ public class AuthService {
                 user.getRole(),
                 user.getAccountStatus());
 
-        String message = "pending".equals(initialStatus)
-                ? "Registration submitted. An email verification link has been sent to your email. Your instructor account is awaiting administrator approval."
-                : "Registration successful";
-
-        return new AuthResponse(message, token, userResponse);
+        return new AuthResponse("Registration successful", token, userResponse);
     }
 
     /**
      * Authenticate a user.
      * Throws InvalidCredentialsException on failure.
      * Throws AccountStatusException if account is pending or suspended.
-     * FR-I01: Displays 'Awaiting admin approval' message for pending instructors.
      */
     public AuthResponse login(LoginRequest request) {
         // 1. Look up user by email
@@ -199,12 +159,12 @@ public class AuthService {
             throw new com.olp.exception.AccountStatusException("This account has been deleted");
         } else if ("pending".equalsIgnoreCase(status)) {
             throw new com.olp.exception.AccountStatusException(
-                    "Awaiting admin approval: Your instructor account is pending administrator approval");
+                    "This account is not active yet");
         } else if ("suspended".equalsIgnoreCase(status)) {
             throw new com.olp.exception.AccountStatusException(
                     "Your account has been suspended. Please contact support");
         } else if ("rejected".equalsIgnoreCase(status)) {
-            throw new com.olp.exception.AccountStatusException("Your instructor application was rejected");
+            throw new com.olp.exception.AccountStatusException("This account is not active");
         }
 
         // 4. Generate a JWT token
@@ -242,10 +202,7 @@ public class AuthService {
             }
         }
 
-        String msg = "instructor".equalsIgnoreCase(user.getRole())
-                ? "Email verified successfully. Your instructor account is awaiting administrator approval."
-                : "Email verified successfully.";
-        return new ApiResponse(true, msg);
+        return new ApiResponse(true, "Email verified successfully.");
     }
 
     /**
@@ -280,61 +237,20 @@ public class AuthService {
             if (user.isDeleted() || "deleted".equalsIgnoreCase(user.getAccountStatus())) {
                 throw new AccountStatusException("This account has been deleted");
             } else if ("pending".equalsIgnoreCase(user.getAccountStatus())) {
-                throw new AccountStatusException("Awaiting admin approval");
+                throw new AccountStatusException("This account is not active yet");
             } else if ("suspended".equalsIgnoreCase(user.getAccountStatus())) {
                 throw new com.olp.exception.AccountStatusException(
                         "Your account has been suspended. Please contact support");
             } else if ("rejected".equalsIgnoreCase(user.getAccountStatus())) {
-                throw new com.olp.exception.AccountStatusException("Your instructor application was rejected");
+                throw new com.olp.exception.AccountStatusException("This account is not active");
             }
             if (!"active".equalsIgnoreCase(user.getAccountStatus())) throw new AccountStatusException("Account is inactive");
         } else {
-            String requestedRole = (request.getRole() == null || request.getRole().isBlank())
-                    ? "student"
-                    : request.getRole().toLowerCase(java.util.Locale.ROOT).trim();
-            if ("admin".equals(requestedRole) || "sub_admin".equals(requestedRole)) {
-                throw new IllegalArgumentException("Cannot self-register as an administrator");
-            }
-            if (!com.olp.security.UserRoles.SELF_REGISTERABLE.contains(requestedRole)) {
-                throw new IllegalArgumentException("Invalid role specified for Google sign-in");
-            }
-
-            if ("instructor".equals(requestedRole)) {
-                user = new User(
-                        name,
-                        cleanEmail,
-                        passwordEncoder.encode(UUID.randomUUID().toString()),
-                        "instructor",
-                        "pending");
-                user.setEmailVerified(true);
-                user = userRepository.save(user);
-
-                String qual = request.getQualification() != null ? request.getQualification().trim() : null;
-                String exp = request.getExpertise() != null ? request.getExpertise().trim() : null;
-                instructorProfileRepository.save(new InstructorProfile(user, qual, exp, null));
-
-                UserResponse pendingResp = new UserResponse(
-                        user.getId(),
-                        user.getName(),
-                        user.getEmail(),
-                        user.getRole(),
-                        user.getAccountStatus());
-                return new AuthResponse(
-                        "Google account connected. Your instructor application is awaiting administrator approval.",
-                        null,
-                        pendingResp);
-            }
-
-            // Auto-provision a new student or parent account verified by Google.
-            // Parents are active immediately, like students; only instructors need approval.
-            String provisionedRole = com.olp.security.UserRoles.PARENT.equals(requestedRole)
-                    ? com.olp.security.UserRoles.PARENT
-                    : com.olp.security.UserRoles.STUDENT;
             user = new User(
                     name,
                     cleanEmail,
                     passwordEncoder.encode(UUID.randomUUID().toString()),
-                    provisionedRole,
+                    UserRoles.PARENT,
                     "active");
             user.setEmailVerified(true);
             user = userRepository.save(user);
@@ -389,7 +305,7 @@ public class AuthService {
         } else if ("suspended".equalsIgnoreCase(status)) {
             throw new AccountStatusException("Your account has been suspended. Please contact support");
         } else if ("rejected".equalsIgnoreCase(status)) {
-            throw new AccountStatusException("Your instructor application was rejected");
+            throw new AccountStatusException("This account is not active");
         }
 
         // Generate a single-use password reset token with 15-minute TTL

@@ -1,13 +1,11 @@
 package com.olp.service;
 
 import com.olp.dto.*;
-import com.olp.entity.InstructorProfile;
 import com.olp.entity.User;
 import com.olp.exception.AccountStatusException;
 import com.olp.exception.DuplicateEmailException;
 import com.olp.exception.InvalidCredentialsException;
 import com.olp.exception.ResourceNotFoundException;
-import com.olp.repository.InstructorProfileRepository;
 import com.olp.repository.UserRepository;
 import com.olp.security.JwtUtil;
 import com.olp.security.UserSecurityIdentityCache;
@@ -31,7 +29,6 @@ import static org.mockito.Mockito.*;
 class AuthServiceTest {
 
     @Mock private UserRepository userRepository;
-    @Mock private InstructorProfileRepository instructorProfileRepository;
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private JwtUtil jwtUtil;
     @Mock private TokenBlacklistService tokenBlacklistService;
@@ -44,7 +41,7 @@ class AuthServiceTest {
     @BeforeEach
     void setUp() {
         authService = new AuthService(
-                userRepository, instructorProfileRepository, passwordEncoder,
+                userRepository, passwordEncoder,
                 jwtUtil, tokenBlacklistService, emailService);
         ReflectionTestUtils.setField(authService, "googleIdentity", googleIdentity);
         ReflectionTestUtils.setField(authService, "userCache", userCache);
@@ -72,39 +69,39 @@ class AuthServiceTest {
         dupPhoneReq.setName("Stu");
         dupPhoneReq.setEmail("stu@olp.com");
         dupPhoneReq.setPassword("Pass1234!");
-        dupPhoneReq.setRole("student");
+        dupPhoneReq.setRole("parent");
         dupPhoneReq.setPhoneNumber("+91 98765-43210");
         when(userRepository.existsByEmail("stu@olp.com")).thenReturn(false);
         when(passwordEncoder.encode("Pass1234!")).thenReturn("hashed");
         when(userRepository.existsByPhoneNumber("+919876543210")).thenReturn(true);
         assertThrows(IllegalArgumentException.class, () -> authService.register(dupPhoneReq));
 
-        RegisterRequest instReq = new RegisterRequest();
-        instReq.setName("Dr. Grace");
-        instReq.setEmail(" Grace@OLP.com ");
-        instReq.setPassword("Pass1234!");
-        instReq.setRole("INSTRUCTOR");
-        instReq.setQualification("PhD CS");
-        instReq.setExpertise("Compilers");
-        instReq.setPhoneNumber("+919876500001");
-        authService.setPublicApiUrl("https://api.olp.test///");
+        for (String retired : new String[]{"student", "instructor"}) {
+            RegisterRequest retiredReq = new RegisterRequest();
+            retiredReq.setName("Old Role");
+            retiredReq.setEmail("old@olp.com");
+            retiredReq.setPassword("Pass1234!");
+            retiredReq.setRole(retired);
+            assertThrows(IllegalArgumentException.class, () -> authService.register(retiredReq));
+        }
 
+        RegisterRequest parentReq = new RegisterRequest();
+        parentReq.setName("Grace");
+        parentReq.setEmail(" Grace@OLP.com ");
+        parentReq.setPassword("Pass1234!");
+        parentReq.setRole("PARENT");
         when(userRepository.existsByEmail("grace@olp.com")).thenReturn(false);
-        when(userRepository.existsByPhoneNumber("+919876500001")).thenReturn(false);
         when(userRepository.save(any(User.class))).thenAnswer(inv -> {
             User u = inv.getArgument(0);
             u.setId(42);
             return u;
         });
-        when(jwtUtil.generateToken(42, "VERIFY_EMAIL")).thenReturn("ver-tok");
+        when(jwtUtil.generateToken(42, "parent")).thenReturn("p-jwt");
 
-        AuthResponse res = authService.register(instReq);
-        assertNull(res.getToken());
-        assertNull(res.getVerificationLink(), "the link proves mailbox ownership, so it is only emailed");
-        verify(emailService).sendEmailVerificationLinkEmail(any(), any(), eq("https://api.olp.test/api/auth/verify-email?token=ver-tok"));
-        assertEquals("pending", res.getUser().getAccountStatus());
-        assertTrue(res.getMessage().contains("awaiting administrator approval"));
-        verify(instructorProfileRepository).save(any(InstructorProfile.class));
+        AuthResponse res = authService.register(parentReq);
+        assertEquals("p-jwt", res.getToken());
+        assertEquals("active", res.getUser().getAccountStatus());
+        assertEquals("parent", res.getUser().getRole());
     }
 
     @Test
@@ -158,22 +155,12 @@ class AuthServiceTest {
             u.setId(88);
             return u;
         });
-        when(jwtUtil.generateToken(88, "student")).thenReturn("g-jwt");
+        when(jwtUtil.generateToken(88, "parent")).thenReturn("g-jwt");
 
         AuthResponse provisioned = authService.loginOrRegisterWithGoogle(req);
         assertEquals("g-jwt", provisioned.getToken());
-        assertEquals("student", provisioned.getUser().getRole());
+        assertEquals("parent", provisioned.getUser().getRole());
         assertEquals("active", provisioned.getUser().getAccountStatus());
-
-        // Auto-provision instructor application via Google -> pending status with NO active JWT
-        GoogleAuthRequest teacherReq = new GoogleAuthRequest(null, null, "t-tok", "instructor", "Algorithms", "PhD CS");
-        when(googleIdentity.verify(teacherReq)).thenReturn(new GoogleLoginIdentity.Identity("t@olp.com", "Dr. Teacher"));
-        when(userRepository.findByEmail("t@olp.com")).thenReturn(Optional.empty());
-        AuthResponse teacherProvisioned = authService.loginOrRegisterWithGoogle(teacherReq);
-        assertNull(teacherProvisioned.getToken());
-        assertEquals("instructor", teacherProvisioned.getUser().getRole());
-        assertEquals("pending", teacherProvisioned.getUser().getAccountStatus());
-        verify(instructorProfileRepository).save(any(InstructorProfile.class));
 
         // Missing googleIdentity fails safely
         ReflectionTestUtils.setField(authService, "googleIdentity", null);

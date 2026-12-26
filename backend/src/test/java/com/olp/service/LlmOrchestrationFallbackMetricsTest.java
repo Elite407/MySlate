@@ -33,7 +33,7 @@ class LlmOrchestrationFallbackMetricsTest {
 
     @BeforeEach
     void setUp() {
-        service = new LlmOrchestrationService(null, null, null, new ObjectMapper());
+        service = new LlmOrchestrationService(new ObjectMapper());
         service.setAiGuardrailService(new AiGuardrailService("unit-test-secret-0123456789"));
         registry = new SimpleMeterRegistry();
         service.setMeterRegistry(registry);

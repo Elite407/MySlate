@@ -139,7 +139,7 @@ class BrevoEmailClientTest {
     }
 
     @Test
-    void everyEmailGoesOverHttpsWithItsAttachmentsWhenBrevoIsConfigured() {
+    void everyEmailGoesOverHttpsWhenBrevoIsConfigured() {
         EmailService email = new EmailService(null);
         org.springframework.test.util.ReflectionTestUtils.setField(email, "brevoEmailClient", client);
         org.springframework.test.util.ReflectionTestUtils.setField(email, "fromAddress", "receipts@example.com");
@@ -152,16 +152,10 @@ class BrevoEmailClientTest {
                         org.hamcrest.Matchers.containsString("Hello Pat &lt;3"),
                         org.hamcrest.Matchers.containsString("https://app.example/parent"))))
                 .andRespond(withSuccess());
-        server.expect(requestTo("https://api.brevo.com/v3/smtp/email"))
-                .andExpect(jsonPath("$.attachment[0].name").exists())
-                .andExpect(jsonPath("$.attachment[0].content").isNotEmpty())
-                .andRespond(withSuccess());
         server.expect(requestTo("https://api.brevo.com/v3/smtp/email")).andRespond(withServerError());
 
         email.sendParentEmail("pat@example.com", "Pat <3", "Please check in", "Hi", java.util.List.of("Text"),
                 "Open", "https://app.example/parent");
-        email.sendRefundConfirmationEmail("pat@example.com", "Pat", "Course", "order-1", "refund-1",
-                new java.math.BigDecimal("10.00"), "Changed my mind");
         assertFalse(email.trySendParentEmail("pat@example.com", "Pat", "S", "H", java.util.List.of(), "Open", "https://x.example"),
                 "a provider failure is reported, not thrown");
         server.verify();

@@ -287,10 +287,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         } else if ("suspended".equalsIgnoreCase(status)) {
             throw new AccountStatusException("Your account has been suspended. Please contact support");
         } else if ("pending".equalsIgnoreCase(status)) {
-            throw new AccountStatusException(
-                    "Awaiting admin approval: Your instructor account is pending administrator approval");
+            throw new AccountStatusException("This account is not active yet");
         } else if ("rejected".equalsIgnoreCase(status)) {
-            throw new AccountStatusException("Your instructor application was rejected");
+            throw new AccountStatusException("This account is not active");
         }
     }
 

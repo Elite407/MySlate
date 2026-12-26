@@ -140,8 +140,8 @@ class TestHttpErrorHandling(unittest.TestCase):
         app.config["MAX_CONTENT_LENGTH"] = 1024
         try:
             resp = self.client.post(
-                "/assistant/ask-with-pdf",
-                data={"question": "q", "transcriptText": "x" * 4096},
+                "/adaptive/diagnose-mistake",
+                json={"questionText": "x" * 4096},
             )
             self.assertEqual(resp.status_code, 413)
         finally:

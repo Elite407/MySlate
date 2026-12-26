@@ -7,7 +7,6 @@ import com.olp.entity.User;
 import com.olp.exception.AccountStatusException;
 import com.olp.exception.InvalidCredentialsException;
 import com.olp.exception.ResourceNotFoundException;
-import com.olp.repository.InstructorProfileRepository;
 import com.olp.repository.UserRepository;
 import com.olp.security.JwtUtil;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,8 +31,6 @@ class LoginLogoutPasswordResetTest {
     @Mock
     private UserRepository userRepository;
 
-    @Mock
-    private InstructorProfileRepository instructorProfileRepository;
 
     @Mock
     private PasswordEncoder passwordEncoder;
@@ -47,8 +44,8 @@ class LoginLogoutPasswordResetTest {
     private TokenBlacklistService tokenBlacklistService;
     private AuthService authService;
 
-    private User activeInstructor;
-    private User pendingInstructor;
+    private User activeParent;
+    private User pendingParent;
     private User suspendedUser;
 
     @BeforeEach
@@ -56,18 +53,17 @@ class LoginLogoutPasswordResetTest {
         tokenBlacklistService = new TokenBlacklistService();
         authService = new AuthService(
                 userRepository,
-                instructorProfileRepository,
                 passwordEncoder,
                 jwtUtil,
                 tokenBlacklistService,
                 emailService
         );
 
-        activeInstructor = new User("Dr. Jane", "jane@olp.com", "$2a$10$hashedPasswordJane", "instructor", "active");
-        activeInstructor.setId(10);
+        activeParent = new User("Dr. Jane", "jane@olp.com", "$2a$10$hashedPasswordJane", "parent", "active");
+        activeParent.setId(10);
 
-        pendingInstructor = new User("Dr. Smith", "smith@olp.com", "$2a$10$hashedPasswordSmith", "instructor", "pending");
-        pendingInstructor.setId(20);
+        pendingParent = new User("Dr. Smith", "smith@olp.com", "$2a$10$hashedPasswordSmith", "parent", "pending");
+        pendingParent.setId(20);
 
         suspendedUser = new User("Bad User", "bad@olp.com", "$2a$10$hashedPasswordBad", "student", "suspended");
         suspendedUser.setId(30);
@@ -78,38 +74,38 @@ class LoginLogoutPasswordResetTest {
     // =========================================================================
 
     @Test
-    void testLogin_ActiveInstructor_Success_PasswordsVerifiedWithBCrypt() {
+    void testLogin_ActiveParent_Success_PasswordsVerifiedWithBCrypt() {
         LoginRequest request = new LoginRequest("jane@olp.com", "SecretPass123!");
-        when(userRepository.findByEmail("jane@olp.com")).thenReturn(Optional.of(activeInstructor));
+        when(userRepository.findByEmail("jane@olp.com")).thenReturn(Optional.of(activeParent));
         when(passwordEncoder.matches("SecretPass123!", "$2a$10$hashedPasswordJane")).thenReturn(true);
-        when(jwtUtil.generateToken(10, "instructor")).thenReturn("jwt.token.instructor");
+        when(jwtUtil.generateToken(10, "parent")).thenReturn("jwt.token.parent");
 
         var response = authService.login(request);
 
         assertNotNull(response);
-        assertEquals("jwt.token.instructor", response.getToken());
+        assertEquals("jwt.token.parent", response.getToken());
         assertEquals("jane@olp.com", response.getUser().getEmail());
-        assertEquals("instructor", response.getUser().getRole());
+        assertEquals("parent", response.getUser().getRole());
         verify(passwordEncoder).matches("SecretPass123!", "$2a$10$hashedPasswordJane");
     }
 
     @Test
     void testLogin_InvalidPassword_ThrowsInvalidCredentials() {
         LoginRequest request = new LoginRequest("jane@olp.com", "WrongPassword");
-        when(userRepository.findByEmail("jane@olp.com")).thenReturn(Optional.of(activeInstructor));
+        when(userRepository.findByEmail("jane@olp.com")).thenReturn(Optional.of(activeParent));
         when(passwordEncoder.matches("WrongPassword", "$2a$10$hashedPasswordJane")).thenReturn(false);
 
         assertThrows(InvalidCredentialsException.class, () -> authService.login(request));
     }
 
     @Test
-    void testLogin_PendingInstructor_ThrowsAccountStatusExceptionWithAwaitingApprovalMessage() {
+    void testLogin_PendingAccount_ThrowsAccountStatusException() {
         LoginRequest request = new LoginRequest("smith@olp.com", "SecretPass123!");
-        when(userRepository.findByEmail("smith@olp.com")).thenReturn(Optional.of(pendingInstructor));
+        when(userRepository.findByEmail("smith@olp.com")).thenReturn(Optional.of(pendingParent));
         when(passwordEncoder.matches("SecretPass123!", "$2a$10$hashedPasswordSmith")).thenReturn(true);
 
         AccountStatusException ex = assertThrows(AccountStatusException.class, () -> authService.login(request));
-        assertTrue(ex.getMessage().contains("Awaiting admin approval"));
+        assertTrue(ex.getMessage().contains("not active yet"));
     }
 
     @Test
@@ -153,7 +149,7 @@ class LoginLogoutPasswordResetTest {
     @Test
     void testForgotPassword_GeneratesSingleUseTokenAndDispatchesEmail() {
         ForgotPasswordRequest request = new ForgotPasswordRequest("jane@olp.com");
-        when(userRepository.findByEmail("jane@olp.com")).thenReturn(Optional.of(activeInstructor));
+        when(userRepository.findByEmail("jane@olp.com")).thenReturn(Optional.of(activeParent));
         when(jwtUtil.generatePasswordResetToken(eq(10), anyLong())).thenReturn("reset.jwt.token.10");
 
         Map<String, String> result = authService.forgotPassword(request);
@@ -179,15 +175,15 @@ class LoginLogoutPasswordResetTest {
 
         when(jwtUtil.validatePasswordResetToken(resetToken)).thenReturn(true);
         when(jwtUtil.getUserIdFromToken(resetToken)).thenReturn(10);
-        when(userRepository.findById(10)).thenReturn(Optional.of(activeInstructor));
+        when(userRepository.findById(10)).thenReturn(Optional.of(activeParent));
         when(passwordEncoder.encode("BrandNewPassword123!")).thenReturn("$2a$10$newlyHashedPassword");
 
         Map<String, String> response = authService.resetPasswordWithToken(request);
 
         assertNotNull(response);
         assertTrue(response.get("message").contains("successfully reset"));
-        assertEquals("$2a$10$newlyHashedPassword", activeInstructor.getPasswordHash());
-        verify(userRepository).save(activeInstructor);
+        assertEquals("$2a$10$newlyHashedPassword", activeParent.getPasswordHash());
+        verify(userRepository).save(activeParent);
 
         // Verify single-use token was blacklisted
         assertTrue(tokenBlacklistService.isTokenBlacklisted(resetToken));

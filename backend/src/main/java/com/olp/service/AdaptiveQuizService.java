@@ -57,10 +57,6 @@ public class AdaptiveQuizService {
     private final QuestionRepository questionRepository;
     private final QuestionStatsRepository questionStatsRepository;
     private final CourseRepository courseRepository;
-    private final EnrollmentRepository enrollmentRepository;
-    private final QuizRepository quizRepository;
-    private final QuizAttemptRepository quizAttemptRepository;
-    private final QuizAttemptAnswerRepository quizAttemptAnswerRepository;
     private final AutoGradingService autoGradingService;
     private final MasteryService masteryService;
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -79,10 +75,6 @@ public class AdaptiveQuizService {
             QuestionRepository questionRepository,
             QuestionStatsRepository questionStatsRepository,
             CourseRepository courseRepository,
-            EnrollmentRepository enrollmentRepository,
-            QuizRepository quizRepository,
-            QuizAttemptRepository quizAttemptRepository,
-            QuizAttemptAnswerRepository quizAttemptAnswerRepository,
             AutoGradingService autoGradingService,
             MasteryService masteryService) {
         this.sessionRepository = sessionRepository;
@@ -90,10 +82,6 @@ public class AdaptiveQuizService {
         this.questionRepository = questionRepository;
         this.questionStatsRepository = questionStatsRepository;
         this.courseRepository = courseRepository;
-        this.enrollmentRepository = enrollmentRepository;
-        this.quizRepository = quizRepository;
-        this.quizAttemptRepository = quizAttemptRepository;
-        this.quizAttemptAnswerRepository = quizAttemptAnswerRepository;
         this.autoGradingService = autoGradingService != null ? autoGradingService : new AutoGradingService();
         this.masteryService = masteryService;
     }
@@ -138,78 +126,10 @@ public class AdaptiveQuizService {
     }
 
     // =============================================================================================
-    // Legacy LMS student entry points
+    // Child entry points (/api/slate)
     // =============================================================================================
 
-    @Transactional
-    public AdaptiveSessionResponse startSession(User student, Integer courseId, Integer targetLength) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new ResourceNotFoundException("Course not found: " + courseId));
-        if ("student".equalsIgnoreCase(student.getRole())
-                && !enrollmentRepository.existsByStudentIdAndCourseId(student.getId(), courseId)) {
-            throw new AccessDeniedException("Student must be enrolled in course " + courseId);
-        }
-
-        masteryService.seedColdStartMastery(student, course);
-
-        Quiz practiceQuiz = quizRepository.findByCourseIdAndStatusOrderByCreatedAtDesc(courseId, QuizStatus.PUBLISHED)
-                .stream().filter(q -> !Boolean.TRUE.equals(q.getIsExam())).findFirst()
-                .orElseGet(() -> {
-                    Quiz q = new Quiz();
-                    q.setCourse(course);
-                    q.setTitle("Adaptive Practice Session");
-                    q.setStatus(QuizStatus.PUBLISHED);
-                    q.setIsExam(false);
-                    q.setMaxAttempts(9999);
-                    return quizRepository.save(q);
-                });
-
-        int attemptNum = (int) quizAttemptRepository.countByQuizIdAndStudentId(practiceQuiz.getId(), student.getId()) + 1;
-        QuizAttempt attempt = quizAttemptRepository.save(
-                new QuizAttempt(practiceQuiz, student, attemptNum, LocalDateTime.now(), null));
-
-        AdaptiveQuizSession session = new AdaptiveQuizSession();
-        session.setAttempt(attempt);
-        session.setStudent(student);
-        session.setCourse(course);
-        session.setTargetLength(normalizeLength(targetLength));
-        session.setQuestionsServed(0);
-        session.setStatus(STATUS_IN_PROGRESS);
-        return toSessionResponse(sessionRepository.save(session));
-    }
-
-    @Transactional
-    public AdaptiveNextQuestionResponse getNextQuestion(User student, Integer sessionId) {
-        return nextQuestion(loadStudentSession(student, sessionId));
-    }
-
-    @Transactional
-    public AdaptiveAnswerResponse submitAnswer(User student, Integer sessionId, AdaptiveAnswerRequest req) {
-        AdaptiveQuizSession session = loadStudentSession(student, sessionId);
-        return answer(session, req, knownNamesFor(session, student));
-    }
-
-    @Transactional
-    public AdaptiveSessionReportResponse completeSession(User student, Integer sessionId) {
-        return report(loadStudentSession(student, sessionId));
-    }
-
-    @Transactional
-    public AdaptiveProbeResponse answerProbe(User student, Integer sessionId, AdaptiveProbeAnswerRequest req) {
-        AdaptiveQuizSession session = loadStudentSession(student, sessionId);
-        return probe(session, req, knownNamesFor(session, student));
-    }
-
-    @Transactional(readOnly = true)
-    public List<SubtopicMasteryDto> getStudentMastery(User student, Integer courseId) {
-        return toMasteryDtos(masteryService.getStudentMasteryForCourse(student.getId(), courseId));
-    }
-
-    // =============================================================================================
-    // Option B child entry points (/api/slate)
-    // =============================================================================================
-
-    /** A child starts practice on a K-3 curriculum course. No LMS quiz attempt is created (V19). */
+    /** A child starts practice on a K-3 curriculum course. */
     @Transactional
     public AdaptiveSessionResponse startChildSession(ChildPrincipal principal, Integer courseId, Integer targetLength) {
         ChildProfile child = loadChild(principal);
@@ -237,13 +157,13 @@ public class AdaptiveQuizService {
     @Transactional
     public AdaptiveAnswerResponse submitAnswerForChild(ChildPrincipal principal, Integer sessionId, AdaptiveAnswerRequest req) {
         AdaptiveQuizSession session = loadChildSession(principal, sessionId);
-        return answer(session, req, knownNamesFor(session, null));
+        return answer(session, req, knownNamesFor(session));
     }
 
     @Transactional
     public AdaptiveProbeResponse answerProbeForChild(ChildPrincipal principal, Integer sessionId, AdaptiveProbeAnswerRequest req) {
         AdaptiveQuizSession session = loadChildSession(principal, sessionId);
-        return probe(session, req, knownNamesFor(session, null));
+        return probe(session, req, knownNamesFor(session));
     }
 
     @Transactional
@@ -452,13 +372,8 @@ public class AdaptiveQuizService {
         Double expectedSeconds = scaffoldItem ? null : masteryService.expectedSeconds(question);
         AttemptEvidence evidence = scaffoldItem
                 ? AttemptEvidence.SCAFFOLD
-                : AttemptEvidence.classify(responseSeconds, expectedSeconds, correct, sessionMinutes(session, learner), tuning);
+                : AttemptEvidence.classify(responseSeconds, expectedSeconds, correct, sessionMinutes(session), tuning);
 
-        if (session.getAttempt() != null) {
-            quizAttemptAnswerRepository.save(new QuizAttemptAnswer(
-                    session.getAttempt(), question, storedAnswer,
-                    awarded, maxMarks, eval.getStatus(), eval.getFeedback(), LocalDateTime.now()));
-        }
         servedRecord.setSubmittedAnswer(storedAnswer);
         servedRecord.setOutcomeFraction(outcomeFraction);
         servedRecord.setResponseSeconds(responseSeconds);
@@ -519,7 +434,7 @@ public class AdaptiveQuizService {
         }
 
         if (diag != null) {
-            if (diag.llmCalled() && learner.isChild() && aiTokenUsageRepository != null
+            if (diag.llmCalled() && aiTokenUsageRepository != null
                     && learner.child().getParent() != null && learner.child().getParent().getId() != null) {
                 AiTokenUsage usage = new AiTokenUsage();
                 usage.setUserId(learner.child().getParent().getId());
@@ -558,7 +473,7 @@ public class AdaptiveQuizService {
         boolean rest = evidence == AttemptEvidence.FATIGUE && trailingFatigue(history) >= tuning.getFatigueStreakToRest();
         boolean done = rest || intOf(session.getQuestionsServed()) >= intOf(session.getTargetLength());
         if (done) {
-            finalizeSessionAndAttempt(session);
+            finalizeSession(session);
         } else {
             sessionRepository.save(session);
         }
@@ -867,12 +782,10 @@ public class AdaptiveQuizService {
     // =============================================================================================
 
     private AdaptiveSessionReportResponse report(AdaptiveQuizSession session) {
-        finalizeSessionAndAttempt(session);
+        finalizeSession(session);
         Learner learner = Learner.of(session);
         Integer courseId = session.getCourse().getId();
-        MasteryService.ParentMasterySummary parentSummary = learner.isChild()
-                ? masteryService.summarizeParentMastery(learner, courseId)
-                : masteryService.summarizeParentMastery(session.getStudent().getId(), courseId);
+        MasteryService.ParentMasterySummary parentSummary = masteryService.summarizeParentMastery(learner, courseId);
         List<String> misconceptions = historyOf(session).stream()
                 .map(AdaptiveServedQuestion::getMisconceptionTag)
                 .filter(tag -> tag != null && !tag.isBlank())
@@ -891,27 +804,12 @@ public class AdaptiveQuizService {
         return report;
     }
 
-    private void finalizeSessionAndAttempt(AdaptiveQuizSession session) {
+    private void finalizeSession(AdaptiveQuizSession session) {
         if (!STATUS_PAUSED.equals(session.getStatus())) {
             session.setStatus(STATUS_COMPLETED);
         }
         sessionRepository.save(session);
 
-        QuizAttempt attempt = session.getAttempt();
-        if (attempt != null) {
-            List<QuizAttemptAnswer> answers = quizAttemptAnswerRepository.findByAttemptId(attempt.getId());
-            BigDecimal totalAwarded = answers != null
-                    ? answers.stream()
-                        .map(a -> a.getAwardedMarks() != null ? a.getAwardedMarks() : BigDecimal.ZERO)
-                        .reduce(BigDecimal.ZERO, BigDecimal::add)
-                    : BigDecimal.ZERO;
-            attempt.setStatus(QuizAttemptStatus.SUBMITTED);
-            if (attempt.getSubmittedAt() == null) {
-                attempt.setSubmittedAt(LocalDateTime.now());
-            }
-            attempt.setObtainedMarks(totalAwarded);
-            quizAttemptRepository.save(attempt);
-        }
     }
 
     /**
@@ -934,7 +832,7 @@ public class AdaptiveQuizService {
             sessionRepository.save(session);
         } else {
             done = intOf(session.getQuestionsServed()) >= intOf(session.getTargetLength());
-            if (done) finalizeSessionAndAttempt(session); else sessionRepository.save(session);
+            if (done) finalizeSession(session); else sessionRepository.save(session);
         }
 
         AdaptiveAnswerResponse res = new AdaptiveAnswerResponse();
@@ -953,11 +851,6 @@ public class AdaptiveQuizService {
         if (childSafetyService != null && session.getChildProfile() != null) {
             childSafetyService.record(session.getChildProfile(), session, category);
         }
-    }
-
-    private AdaptiveQuizSession loadStudentSession(User student, Integer sessionId) {
-        return sessionRepository.findByIdAndStudentId(sessionId, student.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Adaptive session not found: " + sessionId));
     }
 
     private AdaptiveQuizSession loadChildSession(ChildPrincipal principal, Integer sessionId) {
@@ -987,11 +880,7 @@ public class AdaptiveQuizService {
     }
 
     private List<StudentSubtopicMastery> masteryFor(AdaptiveQuizSession session) {
-        Learner learner = Learner.of(session);
-        Integer courseId = session.getCourse().getId();
-        List<StudentSubtopicMastery> list = learner.isChild()
-                ? masteryService.getMasteryForCourse(learner, courseId)
-                : masteryService.getStudentMasteryForCourse(session.getStudent().getId(), courseId);
+        List<StudentSubtopicMastery> list = masteryService.getMasteryForCourse(Learner.of(session), session.getCourse().getId());
         return list != null ? list : List.of();
     }
 
@@ -1019,8 +908,8 @@ public class AdaptiveQuizService {
         }).toList();
     }
 
-    private Long sessionMinutes(AdaptiveQuizSession session, Learner learner) {
-        if (!learner.isChild() || session.getCreatedAt() == null) return null;
+    private Long sessionMinutes(AdaptiveQuizSession session) {
+        if (session.getCreatedAt() == null) return null;
         return Duration.between(session.getCreatedAt(), LocalDateTime.now()).toMinutes();
     }
 
@@ -1065,19 +954,16 @@ public class AdaptiveQuizService {
             return llmOrchestrationService.diagnoseAdaptiveMistake(
                     questionText, submittedAnswer, correctAnswer, skillName, ageBand, knownNames);
         }
-        LlmOrchestrationService localDiag = new LlmOrchestrationService(null, null, null, objectMapper);
+        LlmOrchestrationService localDiag = new LlmOrchestrationService(objectMapper);
         localDiag.setAiGuardrailService(guardrail());
         return localDiag.diagnoseAdaptiveMistake(
                 questionText, submittedAnswer, correctAnswer, skillName, ageBand, knownNames);
     }
 
-    /** Names to keep out of AI prompts: the child's nickname, or a legacy student's name. */
-    private static List<String> knownNamesFor(AdaptiveQuizSession session, User student) {
-        if (session.getChildProfile() != null && session.getChildProfile().getNickname() != null) {
-            return List.of(session.getChildProfile().getNickname());
-        }
-        return (student != null && student.getName() != null && !student.getName().isBlank())
-                ? List.of(student.getName()) : List.of();
+    /** The child's nickname, kept out of AI prompts. */
+    private static List<String> knownNamesFor(AdaptiveQuizSession session) {
+        ChildProfile child = session.getChildProfile();
+        return child != null && child.getNickname() != null ? List.of(child.getNickname()) : List.of();
     }
 
     static Integer sanitizeResponseSeconds(Integer seconds) {
@@ -1138,7 +1024,6 @@ public class AdaptiveQuizService {
     private AdaptiveSessionResponse toSessionResponse(AdaptiveQuizSession s) {
         AdaptiveSessionResponse res = new AdaptiveSessionResponse();
         res.setSessionId(s.getId());
-        res.setAttemptId(s.getAttempt() != null ? s.getAttempt().getId() : null);
         res.setCourseId(s.getCourse().getId());
         res.setTargetLength(s.getTargetLength());
         res.setQuestionsServed(s.getQuestionsServed());

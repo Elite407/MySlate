@@ -1,5 +1,5 @@
 # ==============================================================================
-# Online Learning Platform - Example Environment Configuration
+# MySlate - Example Environment Configuration
 # Copy this file to application.properties and fill in your credentials.
 # NEVER commit application.properties to version control.
 # ==============================================================================
@@ -35,11 +35,6 @@ server.port=${PORT:8080}
 app.public-api-url=${PUBLIC_API_URL:http://localhost:8080}
 app.frontend-url=${FRONTEND_URL:http://localhost:3000}
 
-# File Upload Configuration (FR-I04: Profile Picture & Credentials)
-spring.servlet.multipart.max-file-size=10MB
-spring.servlet.multipart.max-request-size=15MB
-app.upload.dir=uploads
-
 # CORS Configuration (optional, defaults to localhost:* and 127.0.0.1:*)
 app.cors.allowed-origins=${FRONTEND_URL:}
 
@@ -47,10 +42,9 @@ app.cors.allowed-origins=${FRONTEND_URL:}
 # VITE_GOOGLE_CLIENT_ID in the frontend deployment.
 app.google.client-id=${GOOGLE_CLIENT_ID:}
 
-# Brevo HTTPS delivery for OTPs, account recovery, and purchase invoice attachments.
+# Brevo HTTPS delivery for reset codes and parent emails.
 # Render free services block SMTP ports. Prefer the Brevo HTTPS API there;
-# Invoices use the API only. SMTP is optional for legacy notifications and OTP fallback
-# on local development or paid Render services; API-only deployment needs no SMTP credentials.
+# SMTP is an optional fallback for local development or paid Render services.
 app.mail.brevo-api-key=${BREVO_API_KEY:}
 # Verified sender address; separate from the SMTP authentication login below.
 app.mail.from-address=${MAIL_FROM_ADDRESS:}
@@ -79,31 +73,9 @@ app.async.await-termination-seconds=30
 # Email Delivery Policy (fail fast on unconfigured SMTP in production)
 app.mail.fail-on-unconfigured=${FAIL_ON_UNCONFIGURED_MAIL:false}
 
-# Supabase Auth phone OTP. Enable an SMS provider in the Supabase project and
-# use its project URL and publishable/anon key here. Never use a service-role key.
-app.supabase.url=${SUPABASE_URL:}
-app.supabase.publishable-key=${SUPABASE_PUBLISHABLE_KEY:}
-
 # User Security Identity Cache
 app.auth.cache-ttl-seconds=${AUTH_CACHE_TTL_SECONDS:180}
 app.auth.cache-max-capacity=${AUTH_CACHE_MAX_CAPACITY:10000}
-
-# Cloud Object Storage (Issue #277, FR-I13, FR-I14)
-# Provider options: local (default, filesystem with HMAC presigned simulation), s3 (AWS S3), r2 (Cloudflare R2)
-app.storage.provider=${STORAGE_PROVIDER:local}
-app.storage.upload-dir=${STORAGE_UPLOAD_DIR:uploads}
-app.storage.public-base-url=${STORAGE_PUBLIC_BASE_URL:}
-app.storage.s3.endpoint=${S3_ENDPOINT:}
-app.storage.s3.region=${S3_REGION:us-east-1}
-app.storage.s3.bucket-name=${S3_BUCKET_NAME:}
-app.storage.s3.access-key=${S3_ACCESS_KEY:}
-app.storage.s3.secret-key=${S3_SECRET_KEY:}
-app.storage.s3.path-style-access=${S3_PATH_STYLE_ACCESS:false}
-
-
-
-
-
 
 # Shared OTP request throttling
 spring.data.redis.url=${AUTH_REDIS_URL:redis://localhost:6379}
@@ -113,7 +85,7 @@ app.auth.trusted-proxy=${AUTH_TRUSTED_PROXY:}
 app.ai.service-url=${APP_AI_SERVICE_URL:http://localhost:8000}
 app.ai.service-secret=${AI_SERVICE_SECRET:}
 
-# Option B child learners (V19)
+# Child learning sessions
 # Lifetime of a child learning-session token minted by a parent (clamped to 5-240 minutes).
 app.child-session.ttl-minutes=${CHILD_SESSION_TTL_MINUTES:90}
 # Fail startup if the users.role CHECK constraint rejects a role the code writes (PostgreSQL only).

@@ -28,15 +28,19 @@ class MasteryServiceTest {
     @InjectMocks
     private MasteryService masteryService;
 
-    private User student;
+    private MasteryService.Learner learner;
+    private ChildProfile child;
     private Course course;
     private Subtopic recursion;
     private Subtopic complexity;
 
     @BeforeEach
     void setUp() {
-        student = new User("Alice", "alice@olp.com", "hash", "student", "active");
-        student.setId(1);
+        User parent = new User("Pat Parent", "pat@family.test", "hash", "parent", "active");
+        parent.setId(7);
+        child = new ChildProfile(parent, "Mia", AgeBand.AGE_6_7);
+        child.setId(1);
+        learner = MasteryService.Learner.child(child);
         course = new Course();
         course.setId(10);
         recursion = new Subtopic(course, null, "Recursion", "recursion");
@@ -51,9 +55,9 @@ class MasteryServiceTest {
         q.setId(50);
         q.setDifficulty("MEDIUM");
 
-        StudentSubtopicMastery mRec = new StudentSubtopicMastery(student, recursion);
+        StudentSubtopicMastery mRec = StudentSubtopicMastery.forChild(child, recursion);
         mRec.setTheta(BigDecimal.ZERO);
-        StudentSubtopicMastery mComp = new StudentSubtopicMastery(student, complexity);
+        StudentSubtopicMastery mComp = StudentSubtopicMastery.forChild(child, complexity);
         mComp.setTheta(BigDecimal.ZERO);
 
         when(questionStatsRepository.findById(50)).thenReturn(Optional.empty());
@@ -61,12 +65,12 @@ class MasteryServiceTest {
                 new QuestionSubtopic(q, recursion, new BigDecimal("0.750"), "MANUAL"),
                 new QuestionSubtopic(q, complexity, new BigDecimal("0.250"), "MANUAL")
         ));
-        when(masteryRepository.findByStudentIdAndSubtopicId(1, 100)).thenReturn(Optional.of(mRec));
-        when(masteryRepository.findByStudentIdAndSubtopicId(1, 101)).thenReturn(Optional.of(mComp));
+        when(masteryRepository.findByChildProfileIdAndSubtopicId(1, 100)).thenReturn(Optional.of(mRec));
+        when(masteryRepository.findByChildProfileIdAndSubtopicId(1, 101)).thenReturn(Optional.of(mComp));
         when(masteryRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(questionStatsRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        masteryService.recordOutcome(student, q, BigDecimal.ONE, 15);
+        masteryService.recordOutcome(learner, q, BigDecimal.ONE, 15, AttemptEvidence.CAREFUL, null);
 
         assertTrue(mRec.getTheta().doubleValue() > mComp.getTheta().doubleValue());
         assertEquals(1, mRec.getAttempts());
@@ -75,7 +79,7 @@ class MasteryServiceTest {
 
     @Test
     void testComputeRecallProbability_DecaysWithHalfLife() {
-        StudentSubtopicMastery m = new StudentSubtopicMastery(student, recursion);
+        StudentSubtopicMastery m = StudentSubtopicMastery.forChild(child, recursion);
         m.setHalfLifeDays(BigDecimal.valueOf(2.0));
         LocalDateTime now = LocalDateTime.now();
         m.setLastCorrectAt(now.minusDays(2));
@@ -90,19 +94,19 @@ class MasteryServiceTest {
         q.setId(77);
         q.setDifficulty("MEDIUM");
 
-        StudentSubtopicMastery mRec = new StudentSubtopicMastery(student, recursion);
+        StudentSubtopicMastery mRec = StudentSubtopicMastery.forChild(child, recursion);
         QuestionStats stats = new QuestionStats(q, BigDecimal.ZERO);
 
         when(questionStatsRepository.findById(77)).thenReturn(Optional.of(stats));
         when(questionSubtopicRepository.findByQuestionIdWithSubtopic(77))
                 .thenReturn(List.of(new QuestionSubtopic(q, recursion, BigDecimal.ONE, "MANUAL")));
-        when(masteryRepository.findByStudentIdAndSubtopicId(1, 100)).thenReturn(Optional.of(mRec));
+        when(masteryRepository.findByChildProfileIdAndSubtopicId(1, 100)).thenReturn(Optional.of(mRec));
         when(masteryRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(questionStatsRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         for (int i = 0; i < 50; i++) {
             BigDecimal outcome = (i % 5 == 0) ? BigDecimal.ZERO : BigDecimal.ONE; // 80% accuracy
-            masteryService.recordOutcome(student, q, outcome, 10);
+            masteryService.recordOutcome(learner, q, outcome, 10, AttemptEvidence.CAREFUL, null);
         }
 
         assertTrue(mRec.getTheta().doubleValue() > 0.5, "Strong student theta should converge positively");
@@ -112,27 +116,27 @@ class MasteryServiceTest {
     @Test
     void testColdStartLookupHalfLifeDoublingAndBoundaries_KillsRemainingMutants() {
         // Null guards & empty lookups
-        masteryService.seedColdStartMastery((User) null, course);
-        masteryService.seedColdStartMastery(student, null);
+        masteryService.seedColdStartMastery(null, course);
+        masteryService.seedColdStartMastery(learner, null);
         verify(masteryRepository, never()).save(any());
-        assertTrue(masteryService.getStudentMasteryForCourse(null, 10).isEmpty());
-        assertTrue(masteryService.getStudentMasteryForCourse(1, null).isEmpty());
+        assertTrue(masteryService.getMasteryForCourse(null, 10).isEmpty());
+        assertTrue(masteryService.getMasteryForCourse(learner, null).isEmpty());
 
         // seedColdStartMastery creates missing subtopics only
         when(subtopicRepository.findByCourseId(10)).thenReturn(List.of(recursion, complexity));
-        when(masteryRepository.findByStudentIdAndSubtopicId(1, 100)).thenReturn(Optional.empty());
-        when(masteryRepository.findByStudentIdAndSubtopicId(1, 101))
-                .thenReturn(Optional.of(new StudentSubtopicMastery(student, complexity)));
-        masteryService.seedColdStartMastery(student, course);
+        when(masteryRepository.findByChildProfileIdAndSubtopicId(1, 100)).thenReturn(Optional.empty());
+        when(masteryRepository.findByChildProfileIdAndSubtopicId(1, 101))
+                .thenReturn(Optional.of(StudentSubtopicMastery.forChild(child, complexity)));
+        masteryService.seedColdStartMastery(learner, course);
         verify(masteryRepository, times(1)).save(argThat(m -> m.getSubtopic().getId().equals(100)));
 
-        when(masteryRepository.findByStudentIdAndCourseId(1, 10))
-                .thenReturn(List.of(new StudentSubtopicMastery(student, recursion)));
-        assertEquals(1, masteryService.getStudentMasteryForCourse(1, 10).size());
+        when(masteryRepository.findByChildProfileIdAndCourseId(1, 10))
+                .thenReturn(List.of(StudentSubtopicMastery.forChild(child, recursion)));
+        assertEquals(1, masteryService.getMasteryForCourse(learner, 10).size());
 
         // computeRecallProbability boundaries: null mastery/lastCorrectAt -> 0.5; halfLife <= 0 falls back to 1.0
         assertEquals(0.5, masteryService.computeRecallProbability(null, LocalDateTime.now()));
-        StudentSubtopicMastery zeroHl = new StudentSubtopicMastery(student, recursion);
+        StudentSubtopicMastery zeroHl = StudentSubtopicMastery.forChild(child, recursion);
         zeroHl.setHalfLifeDays(BigDecimal.ZERO);
         LocalDateTime now = LocalDateTime.now();
         zeroHl.setLastCorrectAt(now.minusDays(1));
@@ -146,13 +150,13 @@ class MasteryServiceTest {
 
         // recordOutcome: null guard, question.getSubtopics fallback, retrievability-weighted spacing, and the
         // response-time mean taken over timed samples only
-        masteryService.recordOutcome(null, new Question(), BigDecimal.ONE, 5);
+        masteryService.recordOutcome(null, new Question(), BigDecimal.ONE, 5, AttemptEvidence.CAREFUL, null);
         Question q = new Question();
         q.setId(88);
         q.setDifficulty("HARD");
         q.setSubtopics(List.of(new QuestionSubtopic(q, recursion, BigDecimal.ONE, "MANUAL")));
 
-        StudentSubtopicMastery m = new StudentSubtopicMastery(student, recursion);
+        StudentSubtopicMastery m = StudentSubtopicMastery.forChild(child, recursion);
         m.setTheta(BigDecimal.ZERO);
         m.setAttempts(0);
         m.setHalfLifeDays(new BigDecimal("4.0"));
@@ -165,11 +169,11 @@ class MasteryServiceTest {
 
         when(questionStatsRepository.findById(88)).thenReturn(Optional.of(stats));
         when(questionSubtopicRepository.findByQuestionIdWithSubtopic(88)).thenReturn(List.of());
-        when(masteryRepository.findByStudentIdAndSubtopicId(1, 100)).thenReturn(Optional.of(m));
+        when(masteryRepository.findByChildProfileIdAndSubtopicId(1, 100)).thenReturn(Optional.of(m));
         when(masteryRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(questionStatsRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        masteryService.recordOutcome(student, q, new BigDecimal("0.999"), 0);
+        masteryService.recordOutcome(learner, q, new BigDecimal("0.999"), 0, AttemptEvidence.CAREFUL, null);
         // recall after 12h on a 4-day half-life is 2^(-0.125) = 0.917: hl * (1 + 1.2 * 0.083) = 4.398
         assertEquals(new BigDecimal("4.398"), m.getHalfLifeDays());
         assertEquals(1, m.getAttempts());
@@ -183,18 +187,18 @@ class MasteryServiceTest {
 
     @Test
     void testShouldIsolateSubtopicAndParentMasterySummary() {
-        StudentSubtopicMastery weak = new StudentSubtopicMastery(student, recursion);
+        StudentSubtopicMastery weak = StudentSubtopicMastery.forChild(child, recursion);
         weak.setAttempts(3);
         weak.setTheta(new BigDecimal("-0.500"));
         assertTrue(masteryService.shouldIsolateSubtopic(weak));
 
-        StudentSubtopicMastery strong = new StudentSubtopicMastery(student, complexity);
+        StudentSubtopicMastery strong = StudentSubtopicMastery.forChild(child, complexity);
         strong.setAttempts(4);
         strong.setTheta(new BigDecimal("0.650"));
         assertFalse(masteryService.shouldIsolateSubtopic(strong));
 
-        when(masteryRepository.findByStudentIdAndCourseId(1, 10)).thenReturn(List.of(weak, strong));
-        MasteryService.ParentMasterySummary summary = masteryService.summarizeParentMastery(1, 10);
+        when(masteryRepository.findByChildProfileIdAndCourseId(1, 10)).thenReturn(List.of(weak, strong));
+        MasteryService.ParentMasterySummary summary = masteryService.summarizeParentMastery(learner, 10);
         assertEquals(List.of("Strong grasp of Time Complexity"), summary.strengths());
         assertEquals(List.of("Practicing next: Recursion"), summary.focusGaps());
     }
