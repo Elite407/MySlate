@@ -1,7 +1,13 @@
 package com.olp.service;
 
+import java.io.IOException;
 import java.time.Duration;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,10 +21,22 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.util.HtmlUtils;
 
 import com.olp.exception.MailDeliveryException;
+import jakarta.mail.Message;
+import jakarta.mail.MessagingException;
+import jakarta.mail.Multipart;
+import jakarta.mail.Part;
+import jakarta.mail.internet.InternetAddress;
+import jakarta.mail.internet.MimeMessage;
 
-/** HTTPS email transport for hosts, such as Render free services, that block SMTP ports. */
+/**
+ * HTTPS email transport for hosts, such as Render free services, that block SMTP ports.
+ *
+ * <p>Without a provider, local development can set {@code LOCAL_MAIL_DIR} to write each email to a folder
+ * instead. The files contain sign-in codes and links, so never set it on a shared server.</p>
+ */
 @Component
 public class BrevoEmailClient {
     private static final String SEND_URL = "https://api.brevo.com/v3/smtp/email";
@@ -27,6 +45,8 @@ public class BrevoEmailClient {
     private final String apiKey;
     private final String fromAddress;
     private final String fromName;
+    @Value("${app.mail.local-dir:${LOCAL_MAIL_DIR:}}")
+    private String localDir = "";
 
     public BrevoEmailClient(
             RestTemplateBuilder builder,
@@ -43,7 +63,15 @@ public class BrevoEmailClient {
     }
 
     public boolean isConfigured() {
+        return hasProvider() || !localDir.isBlank();
+    }
+
+    private boolean hasProvider() {
         return !apiKey.isBlank() && !fromAddress.isBlank();
+    }
+
+    void setLocalDir(String localDir) {
+        this.localDir = localDir;
     }
 
     public void sendHtml(String toAddress, String toName, String subject, String html) {
@@ -57,10 +85,50 @@ public class BrevoEmailClient {
                 "content", Base64.getEncoder().encodeToString(attachmentHtml.getBytes(StandardCharsets.UTF_8)))));
     }
 
+    /** Sends a message that was built for SMTP, keeping its subject, HTML and attachments. */
+    public void sendMime(MimeMessage message) {
+        try {
+            message.saveChanges();
+            InternetAddress to = (InternetAddress) message.getRecipients(Message.RecipientType.TO)[0];
+            StringBuilder html = new StringBuilder();
+            StringBuilder text = new StringBuilder();
+            List<Map<String, String>> attachments = new ArrayList<>();
+            collectParts(message, html, text, attachments);
+            String body = !html.isEmpty() ? html.toString()
+                    : "<div style=\"white-space:pre-wrap;font-family:Arial,sans-serif\">"
+                            + HtmlUtils.htmlEscape(text.toString()) + "</div>";
+            send(to.getAddress(), to.getPersonal(), message.getSubject(), body, attachments);
+        } catch (MessagingException | IOException ex) {
+            throw new MailDeliveryException("The email could not be prepared for delivery.", ex);
+        }
+    }
+
+    private static void collectParts(Part part, StringBuilder html, StringBuilder text,
+                                     List<Map<String, String>> attachments) throws MessagingException, IOException {
+        if (part.isMimeType("multipart/*")) {
+            Multipart parts = (Multipart) part.getContent();
+            for (int i = 0; i < parts.getCount(); i++) {
+                collectParts(parts.getBodyPart(i), html, text, attachments);
+            }
+        } else if (part.getFileName() != null) {
+            attachments.add(Map.of(
+                    "name", part.getFileName(),
+                    "content", Base64.getEncoder().encodeToString(part.getInputStream().readAllBytes())));
+        } else if (part.isMimeType("text/html")) {
+            html.append(part.getContent());
+        } else if (part.isMimeType("text/plain")) {
+            text.append(part.getContent());
+        }
+    }
+
     private void send(String toAddress, String toName, String subject, String html,
                       List<Map<String, String>> attachments) {
         if (!isConfigured()) {
             throw new MailDeliveryException("HTTPS email delivery is not configured.", false);
+        }
+        if (!hasProvider()) {
+            saveLocally(toAddress, subject, html);
+            return;
         }
 
         HttpHeaders headers = new HttpHeaders();
@@ -80,6 +148,18 @@ public class BrevoEmailClient {
             client.postForEntity(SEND_URL, new HttpEntity<>(payload, headers), String.class);
         } catch (RestClientException ex) {
             throw new MailDeliveryException("Email provider rejected or could not deliver the request.", true);
+        }
+    }
+
+    private void saveLocally(String toAddress, String subject, String html) {
+        String name = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS"))
+                + "-" + subject.replaceAll("[^A-Za-z0-9]+", "-") + ".html";
+        try {
+            Path folder = Files.createDirectories(Path.of(localDir));
+            Files.writeString(folder.resolve(name), "<meta charset=\"utf-8\"><p>To: " + HtmlUtils.htmlEscape(toAddress)
+                    + "<br>Subject: " + HtmlUtils.htmlEscape(subject) + "</p>" + html);
+        } catch (IOException ex) {
+            throw new MailDeliveryException("The email could not be saved to the local mail folder.", ex);
         }
     }
 }

@@ -100,7 +100,8 @@ class AuthServiceTest {
 
         AuthResponse res = authService.register(instReq);
         assertNull(res.getToken());
-        assertEquals("https://api.olp.test/api/auth/verify-email?token=ver-tok", res.getVerificationLink());
+        assertNull(res.getVerificationLink(), "the link proves mailbox ownership, so it is only emailed");
+        verify(emailService).sendEmailVerificationLinkEmail(any(), any(), eq("https://api.olp.test/api/auth/verify-email?token=ver-tok"));
         assertEquals("pending", res.getUser().getAccountStatus());
         assertTrue(res.getMessage().contains("awaiting administrator approval"));
         verify(instructorProfileRepository).save(any(InstructorProfile.class));
@@ -180,6 +181,28 @@ class AuthServiceTest {
     }
 
     @Test
+    void googleSignInReplacesAPasswordSetBeforeTheMailboxWasProven() {
+        GoogleAuthRequest req = new GoogleAuthRequest();
+        when(googleIdentity.verify(req)).thenReturn(new GoogleLoginIdentity.Identity("pat@gmail.com", "Pat"));
+        User unproven = new User("Someone", "pat@gmail.com", "their-hash", "parent", "active");
+        unproven.setId(21);
+        when(userRepository.findByEmail("pat@gmail.com")).thenReturn(Optional.of(unproven));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(passwordEncoder.encode(anyString())).thenReturn("random-hash");
+        when(jwtUtil.generateToken(21, "parent")).thenReturn("g-jwt");
+
+        assertEquals("g-jwt", authService.loginOrRegisterWithGoogle(req).getToken());
+        assertEquals("random-hash", unproven.getPasswordHash());
+        assertTrue(unproven.isEmailVerified());
+        verify(tokenBlacklistService).revokeEarlierUserTokens(21);
+
+        // From now on the account is known to be theirs, so a password they choose later is left alone.
+        unproven.setPasswordHash("chosen-later");
+        authService.loginOrRegisterWithGoogle(req);
+        assertEquals("chosen-later", unproven.getPasswordHash());
+    }
+
+    @Test
     void forgotResetPasswordAndLogoutRequestBranches() {
         User deleted = new User("Del", "del@olp.com", "pw", "student", "deleted");
         when(userRepository.findByEmail("del@olp.com")).thenReturn(Optional.of(deleted));
@@ -192,8 +215,9 @@ class AuthServiceTest {
         authService.setPublicApiUrl("");
 
         Map<String, String> fp = authService.forgotPassword(new ForgotPasswordRequest("OK@olp.com"));
-        assertEquals("http://localhost:8080/api/auth/password-reset/confirm?token=rst-tok", fp.get("resetLink"));
-        verify(emailService).sendPasswordResetLinkEmail("ok@olp.com", "Ok", fp.get("resetLink"), 15);
+        assertFalse(fp.toString().contains("rst-tok"), "anyone can call this endpoint, so it must not reveal the link");
+        verify(emailService).sendPasswordResetLinkEmail("ok@olp.com", "Ok",
+                "http://localhost:8080/api/auth/password-reset/confirm?token=rst-tok", 15);
 
         // Reset password invalidations & blacklist + userCache eviction
         ResetPasswordTokenRequest resetReq = new ResetPasswordTokenRequest();

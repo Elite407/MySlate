@@ -35,11 +35,11 @@ export default function RegroupingCard({ a, op, b, onInteract }) {
   };
 
   return (
-    <div className="sl-manip" aria-label="Step regrouping card">
+    <div className="sl-manip" aria-label="Tens and ones">
       <div className="sl-manip-head">
-        <span>{needsBorrow ? 'Trade a Ten Card' : 'Bundle a Ten Card'}</span>
+        <span>{needsBorrow ? 'Swap a ten' : 'Make a ten'}</span>
         <button type="button" className="sl-mini-btn" onClick={handleToggle}>
-          {step === 0 ? (needsBorrow ? 'Show borrow step' : 'Show carry step') : 'Hide step'}
+          {step === 0 ? 'Show me' : 'Hide'}
         </button>
       </div>
 
@@ -67,15 +67,15 @@ export default function RegroupingCard({ a, op, b, onInteract }) {
           <span>{bOnes}</span>
 
           <div className="sl-regroup-line" />
-          <span style={{ color: 'var(--coral-dark)' }}>?</span>
-          <span style={{ color: 'var(--coral-dark)' }}>?</span>
+          <span style={{ color: 'var(--blue)' }}>?</span>
+          <span style={{ color: 'var(--blue)' }}>?</span>
         </div>
 
         <p style={{ margin: 0, maxWidth: 280, fontWeight: 600, color: 'var(--muted)', lineHeight: 1.5 }}>
           {step === 0
             ? needsBorrow
-              ? `${aOnes} ones is smaller than ${bOnes} ones. Tap “Show borrow step” to trade 1 ten for 10 ones!`
-              : `${aOnes} + ${bOnes} makes ${aOnes + bOnes}! Tap “Show carry step” to bundle 10 ones into the tens column.`
+              ? `${aOnes} ones is smaller than ${bOnes} ones. Tap “Show me” to trade 1 ten for 10 ones!`
+              : `${aOnes} + ${bOnes} makes ${aOnes + bOnes}! Tap “Show me” to bundle 10 ones into the tens column.`
             : needsBorrow
               ? `Now you have ${aTens - 1} tens and ${aOnes + 10} ones. Try subtracting ones first, then tens!`
               : `Put ${(aOnes + bOnes) % 10} in the ones place and carry +1 ten to the tens column!`}

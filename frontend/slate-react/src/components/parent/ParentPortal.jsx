@@ -2,9 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Archive,
-  CheckCircle2,
   CreditCard,
-  Home,
   Lock,
   LogOut,
   Pencil,
@@ -17,7 +15,12 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { clearSlateSession, parentAPI, saveSlateSession } from '../../services/api';
+import Pip from '../Pip';
+import { subjectName } from '../subjects';
+import ConsentPanel from './ConsentPanel';
 import ParentGateModal from './ParentGateModal';
+import PlanPanel from './PlanPanel';
+import PrivacyPanel from './PrivacyPanel';
 import './parent.css';
 
 const PARENT_GATE_LOCK_KEY = 'olp_parent_gate_locked';
@@ -50,6 +53,26 @@ const AVATAR_EMOJI = {
   dino: '🦕',
 };
 
+const DEMO_EMAIL = 'demo.parent@myslate.example';
+
+const ALERT_KIND = {
+  CHILD_DISTRESS: 'Seemed upset',
+  PERSONAL_INFO: 'Shared something private',
+  UNSAFE_CONTENT: 'Used unsafe words',
+  PROMPT_INJECTION: 'Tried to trick the tutor',
+};
+const ALERT_PLACE = { TUTOR_INPUT: 'Maths', VOICE_INPUT: 'Reading', WRITING_INPUT: 'Writing' };
+
+const SKILL_STATUS = { STRONG: 'Feels easy now', PRACTICING_NEXT: 'Practising next', GROWING: 'Getting there' };
+
+const TABS = [
+  ['children', 'Children', Users],
+  ['progress', 'Progress', TrendingUp],
+  ['safety', 'Safety alerts', ShieldAlert],
+  ['privacy', 'Privacy', ShieldCheck],
+  ['plan', 'Family plan', CreditCard],
+];
+
 const AVATAR_KEYS = Object.keys(AVATAR_EMOJI);
 const BANDS = [
   { code: '4-5', label: 'Ages 4–5' },
@@ -66,6 +89,7 @@ export default function ParentPortal({ onNavigateHome }) {
   const [children, setChildren] = useState([]);
   const [safetyEvents, setSafetyEvents] = useState([]);
   const [subscription, setSubscription] = useState(null);
+  const [consent, setConsent] = useState(null);
   const [selectedChildId, setSelectedChildId] = useState(null);
   const [mastery, setMastery] = useState(null);
   const [digestFeedback, setDigestFeedback] = useState({});
@@ -80,11 +104,13 @@ export default function ParentPortal({ onNavigateHome }) {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [kidsRes, safetyRes, subRes] = await Promise.all([
+      const [kidsRes, safetyRes, subRes, consentRes] = await Promise.all([
         parentAPI.listChildren(),
         parentAPI.listSafetyEvents(),
         parentAPI.getSubscription(),
+        parentAPI.getConsent(),
       ]);
+      setConsent(consentRes.data);
       const kids = Array.isArray(kidsRes.data) ? kidsRes.data : [];
       setChildren(kids);
       setSafetyEvents(Array.isArray(safetyRes.data) ? safetyRes.data : []);
@@ -155,7 +181,7 @@ export default function ParentPortal({ onNavigateHome }) {
   };
 
   const handleArchiveChild = async (child) => {
-    if (!window.confirm(`Archive ${child.nickname}'s profile? Their active learning session will stop.`)) return;
+    if (!window.confirm(`Archive ${child.nickname}’s profile? It will be hidden, and any open session will stop. Their information is kept until you delete it under Privacy.`)) return;
     try {
       await parentAPI.archiveChild(child.id);
       setNotice({ type: 'ok', text: `${child.nickname}'s profile was archived.` });
@@ -175,21 +201,23 @@ export default function ParentPortal({ onNavigateHome }) {
     }
   };
 
+  const isDemo = user?.email === DEMO_EMAIL;
+  const needsConsent = Boolean(consent) && consent.status !== 'GRANTED';
   const selectedChild = children.find((k) => k.id === selectedChildId) || null;
 
   if (gateLocked) {
     return (
       <ParentGateModal
-        parentName={user?.name}
         parentEmail={user?.email}
+        isDemo={isDemo}
         onVerified={() => {
           setParentGateLocked(false);
           setGateLocked(false);
         }}
-        onSignOut={() => {
-          setParentGateLocked(false);
+        onSignOut={async () => {
           clearSlateSession();
-          logout();
+          await logout(); // Unlock only once the session is gone, so signing out is not a way past the check.
+          setParentGateLocked(false);
           navigate('/signin');
         }}
       />
@@ -199,58 +227,42 @@ export default function ParentPortal({ onNavigateHome }) {
   return (
     <div className="pr-shell">
       <aside className="pr-rail" aria-label="Parent navigation">
-        <div className="pr-brand">
-          <span className="pr-mark" aria-hidden="true">M</span>
-          <span>MySlate Family</span>
-        </div>
-
+        <button type="button" className="brand" onClick={onNavigateHome}><img src="/slate.svg" alt="" />MySlate</button>
         <nav className="pr-nav">
-          <button type="button" className={tab === 'children' ? 'is-on' : ''} onClick={() => setTab('children')}>
-            <Users size={18} aria-hidden="true" />
-            Children
-          </button>
-          <button type="button" className={tab === 'progress' ? 'is-on' : ''} onClick={() => setTab('progress')}>
-            <TrendingUp size={18} aria-hidden="true" />
-            Progress
-          </button>
-          <button type="button" className={tab === 'safety' ? 'is-on' : ''} onClick={() => setTab('safety')}>
-            <ShieldAlert size={18} aria-hidden="true" />
-            Safety alerts
-            {safetyEvents.length > 0 && <span className="pr-badge">{safetyEvents.length}</span>}
-          </button>
-          <button type="button" className={tab === 'plan' ? 'is-on' : ''} onClick={() => setTab('plan')}>
-            <CreditCard size={18} aria-hidden="true" />
-            Family plan
-          </button>
+          {TABS.map(([key, label, Icon]) => (
+            <button key={key} type="button" className={tab === key ? 'is-on' : ''} aria-current={tab === key ? 'page' : undefined} onClick={() => setTab(key)}>
+              <Icon size={18} aria-hidden="true" />
+              {label}
+              {key === 'safety' && safetyEvents.length > 0 && <span className="pr-badge">{safetyEvents.length}</span>}
+            </button>
+          ))}
         </nav>
-
         <div className="pr-rail-foot">
-          <button type="button" className="pr-btn pr-btn-ghost" onClick={onNavigateHome}>
-            <Home size={16} aria-hidden="true" /> Home
-          </button>
-          <button type="button" className="pr-btn pr-btn-ghost" onClick={() => { setParentGateLocked(false); logout(); onNavigateHome?.(); }}>
-            <LogOut size={16} aria-hidden="true" /> Sign out
+          <button type="button" onClick={async () => { await logout(); setParentGateLocked(false); onNavigateHome?.(); }}>
+            <LogOut size={18} aria-hidden="true" /> Sign out
           </button>
         </div>
       </aside>
 
       <main className="pr-main">
+        {isDemo && (
+          <div className="pr-demo">
+            <span>This is a shared demo family, so nothing here can be changed.</span>
+            <button type="button" className="pr-btn pr-btn-ghost" onClick={async () => { await logout(); navigate('/signup'); }}>Create your own account</button>
+          </div>
+        )}
         <header className="pr-head">
           <div>
-            <h1>
-              {tab === 'children' && `Hi, ${user?.name?.split(' ')[0] || 'Parent'}`}
-              {tab === 'progress' && 'Learning progress'}
-              {tab === 'safety' && 'Child-safety alerts'}
-              {tab === 'plan' && 'Family plan & privacy'}
-            </h1>
+            <h1>{tab === 'children' ? `Hi, ${user?.name?.split(' ')[0] || 'there'}` : TABS.find(([key]) => key === tab)[1]}</h1>
             <p>
-              {tab === 'children' && 'Zero-PII learner profiles. Launch the distraction-free studio whenever your child is ready.'}
-              {tab === 'progress' && 'Plain-language summary of what feels strong and what MySlate is practicing next.'}
-              {tab === 'safety' && 'Distress pauses and privacy checks appear here — never your child’s raw words.'}
-              {tab === 'plan' && 'Transparent household status and built-in COPPA safeguards.'}
+              {tab === 'children' && !needsConsent && children.length > 0 && 'Open a slate when your child is ready to practise.'}
+              {tab === 'progress' && 'What feels easy now, and what comes next.'}
+              {tab === 'safety' && 'When something your child typed or said worries us, it shows up here.'}
+              {tab === 'privacy' && 'See, download or delete what we hold.'}
+              {tab === 'plan' && 'What you’re on, and what it costs.'}
             </p>
           </div>
-          {tab === 'children' && children.length < 4 && (
+          {tab === 'children' && !needsConsent && !isDemo && children.length > 0 && children.length < 4 && (
             <button type="button" className="pr-btn pr-btn-primary" onClick={() => setEditingChild('new')}>
               <Plus size={16} aria-hidden="true" /> Add child
             </button>
@@ -265,15 +277,18 @@ export default function ParentPortal({ onNavigateHome }) {
 
         {loading && <p>Loading your family space…</p>}
 
-        {!loading && tab === 'children' && (
+        {!loading && needsConsent && (tab === 'children' || tab === 'progress') && (
+          <ConsentPanel consent={consent} email={user?.email} onChange={setConsent} />
+        )}
+
+        {!loading && tab === 'children' && !needsConsent && (
           children.length === 0 ? (
-            <section className="pr-card" style={{ alignItems: 'flex-start', padding: 28 }}>
-              <h2 style={{ margin: 0 }}>Create your first learner profile</h2>
-              <p style={{ margin: 0, color: 'var(--muted)' }}>
-                Use a first name or nickname only (letters only — no email, birthdate, or phone number required).
-              </p>
+            <section className="pr-card" style={{ alignItems: 'flex-start' }}>
+              <Pip mood="hello" size={96} />
+              <h2>Who’s going to practise?</h2>
+              <p>All we need is a nickname and an age range.</p>
               <button type="button" className="pr-btn pr-btn-primary" onClick={() => setEditingChild('new')}>
-                <Plus size={16} aria-hidden="true" /> Add child profile
+                <Plus size={16} aria-hidden="true" /> Add child
               </button>
             </section>
           ) : (
@@ -282,36 +297,28 @@ export default function ParentPortal({ onNavigateHome }) {
                 <article key={child.id} className="pr-card">
                   <div className="pr-child-top">
                     <div className="pr-avatar" aria-hidden="true">{AVATAR_EMOJI[child.avatarKey] || '🦉'}</div>
-                    <div className="pr-child-meta">
+                    <div>
                       <h3>{child.nickname}</h3>
-                      <span>Ages {child.ageBand} · {child.dailyGoalMinutes} min/day</span>
+                      <span className="pr-quiet">
+                        Ages {child.ageBand.replace('-', '–')}, {child.dailyGoalMinutes} minutes a day
+                        {child.hasPin && <Lock size={13} role="img" aria-label="Has a PIN" style={{ display: 'inline', marginLeft: 6 }} />}
+                      </span>
                     </div>
                   </div>
-                  <div className="pr-pills">
-                    <span className={`pr-pill ${child.hasPin ? 'pr-pill-good' : ''}`}>
-                      <Lock size={11} style={{ display: 'inline', marginRight: 4 }} />
-                      {child.hasPin ? 'PIN enabled' : 'No PIN'}
-                    </span>
-                    <span className="pr-pill pr-pill-coral">Leaderboards off</span>
-                  </div>
                   <div className="pr-actions">
-                    <button
-                      type="button"
-                      className="pr-btn pr-btn-primary"
-                      disabled={busy}
-                      onClick={() => (child.hasPin ? setPinModalChild(child) : handleLaunchChild(child))}
-                    >
+                    <button type="button" className="pr-btn pr-btn-primary" disabled={busy} onClick={() => (child.hasPin ? setPinModalChild(child) : handleLaunchChild(child))}>
                       <Play size={15} aria-hidden="true" /> Open Slate
                     </button>
-                    <button type="button" className="pr-btn pr-btn-soft" onClick={() => { setSelectedChildId(child.id); setTab('progress'); }}>
-                      Progress
-                    </button>
-                    <button type="button" className="pr-btn pr-btn-ghost" aria-label={`Edit ${child.nickname}`} onClick={() => setEditingChild(child)}>
-                      <Pencil size={15} aria-hidden="true" />
-                    </button>
-                    <button type="button" className="pr-btn pr-btn-danger" aria-label={`Archive ${child.nickname}`} onClick={() => handleArchiveChild(child)}>
-                      <Archive size={15} aria-hidden="true" />
-                    </button>
+                    {!isDemo && (
+                      <>
+                        <button type="button" className="pr-btn pr-btn-ghost pr-btn-icon" aria-label={`Edit ${child.nickname}`} onClick={() => setEditingChild(child)}>
+                          <Pencil size={16} aria-hidden="true" />
+                        </button>
+                        <button type="button" className="pr-btn pr-btn-ghost pr-btn-icon" aria-label={`Archive ${child.nickname}`} onClick={() => handleArchiveChild(child)}>
+                          <Archive size={16} aria-hidden="true" />
+                        </button>
+                      </>
+                    )}
                   </div>
                 </article>
               ))}
@@ -319,179 +326,63 @@ export default function ParentPortal({ onNavigateHome }) {
           )
         )}
 
-        {!loading && tab === 'progress' && (
-          <section style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        {!loading && tab === 'progress' && !needsConsent && (
+          <>
             {children.length > 1 && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <div className="pr-actions" role="group" aria-label="Choose a child">
                 {children.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    className={`pr-btn ${selectedChildId === c.id ? 'pr-btn-primary' : 'pr-btn-soft'}`}
-                    onClick={() => setSelectedChildId(c.id)}
-                  >
-                    {AVATAR_EMOJI[c.avatarKey] || '🦉'} {c.nickname}
+                  <button key={c.id} type="button" aria-pressed={selectedChildId === c.id} className={`pr-btn ${selectedChildId === c.id ? 'pr-btn-primary' : 'pr-btn-ghost'}`} onClick={() => setSelectedChildId(c.id)}>
+                    <span aria-hidden="true">{AVATAR_EMOJI[c.avatarKey] || '🦉'}</span> {c.nickname}
                   </button>
                 ))}
               </div>
             )}
-
-            {!selectedChild && <div className="pr-card">Add a child profile first to track mastery.</div>}
-
-            {selectedChild && (
-              <div className="pr-card" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', padding: '14px 18px' }}>
-                <span style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--muted)' }}>
-                  Was this progress summary clear and easy to follow?
-                </span>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button
-                    type="button"
-                    className={`pr-btn ${digestFeedback[selectedChild.id] === 'yes' ? 'pr-btn-primary' : 'pr-btn-soft'}`}
-                    onClick={() => handleDigestCheck(true)}
-                  >
-                    Yes, clear
-                  </button>
-                  <button
-                    type="button"
-                    className={`pr-btn ${digestFeedback[selectedChild.id] === 'no' ? 'pr-btn-primary' : 'pr-btn-ghost'}`}
-                    onClick={() => handleDigestCheck(false)}
-                  >
-                    Needs detail
-                  </button>
+            {!selectedChild && <p className="pr-card">Add a child first, and their progress will show here.</p>}
+            {selectedChild && mastery?.courses?.map((course) => <SubjectProgress key={course.courseId} course={course} name={selectedChild.nickname} />)}
+            {selectedChild && mastery && (
+              <div className="pr-card pr-card-row">
+                <span>Was this easy to understand?</span>
+                <div className="pr-actions">
+                  {[[true, 'yes', 'Yes, clear'], [false, 'no', 'Not really']].map(([value, key, label]) => (
+                    <button key={key} type="button" aria-pressed={digestFeedback[selectedChild.id] === key} className={`pr-btn ${digestFeedback[selectedChild.id] === key ? 'pr-btn-primary' : 'pr-btn-ghost'}`} onClick={() => handleDigestCheck(value)}>{label}</button>
+                  ))}
                 </div>
               </div>
             )}
-
-            {selectedChild && mastery?.courses?.length > 0 && mastery.courses.map((course) => (
-              <article key={course.courseId} className="pr-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                  <h2 style={{ margin: 0, fontSize: '1.2rem' }}>{course.courseTitle}</h2>
-                  <span className="pr-pill">Band {mastery.ageBand}</span>
-                </div>
-
-                <div className="pr-pills">
-                  {course.strengths.map((s) => (
-                    <span key={s} className="pr-pill pr-pill-good">{s}</span>
-                  ))}
-                  {course.focusGaps.map((g) => (
-                    <span key={g} className="pr-pill pr-pill-warn">{g}</span>
-                  ))}
-                  {course.strengths.length === 0 && course.focusGaps.length === 0 && (
-                    <span className="pr-pill">No completed practice items yet — launch Slate to start!</span>
-                  )}
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 10 }}>
-                  {course.skills.map((sk) => (
-                    <div key={sk.subtopicId} className="pr-skill-row">
-                      <div className="pr-skill-top">
-                        <span>{sk.name}</span>
-                        <span style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>{sk.attempts} tries</span>
-                      </div>
-                      <div className={`pr-bar ${sk.status === 'STRONG' ? 'is-good' : ''}`}>
-                        <i style={{ width: `${Math.max(6, sk.masteryPercent)}%` }} />
-                      </div>
-                      <span style={{ fontSize: '0.74rem', color: 'var(--muted)', fontWeight: 600 }}>
-                        Band {sk.band} · {sk.status === 'STRONG' ? 'Strong grasp' : sk.status === 'PRACTICING_NEXT' ? 'Practicing next' : sk.status === 'GROWING' ? 'Building confidence' : 'Ready to explore'}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </article>
-            ))}
-          </section>
+          </>
         )}
 
         {!loading && tab === 'safety' && (
           safetyEvents.length === 0 ? (
-            <div className="pr-card" style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-              <CheckCircle2 size={28} color="#10b981" aria-hidden="true" />
-              <div>
-                <h3 style={{ margin: 0 }}>All clear</h3>
-                <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: '0.9rem' }}>
-                  No unacknowledged distress or privacy alerts for your family.
-                </p>
-              </div>
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {safetyEvents.map((ev) => (
-                <article key={ev.id} className="pr-card" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-                  <div style={{ maxWidth: 560 }}>
-                    <div className="pr-pills" style={{ marginBottom: 8 }}>
-                      <span className="pr-pill pr-pill-coral">{ev.category}</span>
-                      <span className="pr-pill">{ev.childNickname}</span>
-                      <span className="pr-pill">{ev.source}</span>
-                    </div>
-                    <p style={{ margin: 0, fontWeight: 600, fontSize: '0.95rem' }}>{ev.guidance}</p>
-                  </div>
-                  <button type="button" className="pr-btn pr-btn-primary" onClick={() => handleAcknowledge(ev.id)}>
-                    Acknowledge
-                  </button>
-                </article>
-              ))}
-            </div>
-          )
-        )}
-
-        {!loading && tab === 'plan' && (
-          <div className="pr-grid">
-            <article className="pr-card">
+            <section className="pr-card pr-card-row" style={{ justifyContent: 'flex-start' }}>
+              <Pip mood="rest" size={84} />
+              <div><h2>All clear</h2><p className="pr-quiet">There’s nothing you need to look at.</p></div>
+            </section>
+          ) : safetyEvents.map((ev) => (
+            <article key={ev.id} className="pr-card">
               <div className="pr-pills">
-                <span className="pr-pill pr-pill-good">{subscription?.status || 'PILOT'}</span>
-                <span className="pr-pill">{subscription?.planCode || 'FAMILY_FREE_PILOT'}</span>
+                <span className={`pr-pill ${ev.category === 'CHILD_DISTRESS' ? 'pr-pill-warn' : ''}`}>{ALERT_KIND[ev.category] || 'Safety note'}</span>
+                <span className="pr-pill">{ev.childNickname}{ALERT_PLACE[ev.source] ? `, in ${ALERT_PLACE[ev.source]}` : ''}</span>
               </div>
-              <h2 style={{ margin: 0 }}>
-                {subscription?.hasSubscription
-                  ? `${subscription.currency} ${subscription.priceAmount} / month`
-                  : 'Free Early Family Pilot'}
-              </h2>
-              <p style={{ margin: 0, color: 'var(--muted)', fontSize: '0.92rem' }}>
-                Supports up to {subscription?.maxChildren || 4} zero-PII child profiles with adaptive remediation, parent mastery digests, and safety alerts.
-              </p>
+              <p>{ev.guidance}</p>
+              <div className="pr-actions">
+                <button type="button" className="pr-btn pr-btn-primary" onClick={() => handleAcknowledge(ev.id)}>I’ve seen this</button>
+              </div>
             </article>
-
-            <article className="pr-card">
-              <ShieldCheck size={28} color="#10b981" aria-hidden="true" />
-              <h3 style={{ margin: 0 }}>COPPA Safeguards Active</h3>
-              <ul style={{ margin: 0, paddingLeft: 18, color: 'var(--muted)', fontSize: '0.9rem', lineHeight: 1.6 }}>
-                <li>Nicknames only (letters, spaces, hyphens, apostrophes)</li>
-                <li>Age band stored instead of birthdate</li>
-                <li>Child tokens restricted strictly to <code>/api/slate/**</code></li>
-                <li>Leaderboards and external ads permanently disabled</li>
-              </ul>
-            </article>
-          </div>
+          ))
         )}
+
+        {!loading && tab === 'privacy' && (
+          <PrivacyPanel
+            consent={consent}
+            isDemo={isDemo}
+            onChanged={async (text) => { await loadAll(); setNotice({ type: 'ok', text }); }}
+            onAccountDeleted={async () => { await logout(); onNavigateHome?.(); }}
+          />
+        )}
+
+        {!loading && tab === 'plan' && <PlanPanel plan={subscription} isDemo={isDemo} onChange={setSubscription} />}
       </main>
-
-      <aside className="pr-aside" aria-label="Family snapshot">
-        <div className="pr-aside-card">
-          <h3>Active learners</h3>
-          <div className="pr-stat">{children.length} <span style={{ fontSize: '0.9rem', color: 'var(--muted)', fontWeight: 600 }}>/ 4</span></div>
-          <span style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>
-            Daily goals tailored to ages 4–5, 6–7, and 8–9.
-          </span>
-        </div>
-
-        <div className="pr-aside-card">
-          <h3>Safety alerts</h3>
-          <div className="pr-stat" style={{ color: safetyEvents.length ? 'var(--coral-dark)' : '#059669' }}>
-            {safetyEvents.length}
-          </div>
-          <span style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>
-            {safetyEvents.length ? 'Review in Safety alerts tab.' : 'Everything looks calm today.'}
-          </span>
-        </div>
-
-        <div className="pr-aside-card">
-          <h3>Family plan</h3>
-          <strong style={{ fontSize: '1rem' }}>{subscription?.status || 'PILOT'}</strong>
-          <span style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>
-            Zero-PII storage · No ads · No leaderboards
-          </span>
-        </div>
-      </aside>
 
       {editingChild && (
         <ChildFormModal
@@ -530,7 +421,7 @@ export default function ParentPortal({ onNavigateHome }) {
                 placeholder="••••"
               />
             </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            <div className="pr-modal-foot">
               <button type="button" className="pr-btn pr-btn-ghost" onClick={() => { setPinModalChild(null); setPinInput(''); }}>
                 Cancel
               </button>
@@ -542,6 +433,32 @@ export default function ParentPortal({ onNavigateHome }) {
         </div>
       )}
     </div>
+  );
+}
+
+function SubjectProgress({ course, name }) {
+  const started = course.skills.filter((sk) => sk.attempts > 0);
+  const later = course.skills.filter((sk) => sk.attempts === 0);
+  return (
+    <article className="pr-card">
+      <h2>{subjectName(course.courseTitle)}</h2>
+      {started.length === 0 && <p className="pr-quiet">{name} hasn’t tried this yet.</p>}
+      <div className="pr-skills">
+        {started.map((sk) => (
+          <div key={sk.subtopicId} className="pr-skill-row">
+            <div className="pr-skill-top"><span>{sk.name}</span><span>{sk.attempts} {sk.attempts === 1 ? 'try' : 'tries'}</span></div>
+            <div className={`pr-bar ${sk.status === 'STRONG' ? 'is-good' : ''}`}><i style={{ width: `${Math.max(6, sk.masteryPercent)}%` }} /></div>
+            <span className="pr-quiet">{SKILL_STATUS[sk.status] || 'Just starting'}</span>
+          </div>
+        ))}
+      </div>
+      {later.length > 0 && (
+        <details className="pr-more">
+          <summary>Still to come ({later.length})</summary>
+          <ul>{later.map((sk) => <li key={sk.subtopicId}>{sk.name}</li>)}</ul>
+        </details>
+      )}
+    </article>
   );
 }
 
@@ -559,7 +476,7 @@ function ChildFormModal({ initial, onClose, onSaved }) {
     e.preventDefault();
     setError('');
     if (!/^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ '\-]{0,23}$/.test(nickname.trim())) {
-      setError('Use letters only (1–24 characters) — no numbers, emails, or links.');
+      setError('Please use letters only, up to 24.');
       return;
     }
     if (pin && !/^\d{4}$/.test(pin)) {
@@ -592,24 +509,24 @@ function ChildFormModal({ initial, onClose, onSaved }) {
   return (
     <div className="pr-backdrop" role="dialog" aria-modal="true" aria-labelledby="child-form-title">
       <form className="pr-modal" onSubmit={submit}>
-        <h2 id="child-form-title">{initial ? `Edit ${initial.nickname}` : 'Add child profile'}</h2>
+        <h2 id="child-form-title">{initial ? `Edit ${initial.nickname}` : 'Add a child'}</h2>
         {error && <div role="alert" className="pr-alert is-bad">{error}</div>}
 
         <div className="pr-field">
-          <label htmlFor="cf-nick">Nickname (letters only)</label>
+          <label htmlFor="cf-nick">Nickname</label>
           <input id="cf-nick" required maxLength={24} value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="e.g. Mia" />
         </div>
 
         <div className="pr-field">
-          <label htmlFor="cf-band">Age band</label>
+          <label htmlFor="cf-band">Age</label>
           <select id="cf-band" value={ageBand} onChange={(e) => setAgeBand(e.target.value)}>
             {BANDS.map((b) => <option key={b.code} value={b.code}>{b.label}</option>)}
           </select>
         </div>
 
         <div className="pr-field">
-          <label>Pick a buddy</label>
-          <div className="pr-avatar-grid">
+          <span id="cf-buddy" style={{ fontWeight: 700 }}>Picture</span>
+          <div className="pr-avatar-grid" role="group" aria-labelledby="cf-buddy">
             {AVATAR_KEYS.map((k) => (
               <button
                 key={k}
@@ -625,7 +542,7 @@ function ChildFormModal({ initial, onClose, onSaved }) {
         </div>
 
         <div className="pr-field">
-          <label htmlFor="cf-goal">Daily goal (minutes: {dailyGoalMinutes})</label>
+          <label htmlFor="cf-goal">Daily goal: {dailyGoalMinutes} minutes</label>
           <input
             id="cf-goal"
             type="range"
@@ -638,7 +555,7 @@ function ChildFormModal({ initial, onClose, onSaved }) {
         </div>
 
         <div className="pr-field">
-          <label htmlFor="cf-pin">{initial?.hasPin ? 'New 4-digit PIN (optional)' : 'Optional 4-digit PIN'}</label>
+          <label htmlFor="cf-pin">{initial?.hasPin ? 'New 4-digit PIN (optional)' : '4-digit PIN (optional)'}</label>
           <input
             id="cf-pin"
             type="password"
@@ -657,7 +574,7 @@ function ChildFormModal({ initial, onClose, onSaved }) {
           )}
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+        <div className="pr-modal-foot">
           <button type="button" className="pr-btn pr-btn-ghost" onClick={onClose}>Cancel</button>
           <button type="submit" className="pr-btn pr-btn-primary" disabled={saving}>
             {saving ? 'Saving…' : initial ? 'Save changes' : 'Create profile'}

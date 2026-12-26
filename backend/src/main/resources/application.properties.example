@@ -55,6 +55,9 @@ app.mail.brevo-api-key=${BREVO_API_KEY:}
 # Verified sender address; separate from the SMTP authentication login below.
 app.mail.from-address=${MAIL_FROM_ADDRESS:}
 app.mail.from-name=${MAIL_FROM_NAME:MySlate}
+# Local development without Brevo: save each email, including reset codes, as an HTML file in this folder.
+# Never set it on a shared server.
+app.mail.local-dir=${LOCAL_MAIL_DIR:}
 spring.mail.host=${SMTP_HOST:}
 spring.mail.port=${SMTP_PORT:587}
 spring.mail.username=${SMTP_USERNAME:}
@@ -125,3 +128,15 @@ app.schema.role-guard.enabled=${SCHEMA_ROLE_GUARD_ENABLED:true}
 # app.k3.fatigue-session-minutes=10
 # app.k3.ladder-step-down-misses=3
 # app.k3.half-life-cap-days[8-9]=90
+
+# Parental consent: the parent confirms from an emailed link before any child profile exists.
+# Set to false only for local development without email.
+app.consent.email-confirmation=${CONSENT_EMAIL_CONFIRMATION:true}
+
+# Optional shared demo family ("Try the demo" on the sign-in page), rebuilt on every start.
+# DEMO_PASSWORD additionally allows signing in as demo.parent@myslate.example.
+app.demo.enabled=${DEMO_DATA_ENABLED:false}
+app.demo.password=${DEMO_PASSWORD:}
+
+# Family plan checkout. It is a labelled simulation: no card details are asked for and no money moves.
+app.family-plan.simulated-checkout=${SIMULATED_PAYMENTS_ENABLED:true}

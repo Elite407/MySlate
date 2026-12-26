@@ -20,14 +20,23 @@ Operational checklist for launching, smoke-testing, observing, tuning, and measu
    - `APP_AI_SERVICE_URL`: Public base URL of `olp-ai-service` **without** `/synthesize` (e.g., `https://olp-ai-service.onrender.com`).
    - `AI_SERVICE_SECRET`: Linked via `fromService` from `olp-ai-service` so both services can never drift.
    - `FRONTEND_URL` (no trailing slash) and `PUBLIC_API_URL`.
-   - `MAIL_FROM_NAME`: `"MySlate"`. Leave `FAIL_ON_UNCONFIGURED_MAIL=false` and `MANAGEMENT_HEALTH_MAIL_ENABLED=false` until Brevo/SMTP credentials are configured.
+   - **Email (required for real families):** Render's free plan blocks SMTP ports, so all mail goes through Brevo's HTTPS API. Set `BREVO_API_KEY` and `MAIL_FROM_ADDRESS` (a sender verified in Brevo). `SMTP_*` is only a fallback for paid plans. Without email, parents can't confirm consent, reset a password or receive safety alerts.
+   - `MAIL_FROM_NAME`: `"MySlate"`. Leave `FAIL_ON_UNCONFIGURED_MAIL=false` and `MANAGEMENT_HEALTH_MAIL_ENABLED=false` until Brevo is configured.
+   - `CONSENT_EMAIL_CONFIRMATION=true`: parents confirm consent from an emailed link. Keep it on wherever real families sign up.
+   - `GOOGLE_CLIENT_ID` (optional): the Google button appears once this is set. In Google Cloud Console → **Google Auth Platform**:
+     1. Under **Branding** and **Audience**, name the app MySlate, choose **External**, and publish it. While it is still in testing, only the test users you list can sign in.
+     2. Under **Clients**, create a **Web application** client. In **Authorised JavaScript origins** add the site's address, plus `http://localhost` and `http://localhost:3000` for development. No redirect address is needed.
+     3. Copy the client ID, which ends in `.apps.googleusercontent.com`, into `GOOGLE_CLIENT_ID`. MySlate doesn't use the client secret.
+   - `SIMULATED_PAYMENTS_ENABLED=true`: shows the practice checkout under **Family plan**. It asks for no card details and moves no money. Set it to `false` to hide it before real families join.
+   - `DEMO_DATA_ENABLED=true`: creates the read-only demo family (Mia, Leo and Zara) and shows **Look around the demo family**. `DEMO_PASSWORD` optionally allows signing in as `demo.parent@myslate.example`.
    - `MANAGEMENT_HEALTH_REDIS_ENABLED=false` unless backend Spring Redis health should gate `/actuator/health` (if attaching Redis to backend too, configure `SPRING_DATA_REDIS_URL` / `AUTH_REDIS_URL`).
 3. **`olp-frontend` (Static Site, Vite):**
    - `VITE_API_BASE_URL`: Backend URL **with `/api` suffix** (e.g., `https://olp-backend.onrender.com/api`).
-   - `VITE_GOOGLE_CLIENT_ID` (if Google Sign-In is enabled).
+   - `VITE_GOOGLE_CLIENT_ID` (optional; the site also reads it from the backend).
+   - `VITE_OPERATOR_NAME` and `VITE_SUPPORT_EMAIL`: shown on `/privacy` and `/terms`. Set both before inviting families.
 
-### B. Neon PostgreSQL & Flyway Migration Check (`V25` / upcoming `V26`)
-1. Confirm credentials work against Neon (`neondb`) with **no `28P01` auth error**.
+### B. Neon PostgreSQL & Flyway Migration Check (`V28`)
+1. Confirm credentials work against Neon (`neondb`) with **no `28P01` auth error**. The backend applies any missing migrations when it starts. **Never run `db/03-seed.sql` on Neon:** it deletes users and courses.
 2. Inspect `flyway_schema_history` (read-only query in Neon SQL Editor or `psql`):
    ```sql
    SELECT version, description, installed_on, success
@@ -35,8 +44,7 @@ Operational checklist for launching, smoke-testing, observing, tuning, and measu
    ORDER BY installed_rank DESC
    LIMIT 10;
    ```
-   - On `main @ e0c0c51`, the latest migration **must** be **`V25` (`pilot metrics history`)** with `success = true`, and `V23` (`seed k3 arithmetic`) + `V24` (`seed k3 reading writing`) must also be `success = true`.
-   - When the expanded K–3 curriculum migration (`V26`) merges and deploys, re-run this check to confirm **`V26`** succeeded before inviting families.
+   - The latest migration **must** be **`V28` (`family payments`)** with `success = true`, and `V23`, `V24` and `V26` (the K–3 curriculum) must also be `success = true`.
 3. Sanity-check seeded courses and zero-PII constraints:
    ```sql
    SELECT c.title, c.category, COUNT(DISTINCT s.id) AS skills
@@ -88,10 +96,11 @@ Verify all 4 checks print `[OK]`:
   *(Use `--dry-run` first without keys to validate the dataset.)* Confirm zero spoiler leaks, acceptable groundedness/hallucination candidates, p95 latency within budget (`<= 3500ms` Python / `<= 5s` Java), and projected monthly USD cost per active child. Never commit generated live report files if they contain internal run data, and never print API keys.
 
 ### C. Quick Manual End-to-End Check
-1. Sign up as a test parent -> verify `/parent` opens with `FAMILY_FREE_PILOT` (`$0`).
+1. Sign up as a test parent -> give consent, confirm it from the emailed link -> verify `/parent` lets you add a child.
 2. Add a child profile (letters-only nickname, age band `6-7`, optional 4-digit PIN).
 3. Launch `/slate`: complete 1 arithmetic item, 1 reading word (verify `"scared"` does **not** pass `"red"`), and 1 writing letter (verify empty canvas is rejected and `b` vs `d` triggers tip).
 4. Return to `/parent`: confirm progress tab reflects attempts, open the progress tab once, and answer the comprehension check (`parent_digest_events`).
+5. Under **Privacy**, download the test child's information, then permanently delete it when you have finished.
 
 ---
 

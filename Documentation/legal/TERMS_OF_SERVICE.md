@@ -1,11 +1,11 @@
 # MySlate Terms of Service (Parent & Family Draft)
 
 > **[LEGAL REVIEW REQUIRED]**
-> This document is a draft consumer Terms of Service for **MySlate** (`main @ e0c0c51`). It is **not** legal advice. Before commercial launch or charging subscribers, qualified counsel must finalize:
+> This document is a draft consumer Terms of Service for **MySlate** (version `2026-12-25`; the plain-language version parents see is published at `/terms`). It is **not** legal advice. Before commercial launch or charging subscribers, qualified counsel must finalize:
 > - Legal entity name, governing law, venue, and dispute-resolution / arbitration terms (if any).
 > - Commercial billing, auto-renewal disclosures, cancellation, refund, and tax terms (`[PENDING #41]`).
 > - Liability caps, statutory consumer protection carve-outs, and mandatory privacy/COPPA cross-references.
-> - Verifiable Parental Consent (VPC) wording integrated with onboarding.
+> - Verifiable Parental Consent (VPC) wording. Onboarding now asks for consent and confirms it by email; counsel must approve the text and the method.
 
 **Effective Date:** `[PENDING COUNSEL SIGN-OFF]`
 **Operator:** `[LEGAL ENTITY NAME — PENDING]`
@@ -64,7 +64,7 @@ You agree not to:
 ## 7. Account Termination, Suspension & Data Rights
 
 - You may stop using MySlate or archive any child profile at any time from `/parent`.
-- For data export or permanent deletion requests, see Section 6 of the [COPPA Privacy Policy](COPPA_PRIVACY_POLICY.md) (`[PRIVACY EMAIL — PENDING]`).
+- You can download or permanently delete a child’s information, withdraw consent, or delete your whole account from `/parent` under **Privacy**. See Section 6 of the [COPPA Privacy Policy](COPPA_PRIVACY_POLICY.md).
 - We may suspend accounts that materially violate these Terms or pose a safety risk to users or systems.
 
 ---

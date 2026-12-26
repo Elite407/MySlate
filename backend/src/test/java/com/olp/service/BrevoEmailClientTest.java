@@ -41,6 +41,20 @@ class BrevoEmailClientTest {
     }
 
     @Test
+    void withoutAProviderEmailsCanBeSavedToALocalFolder(@org.junit.jupiter.api.io.TempDir java.nio.file.Path folder) throws Exception {
+        RestTemplate rt = mock(RestTemplate.class);
+        BrevoEmailClient local = new BrevoEmailClient(builderReturning(rt), "", "", "MySlate");
+        local.setLocalDir(folder.resolve("mail").toString());
+        assertTrue(local.isConfigured());
+        local.sendHtml("pat@example.com", "Pat", "Your code: 123456", "<p>Hello</p>");
+        try (var files = java.nio.file.Files.list(folder.resolve("mail"))) {
+            String saved = java.nio.file.Files.readString(files.findFirst().orElseThrow());
+            assertTrue(saved.contains("pat@example.com") && saved.contains("<p>Hello</p>"));
+        }
+        verifyNoInteractions(rt);
+    }
+
+    @Test
     void isConfigured_checksBothApiKeyAndFromAddress() {
         RestTemplate rt = mock(RestTemplate.class);
         assertFalse(new BrevoEmailClient(builderReturning(rt), "", "a@b.com", "Name").isConfigured());
@@ -122,5 +136,34 @@ class BrevoEmailClientTest {
                     assertNull(context.getStartupFailure());
                     assertFalse(context.getBean(EmailService.class).isSmtpConfigured());
                 });
+    }
+
+    @Test
+    void everyEmailGoesOverHttpsWithItsAttachmentsWhenBrevoIsConfigured() {
+        EmailService email = new EmailService(null);
+        org.springframework.test.util.ReflectionTestUtils.setField(email, "brevoEmailClient", client);
+        org.springframework.test.util.ReflectionTestUtils.setField(email, "fromAddress", "receipts@example.com");
+        assertTrue(email.canDeliver(), "no SMTP settings are needed");
+
+        server.expect(requestTo("https://api.brevo.com/v3/smtp/email"))
+                .andExpect(jsonPath("$.to[0].email").value("pat@example.com"))
+                .andExpect(jsonPath("$.subject").value("Please check in"))
+                .andExpect(jsonPath("$.htmlContent").value(org.hamcrest.Matchers.allOf(
+                        org.hamcrest.Matchers.containsString("Hello Pat &lt;3"),
+                        org.hamcrest.Matchers.containsString("https://app.example/parent"))))
+                .andRespond(withSuccess());
+        server.expect(requestTo("https://api.brevo.com/v3/smtp/email"))
+                .andExpect(jsonPath("$.attachment[0].name").exists())
+                .andExpect(jsonPath("$.attachment[0].content").isNotEmpty())
+                .andRespond(withSuccess());
+        server.expect(requestTo("https://api.brevo.com/v3/smtp/email")).andRespond(withServerError());
+
+        email.sendParentEmail("pat@example.com", "Pat <3", "Please check in", "Hi", java.util.List.of("Text"),
+                "Open", "https://app.example/parent");
+        email.sendRefundConfirmationEmail("pat@example.com", "Pat", "Course", "order-1", "refund-1",
+                new java.math.BigDecimal("10.00"), "Changed my mind");
+        assertFalse(email.trySendParentEmail("pat@example.com", "Pat", "S", "H", java.util.List.of(), "Open", "https://x.example"),
+                "a provider failure is reported, not thrown");
+        server.verify();
     }
 }

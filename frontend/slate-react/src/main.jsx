@@ -5,6 +5,7 @@ import App from './App.jsx';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { warmBackend } from './services/warmBackend.js';
 import './index.css';
+import './theme.css';
 
 if (import.meta.env.PROD) {
   warmBackend();

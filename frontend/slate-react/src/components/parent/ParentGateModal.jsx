@@ -1,34 +1,24 @@
 import React, { useState } from 'react';
-import { Lock, LogOut } from 'lucide-react';
 import { parentAPI } from '../../services/api';
+import GoogleButton, { useSignInOptions } from '../auth/GoogleButton';
 import './parent.css';
 
-export default function ParentGateModal({ parentName, parentEmail, onVerified, onSignOut }) {
+/** Keeps a child from wandering into the dashboard: password, or Google for parents who sign in that way. */
+export default function ParentGateModal({ parentEmail, isDemo, onVerified, onSignOut }) {
+  const { googleClientId } = useSignInOptions();
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!password.trim()) {
-      setError('Please enter your parent account password.');
-      return;
-    }
+  const verify = async (googleIdToken = null) => {
     setBusy(true);
     setError('');
     try {
-      const res = await parentAPI.verifyParentExit(password);
-      if (res?.data?.verified) {
-        setPassword('');
-        onVerified?.();
-      } else {
-        setError('Could not verify your password. Please try again.');
-      }
+      const res = await parentAPI.verifyParentExit(password, googleIdToken);
+      if (res?.data?.verified) onVerified?.();
+      else setError('We couldn’t check that. Please try again.');
     } catch (err) {
-      setError(
-        err.response?.data?.message
-        || 'That password doesn’t match. If you signed in with Google, choose “Sign out & re-authenticate” below.'
-      );
+      setError(err.response?.data?.message || 'That password doesn’t match. Please try again.');
       setPassword('');
     } finally {
       setBusy(false);
@@ -36,67 +26,32 @@ export default function ParentGateModal({ parentName, parentEmail, onVerified, o
   };
 
   return (
-    <div className="pr-shell" style={{ display: 'block' }}>
-      <div
-        className="pr-backdrop"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="parent-gate-title"
-        aria-describedby="parent-gate-desc"
-      >
-        <form className="pr-modal" onSubmit={handleSubmit}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div
-              className="pr-avatar"
-              aria-hidden="true"
-              style={{ width: 46, height: 46, borderRadius: 14, flexShrink: 0 }}
-            >
-              <Lock size={22} color="#b52603" />
+    <div className="pr-shell pr-gate">
+      <form className="pr-modal" role="dialog" aria-modal="true" aria-labelledby="parent-gate-title" onSubmit={(e) => { e.preventDefault(); verify(); }}>
+        <h2 id="parent-gate-title">Grown-up check</h2>
+        {isDemo ? (
+          <p>With your own account, this is where you’d enter your password. The demo family doesn’t need one.</p>
+        ) : (
+          <>
+            <p>Enter the password for <strong>{parentEmail || 'your account'}</strong> to go back to the dashboard.</p>
+            <div className="pr-field">
+              <label htmlFor="parent-gate-password">Password</label>
+              <input id="parent-gate-password" type="password" autoComplete="current-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />
             </div>
-            <div>
-              <h2 id="parent-gate-title">Grown-up check</h2>
-              <span style={{ fontSize: '0.82rem', color: 'var(--muted)', fontWeight: 600 }}>
-                {parentName ? `${parentName}` : 'Parent account'}
-                {parentEmail ? ` · ${parentEmail}` : ''}
-              </span>
-            </div>
-          </div>
-
-          <p id="parent-gate-desc" style={{ margin: 0, fontSize: '0.92rem', color: 'var(--muted)', lineHeight: 1.5 }}>
-            Enter your parent password to leave the learning studio and return to the Family Dashboard.
-          </p>
-
-          {error && <div role="alert" className="pr-alert is-bad">{error}</div>}
-
-          <div className="pr-field">
-            <label htmlFor="parent-gate-password">Parent password</label>
-            <input
-              id="parent-gate-password"
-              type="password"
-              autoComplete="current-password"
-              required
-              autoFocus
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter your password"
-            />
-          </div>
-
-          <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--muted)', lineHeight: 1.45 }}>
-            Signed in with Google or forgot your password? Sign out and re-authenticate to confirm you’re the grown-up.
-          </p>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <button type="submit" className="pr-btn pr-btn-primary" disabled={busy || !password.trim()}>
-              {busy ? 'Checking…' : 'Unlock Parent Dashboard'}
-            </button>
-            <button type="button" className="pr-btn pr-btn-ghost" disabled={busy} onClick={onSignOut}>
-              <LogOut size={15} aria-hidden="true" />
-              Sign out &amp; re-authenticate
-            </button>
-          </div>
-        </form>
-      </div>
+          </>
+        )}
+        {error && <div role="alert" className="pr-alert is-bad">{error}</div>}
+        <button type="submit" className="pr-btn pr-btn-primary" disabled={busy || (!isDemo && !password.trim())}>
+          {busy ? 'Checking…' : 'Unlock Parent Dashboard'}
+        </button>
+        {!isDemo && googleClientId && (
+          <>
+            <p className="pr-quiet" style={{ textAlign: 'center' }}>or, if you sign in with Google</p>
+            <GoogleButton clientId={googleClientId} onCredential={verify} />
+          </>
+        )}
+        <button type="button" className="pr-btn pr-btn-ghost" disabled={busy} onClick={onSignOut}>Sign out</button>
+      </form>
     </div>
   );
 }

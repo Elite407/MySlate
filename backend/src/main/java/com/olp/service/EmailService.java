@@ -52,6 +52,28 @@ public class EmailService {
         return mailSender != null && senderEmail != null && !senderEmail.isBlank();
     }
 
+    private boolean usesHttps() {
+        return brevoEmailClient != null && brevoEmailClient.isConfigured();
+    }
+
+    /** True when either the HTTPS provider or SMTP is set up. */
+    public boolean canDeliver() {
+        return usesHttps() || isSmtpConfigured();
+    }
+
+    private MimeMessage newMessage() {
+        return usesHttps() ? new MimeMessage((jakarta.mail.Session) null) : mailSender.createMimeMessage();
+    }
+
+    /** Render's free plan blocks SMTP ports, so every message goes over HTTPS whenever Brevo is configured. */
+    private void deliver(MimeMessage message) {
+        if (usesHttps()) {
+            brevoEmailClient.sendMime(message);
+        } else {
+            mailSender.send(message);
+        }
+    }
+
     public void setSenderEmail(String senderEmail) {
         this.senderEmail = senderEmail;
     }
@@ -64,12 +86,12 @@ public class EmailService {
      * Sends an OTP code to the user's real email address.
      */
     public void sendRefundDecisionEmail(String to, String name, String course, String order, String decision, String reason, BigDecimal amount) {
-        if (senderEmail == null || senderEmail.isBlank()) {
+        if (!canDeliver()) {
             log.warn("Refund decision email not sent: mail sender is not configured.");
             return;
         }
         try {
-            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessage message = newMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
             helper.setFrom(senderAddress(), "MySlate");
             helper.setTo(to);
@@ -78,7 +100,7 @@ public class EmailService {
                 + ".\nAdministrator reason: " + reason + "\n"
                 + ("approved".equals(decision) ? "Your refund of INR " + amount.toPlainString() + " has been processed." : "Your payment and course access remain unchanged.");
             helper.setText(text, false);
-            mailSender.send(message);
+            deliver(message);
         } catch (Exception e) {
             log.error("Refund decision email delivery failed for order {}", order, e);
         }
@@ -101,7 +123,7 @@ public class EmailService {
         }
 
         try {
-            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessage message = newMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
             helper.setFrom(senderAddress(), "MySlate");
@@ -110,7 +132,7 @@ public class EmailService {
 
             helper.setText(htmlContent, true);
 
-            mailSender.send(message);
+            deliver(message);
             log.info("[EmailService] Successfully sent OTP email to: {}", toEmail);
 
         } catch (org.springframework.mail.MailSendException e) {
@@ -175,12 +197,12 @@ public class EmailService {
         log.info("[EmailService] Dispatched Payment Failure Notification to {} for Order '{}' (Course: '{}')",
                 toEmail, orderId, courseTitle);
 
-        if (senderEmail == null || senderEmail.isBlank()) {
+        if (!canDeliver()) {
             return;
         }
 
         try {
-            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessage message = newMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
             helper.setFrom(senderAddress(), "MySlate");
@@ -189,7 +211,7 @@ public class EmailService {
 
             String html = buildPaymentFailedHtml(displayName, courseTitle, orderId, reason);
             helper.setText(html, true);
-            mailSender.send(message);
+            deliver(message);
             log.info("[EmailService] Real SMTP failure notification dispatched to: {}", toEmail);
         } catch (Exception e) {
             log.warn("[EmailService] Failed to send failure email via SMTP ({}), continuing.", e.getMessage());
@@ -207,12 +229,12 @@ public class EmailService {
         log.info("[EmailService] Dispatched Refund Confirmation Email to {} for Course '{}' (Refund: {}, Order: {}, ₹{})",
                 toEmail, courseTitle, refundId, orderId, refundAmount);
 
-        if (senderEmail == null || senderEmail.isBlank()) {
+        if (!canDeliver()) {
             return;
         }
 
         try {
-            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessage message = newMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
             helper.setFrom(senderAddress(), "MySlate");
@@ -237,7 +259,7 @@ public class EmailService {
             );
             log.info("[EmailService] Attached refund credit note '{}' directly to email for {}", refundFilename, toEmail);
 
-            mailSender.send(message);
+            deliver(message);
             log.info("[EmailService] Real SMTP refund confirmation email dispatched to: {}", toEmail);
         } catch (Exception e) {
             log.warn("[EmailService] Failed to send refund confirmation email via SMTP ({}), continuing transaction.", e.getMessage());
@@ -655,12 +677,12 @@ public class EmailService {
         log.info("[EmailService] Dispatched Course Association {} Notification to {} for Course '{}'",
                 decisionLabel, toEmail, safeCourseTitle);
 
-        if (senderEmail == null || senderEmail.isBlank()) {
+        if (!canDeliver()) {
             return;
         }
 
         try {
-            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessage message = newMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
             helper.setFrom(senderAddress(), "MySlate");
@@ -674,7 +696,7 @@ public class EmailService {
             String html = buildCourseAssociationDecisionHtml(displayName, safeCourseTitle, decisionLabel, notesHtml);
             helper.setText(html, true);
 
-            mailSender.send(message);
+            deliver(message);
             log.info("[EmailService] Course association decision email sent to: {}", toEmail);
         } catch (Exception e) {
             log.warn("[EmailService] Failed to send course association decision email via SMTP ({}), continuing.",
@@ -703,12 +725,12 @@ public class EmailService {
 
         log.info("[EmailService] Notification email queued for {} [{}] - {}", toEmail, safeType, safeTitle);
 
-        if (senderEmail == null || senderEmail.isBlank()) {
+        if (!canDeliver()) {
             return;
         }
 
         try {
-            MimeMessage mimeMessage = mailSender.createMimeMessage();
+            MimeMessage mimeMessage = newMessage();
             MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, true, "UTF-8");
 
             helper.setFrom(senderAddress(), "MySlate");
@@ -754,7 +776,7 @@ public class EmailService {
                     linkBlock);
 
             helper.setText(html, true);
-            mailSender.send(mimeMessage);
+            deliver(mimeMessage);
             log.info("[EmailService] Notification email sent to: {}", toEmail);
         } catch (Exception e) {
             log.warn("[EmailService] Failed to send notification email via SMTP ({}), continuing.", e.getMessage());
@@ -822,12 +844,12 @@ public class EmailService {
 
         log.info("[EmailService] Dispatched Account Created Email to {} (role={})", toEmail, safeRole);
 
-        if (senderEmail == null || senderEmail.isBlank()) {
+        if (!canDeliver()) {
             return;
         }
 
         try {
-            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessage message = newMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
             helper.setFrom(senderAddress(), "MySlate");
@@ -844,7 +866,7 @@ public class EmailService {
                     + "</div>";
             helper.setText(html, true);
 
-            mailSender.send(message);
+            deliver(message);
             log.info("[EmailService] Account created email sent to: {}", toEmail);
         } catch (Exception e) {
             log.warn("[EmailService] Failed to send account created email via SMTP ({}), continuing.", e.getMessage());
@@ -869,12 +891,12 @@ public class EmailService {
         log.info("[EmailService] Dispatched Course Instructor {} Notification to {} for Course '{}'",
                 safeAction, toEmail, safeCourseTitle);
 
-        if (senderEmail == null || senderEmail.isBlank()) {
+        if (!canDeliver()) {
             return;
         }
 
         try {
-            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessage message = newMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
             helper.setFrom(senderAddress(), "MySlate");
@@ -890,7 +912,7 @@ public class EmailService {
                     + "</div>";
             helper.setText(html, true);
 
-            mailSender.send(message);
+            deliver(message);
         } catch (Exception e) {
             log.warn("[EmailService] Failed to send course instructor change email to {} ({}), continuing.",
                     toEmail, e.getMessage());
@@ -905,12 +927,12 @@ public class EmailService {
 
         log.info("[EmailService] Dispatched Instructor Application {} Notification to {}", decisionLabel, toEmail);
 
-        if (senderEmail == null || senderEmail.isBlank()) {
+        if (!canDeliver()) {
             return;
         }
 
         try {
-            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessage message = newMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
             helper.setFrom(senderAddress(), "MySlate");
@@ -928,7 +950,7 @@ public class EmailService {
                     + "</div>";
             helper.setText(html, true);
 
-            mailSender.send(message);
+            deliver(message);
             log.info("[EmailService] Instructor {} email sent to: {}", decisionLabel.toLowerCase(), toEmail);
         } catch (Exception e) {
             log.warn("[EmailService] Failed to send instructor {} email via SMTP ({}), continuing.",
@@ -962,12 +984,12 @@ public class EmailService {
         log.info("[EmailService] Dispatched Course Review {} Notification to {} for Course '{}'",
                 decisionLabel, toEmail, safeCourseTitle);
 
-        if (senderEmail == null || senderEmail.isBlank()) {
+        if (!canDeliver()) {
             return;
         }
 
         try {
-            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessage message = newMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
             helper.setFrom(senderAddress(), "MySlate");
@@ -981,7 +1003,7 @@ public class EmailService {
             String html = buildCourseReviewDecisionHtml(displayName, safeCourseTitle, decisionLabel, commentsHtml);
             helper.setText(html, true);
 
-            mailSender.send(message);
+            deliver(message);
             log.info("[EmailService] Course review decision email sent to: {}", toEmail);
         } catch (Exception e) {
             log.warn("[EmailService] Failed to send course review decision email via SMTP ({}), continuing.",
@@ -1051,6 +1073,62 @@ public class EmailService {
     }
 
     /**
+     * Sends a plain, friendly email to a parent. Throws MailDeliveryException when it cannot be handed over.
+     */
+    public void sendParentEmail(String toEmail, String name, String subject, String heading,
+                                java.util.List<String> paragraphs, String buttonLabel, String link) {
+        StringBuilder body = new StringBuilder();
+        for (String paragraph : paragraphs) {
+            body.append("<p style=\"color:#4a4d57;font-size:15px;line-height:24px;\">").append(escapeHtml(paragraph)).append("</p>");
+        }
+        String html = """
+                <!DOCTYPE html>
+                <html lang="en">
+                <body style="margin:0;padding:32px 16px;background:#f6f1e7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+                  <table role="presentation" width="100%%" style="max-width:520px;margin:0 auto;background:#fffdf8;border-radius:18px;border:1px solid #e6dcc9;padding:32px;">
+                    <tr><td>
+                      <h2 style="color:#2f3440;margin-top:0;">%s</h2>
+                      <p style="color:#4a4d57;font-size:15px;">Hello %s,</p>
+                      %s
+                      <div style="margin:26px 0;"><a href="%s" style="background:#3f6593;color:#ffffff;padding:13px 26px;text-decoration:none;border-radius:999px;font-weight:600;display:inline-block;">%s</a></div>
+                      <p style="color:#6d6a63;font-size:13px;">With care,<br>MySlate</p>
+                    </td></tr>
+                  </table>
+                </body>
+                </html>
+                """.formatted(escapeHtml(heading), escapeHtml(name == null || name.isBlank() ? "there" : name.trim()),
+                body, escapeHtml(link), escapeHtml(buttonLabel));
+        if (!canDeliver()) {
+            throw new com.olp.exception.MailDeliveryException("Email delivery is not configured.", false);
+        }
+        try {
+            MimeMessage message = newMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            helper.setFrom(senderAddress(), "MySlate");
+            helper.setTo(toEmail);
+            helper.setSubject(subject);
+            helper.setText(html, true);
+            deliver(message);
+        } catch (com.olp.exception.MailDeliveryException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new com.olp.exception.MailDeliveryException("We couldn’t send the email. Please try again shortly.", e);
+        }
+    }
+
+    /** Same, for messages that must never interrupt what the family is doing. */
+    public boolean trySendParentEmail(String toEmail, String name, String subject, String heading,
+                                      java.util.List<String> paragraphs, String buttonLabel, String link) {
+        try {
+            sendParentEmail(toEmail, name, subject, heading, paragraphs, buttonLabel, link);
+            return true;
+        } catch (RuntimeException e) {
+            log.error("[EmailService] Parent email could not be sent: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    /**
      * Sends a password reset link to the user's real email address.
      */
     public void sendPasswordResetLinkEmail(String toEmail, String name, String resetLink, int expiryMinutes) {
@@ -1070,7 +1148,7 @@ public class EmailService {
         }
 
         try {
-            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessage message = newMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
             helper.setFrom(senderAddress(), "MySlate");
@@ -1079,7 +1157,7 @@ public class EmailService {
 
             helper.setText(htmlContent, true);
 
-            mailSender.send(message);
+            deliver(message);
             log.info("[EmailService] Successfully sent password reset link email to: {}", toEmail);
         } catch (org.springframework.mail.MailSendException e) {
             log.error("[EmailService] SMTP delivery rejection for {}: {}", toEmail, e.getMessage());
@@ -1124,13 +1202,13 @@ public class EmailService {
             return;
         }
         try {
-            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessage message = newMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
             helper.setFrom(senderAddress(), "MySlate");
             helper.setTo(toEmail);
             helper.setSubject("Verify Your MySlate Email Address");
             helper.setText(htmlContent, true);
-            mailSender.send(message);
+            deliver(message);
         } catch (Exception e) {
             log.warn("[EmailService] Failed to dispatch verification email to {}: {}", toEmail, e.getMessage());
         }
@@ -1178,14 +1256,14 @@ public class EmailService {
      * Dispatches an email notification to the instructor when a video upload is processed (READY or FAILED) (FR-I15).
      */
     public void sendVideoProcessingStatusEmail(String toEmail, String instructorName, String filename, String lessonTitle, String status, String failureReason) {
-        if (senderEmail == null || senderEmail.isBlank()) {
+        if (!canDeliver()) {
             log.info("[EmailService] (Simulated) Video processing notification to {} for video '{}' (Lesson: '{}'): Status={}",
                     toEmail, filename, lessonTitle, status);
             return;
         }
 
         try {
-            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessage message = newMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
 
             helper.setFrom(senderAddress(), "Online Learning Platform");
@@ -1234,7 +1312,7 @@ public class EmailService {
                     );
 
             helper.setText(htmlBody, true);
-            mailSender.send(message);
+            deliver(message);
             log.info("[EmailService] Dispatched Video Processing Status ({}) email to {}", status, toEmail);
         } catch (Exception e) {
             log.warn("[EmailService] Failed to dispatch video processing notification to {}: {}", toEmail, e.getMessage());
@@ -1253,12 +1331,12 @@ public class EmailService {
         log.info("[EmailService] Dispatched Subscription Confirmation Email to {} for Course '{}' (SubId: {}, Plan: {}, Total: ₹{})",
                 toEmail, courseTitle, subscriptionId, planName, totalAmount);
 
-        if (senderEmail == null || senderEmail.isBlank()) {
+        if (!canDeliver()) {
             return;
         }
 
         try {
-            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessage message = newMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
 
             helper.setFrom(senderAddress(), "MySlate");
@@ -1269,7 +1347,7 @@ public class EmailService {
                     durationMonths, monthlyPrice, totalAmount, nextRenewalDate, paymentMethodSummary, subscriptionId);
             helper.setText(html, true);
 
-            mailSender.send(message);
+            deliver(message);
             log.info("[EmailService] Subscription confirmation email sent successfully to {}", toEmail);
         } catch (Exception e) {
             log.warn("[EmailService] Failed to send subscription confirmation email via SMTP ({}), continuing transaction.", e.getMessage());

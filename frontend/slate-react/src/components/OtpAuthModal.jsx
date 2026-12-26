@@ -10,6 +10,7 @@ export default function OtpAuthModal({
   mode, // 'verify-signup' | 'forgot-password'
   email,
   onSuccessSession, // callback with (token, user)
+  onResetDone, // callback with (email) once the new password is saved
   onCancel,
   setAlertMessage,
   startCooldown,
@@ -87,9 +88,9 @@ export default function OtpAuthModal({
     setAlertMessage(null);
 
     try {
-      const res = await api.sendPasswordResetOtp(targetEmail);
+      await api.sendPasswordResetOtp(targetEmail);
       setResetOtpSent(true);
-      startCooldown(15);
+      startCooldown(60);
       setAlertMessage(null);
     } catch (err) {
       const msg = authErrorMessage(err);
@@ -116,15 +117,8 @@ export default function OtpAuthModal({
     setAlertMessage(null);
 
     try {
-      const res = await api.resetPasswordWithOtp(targetEmail, resetOtpCode.trim(), newPassword, confirmPassword);
-      setAlertMessage({
-        type: 'success',
-        text: res.message || 'Password reset successfully! You can now log in.',
-      });
-
-      setTimeout(() => {
-        if (onCancel) onCancel();
-      }, 1600);
+      await api.resetPasswordWithOtp(targetEmail, resetOtpCode.trim(), newPassword, confirmPassword);
+      onResetDone(targetEmail);
     } catch (err) {
       const msg = authErrorMessage(err);
       setAlertMessage({ type: 'error', text: msg });
@@ -168,7 +162,7 @@ export default function OtpAuthModal({
         </form>
       ) : (
         <form onSubmit={handleResetPassword} className="au-form">
-          <p className="au-note">We sent a 6-digit code to <strong>{resetEmail}</strong>.</p>
+          <p className="au-note">If <strong>{resetEmail}</strong> has an account, a 6-digit code is on its way. It works for 10 minutes. If you can’t see it, look in your spam folder.</p>
           <div className="au-field">
             <label htmlFor="reset-code">Reset code</label>
             <input id="reset-code" className="au-input au-code" autoComplete="one-time-code" inputMode="numeric" type="text" maxLength="6" required autoFocus

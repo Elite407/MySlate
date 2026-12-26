@@ -10,6 +10,8 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
     });
     page.on('pageerror', (err) => errors.push(String(err)));
 
+    await page.route('**/api/auth/options', (r) =>
+      r.fulfill({ json: { googleClientId: '', demo: false } }));
     await page.route('**/api/auth/me', (r) =>
       r.fulfill({ json: { id: 7, name: 'Pat Parent', email: 'pat@family.test', role: 'parent' } }));
     await page.route('**/api/parent/children', (r) =>
@@ -18,6 +20,8 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
       r.fulfill({ json: [{ id: 55, childNickname: 'Mia', category: 'CHILD_DISTRESS', source: 'TUTOR_INPUT', guidance: 'Check in warmly with Mia.' }] }));
     await page.route('**/api/parent/safety-events/55/acknowledge', (r) =>
       r.fulfill({ json: { id: 55, acknowledged: true } }));
+    await page.route('**/api/parent/privacy/consent', (r) =>
+      r.fulfill({ json: { status: 'GRANTED', policyVersion: '2026-12-25', emailConfirmationRequired: true, grantedAt: '2026-12-25T10:00:00' } }));
     await page.route('**/api/parent/subscription', (r) =>
       r.fulfill({ json: { hasSubscription: false, planCode: 'FAMILY_FREE_PILOT', status: 'PILOT', maxChildren: 4 } }));
     await page.route('**/api/parent/children/100/mastery', (r) =>
@@ -83,7 +87,7 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
 
     await page.getByRole('button', { name: 'Safety alerts' }).click();
     await expect(page.getByText('Check in warmly with Mia.')).toBeVisible();
-    await page.getByRole('button', { name: 'Acknowledge' }).click();
+    await page.getByRole('button', { name: 'I’ve seen this' }).click();
 
     await page.getByRole('button', { name: 'Children' }).click();
     await page.getByRole('button', { name: 'Open Slate' }).click();
@@ -95,7 +99,7 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
     await expect(page.getByText('3 stickers')).toBeVisible();
     // Reading and writing appear once each, as their own studios.
     await expect(page.locator('.sl-hub-card')).toHaveCount(3);
-    await page.getByText('K-3 Arithmetic Foundations').click();
+    await page.locator('.sl-hub-card', { hasText: 'Maths' }).click();
     await expect.poll(() => page.evaluate(() => window.__spoken.at(-1))).toBe('42 minus 17 equals what? Is it 25, or 35?');
 
     // Easy-win item must NOT advance progress bar.
@@ -104,18 +108,59 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
     await page.getByRole('button', { name: 'Check my answer' }).click();
     await expect(page.getByText('Quick detective question!')).toBeVisible();
     await page.getByLabel('Detective answer').fill('7');
-    await page.getByRole('button', { name: 'Send detective answer' }).click();
+    await page.getByRole('button', { name: 'Send my guess' }).click();
     await expect(page.getByText('Nice catch!')).toBeVisible();
     await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
 
     // Level-3 scaffold manipulative submits interactionCompleted -> restSuggested calm break.
     await page.getByRole('button', { name: 'Next question' }).click();
-    await expect(page.getByText('Hands-on blocks mode')).toBeVisible();
-    await page.getByRole('button', { name: '+ 1 cube' }).click();
-    await page.getByRole('button', { name: 'I tried it with blocks!' }).click();
+    await expect(page.getByText('Let’s use blocks. Have a play!')).toBeVisible();
+    await page.getByRole('button', { name: '+ 1', exact: true }).click();
+    await page.getByRole('button', { name: 'I tried it!' }).click();
     await expect(page.getByText('Let’s take a cozy break!')).toBeVisible();
 
     expect(errors).toEqual([]);
+  });
+
+  test('sign-in page: Google signs a parent in, and a forgotten password can be replaced', async ({ page }) => {
+    let signedIn = null;
+    await page.route('https://accounts.google.com/gsi/client', (r) => r.fulfill({
+      contentType: 'text/javascript',
+      body: `window.google = { accounts: { id: {
+        initialize: (o) => { window.__google = o; },
+        renderButton: (box) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Google';
+          b.onclick = () => window.__google.callback({ credential: 'google-id-token' }); box.append(b); },
+      } } };`,
+    }));
+    await page.route('**/api/auth/options', (r) => r.fulfill({ json: { googleClientId: 'web-client-id', demo: false } }));
+    await page.route('**/api/auth/google', (r) => {
+      signedIn = JSON.parse(r.request().postData());
+      return r.fulfill({ json: { token: 'parent-jwt', user: { id: 7, name: 'Pat Parent', email: 'pat@gmail.com', role: 'parent' } } });
+    });
+    await page.route('**/api/auth/me', (r) => r.fulfill({ json: { id: 7, name: 'Pat Parent', email: 'pat@gmail.com', role: 'parent' } }));
+    await page.route('**/api/parent/**', (r) => r.fulfill({ json: [] }));
+    const sent = [];
+    await page.route('**/api/auth/password-reset/*', (r) => {
+      sent.push([new URL(r.request().url()).pathname.split('/').pop(), JSON.parse(r.request().postData())]);
+      return r.fulfill({ json: { message: 'ok' } });
+    });
+
+    await page.goto(`${BASE_URL}/signin`);
+    await page.getByRole('button', { name: 'Forgot password?' }).click();
+    await page.getByLabel('Email you signed up with').fill('pat@gmail.com');
+    await page.getByRole('button', { name: 'Send reset code' }).click();
+    await page.getByLabel('Reset code').fill('123456');
+    await page.getByLabel('New password', { exact: true }).fill('a-new-password');
+    await page.getByLabel('Confirm new password').fill('a-new-password');
+    await page.getByRole('button', { name: 'Set new password' }).click();
+    await expect(page.getByRole('status')).toHaveText('Your password is changed. Please sign in with the new one.');
+    await expect(page.locator('#auth-email')).toHaveValue('pat@gmail.com');
+    expect(sent.map(([step]) => step)).toEqual(['send-otp', 'reset']);
+    expect(sent[1][1]).toMatchObject({ email: 'pat@gmail.com', otpCode: '123456', newPassword: 'a-new-password' });
+
+    await page.getByRole('button', { name: 'Google', exact: true }).click();
+    await expect(page).toHaveURL(/\/parent/);
+    expect(signedIn).toMatchObject({ idToken: 'google-id-token', role: 'parent' });
   });
 
   test('writing traces letters beyond b/d/p/q, and prompts follow the server order after each answer', async ({ page }) => {

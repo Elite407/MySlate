@@ -20,18 +20,18 @@ export default function BaseTenBlocks({ onValueChange, onInteract, initialTens =
   const total = tens * 10 + ones;
 
   return (
-    <div className="sl-manip" aria-label="Base-10 blocks">
+    <div className="sl-manip" aria-label="Blocks">
       <div className="sl-manip-head">
-        <span>Base-10 Blocks</span>
-        <span className="sl-pill sl-pill-hands">
+        <span>Blocks</span>
+        <span className="sl-pill">
           {tens} {tens === 1 ? 'ten' : 'tens'} · {ones} {ones === 1 ? 'one' : 'ones'} = {total}
         </span>
       </div>
 
       <div className="sl-manip-tray" role="group" aria-label="Block tray">
         {tens === 0 && ones === 0 && (
-          <span style={{ color: 'var(--muted)', fontWeight: 600, fontSize: '0.92rem' }}>
-            Tap the buttons below to build your number!
+          <span style={{ color: 'var(--muted)' }}>
+            Tap a button to build your number.
           </span>
         )}
         {Array.from({ length: tens }).map((_, i) => (
@@ -57,19 +57,19 @@ export default function BaseTenBlocks({ onValueChange, onInteract, initialTens =
       </div>
 
       <div className="sl-manip-controls">
-        <button type="button" className="sl-mini-btn" onClick={() => commit(tens + 1, ones)}>+ 10 rod</button>
-        <button type="button" className="sl-mini-btn" onClick={() => commit(tens, ones + 1)}>+ 1 cube</button>
+        <button type="button" className="sl-mini-btn" onClick={() => commit(tens + 1, ones)}>+ 10</button>
+        <button type="button" className="sl-mini-btn" onClick={() => commit(tens, ones + 1)}>+ 1</button>
         {ones >= 10 && (
-          <button type="button" className="sl-mini-btn" style={{ borderColor: '#10b981', color: '#047857' }} onClick={() => commit(tens + 1, ones - 10)}>
-            Group 10 → 1 ten
+          <button type="button" className="sl-mini-btn" onClick={() => commit(tens + 1, ones - 10)}>
+            Swap 10 ones for a ten
           </button>
         )}
         {tens >= 1 && (
-          <button type="button" className="sl-mini-btn" style={{ borderColor: '#0284c7', color: '#0369a1' }} onClick={() => commit(tens - 1, ones + 10)}>
-            Break 1 ten → 10 ones
+          <button type="button" className="sl-mini-btn" onClick={() => commit(tens - 1, ones + 10)}>
+            Swap a ten for 10 ones
           </button>
         )}
-        <button type="button" className="sl-mini-btn" onClick={() => commit(0, 0)}>Clear</button>
+        <button type="button" className="sl-mini-btn" onClick={() => commit(0, 0)}>Start again</button>
       </div>
     </div>
   );

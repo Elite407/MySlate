@@ -3,7 +3,9 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-
 import CourseModal from './components/CourseModal';
 import SignInPage from './components/SignInPage';
 import LandingPage from './components/landing/LandingPage';
+import { ConsentConfirmPage, PrivacyPage, TermsPage } from './components/legal/LegalPages';
 import { useAuth } from './context/AuthContext';
+import { authAPI } from './services/api';
 
 const PaymentSimulation = lazy(() => import('./components/PaymentSimulation'));
 const StudentPortal = lazy(() => import('./components/student/StudentPortal'));
@@ -40,36 +42,6 @@ function resolveLegacyHash(hash) {
   return null;
 }
 
-function SignupRoute({ onNavigateHome, onNavigateDashboard }) {
-  const { search } = useLocation();
-  const requested = new URLSearchParams(search).get('role');
-  const initialRole = ['parent', 'student', 'instructor'].includes(requested) ? requested : 'parent';
-  return (
-    <SignInPage
-      key={`signup-${initialRole}`}
-      initialMode="signup"
-      initialRole={initialRole}
-      onNavigateHome={onNavigateHome}
-      onNavigateDashboard={onNavigateDashboard}
-    />
-  );
-}
-
-function PlaceholderShell({ title, subtitle, onHome }) {
-  return (
-    <main className="min-h-screen bg-[#fff8f5] text-[#1e1b19] flex items-center justify-center p-6">
-      <section className="max-w-lg w-full rounded-2xl border border-[#e3beb6] bg-white p-8 shadow-sm text-center space-y-4">
-        <div className="mx-auto w-12 h-12 rounded-xl bg-[#ff5a36] text-white font-extrabold text-xl grid place-items-center">M</div>
-        <h1 className="text-2xl font-bold">{title}</h1>
-        <p className="text-[#5b403a]">{subtitle}</p>
-        <button type="button" onClick={onHome} className="rounded-xl bg-[#1e1b19] text-white px-5 py-2.5 text-sm font-semibold">
-          Back to MySlate
-        </button>
-      </section>
-    </main>
-  );
-}
-
 function RequireRole({ allowedRoles, children }) {
   const { isAuthenticated, user, authReady } = useAuth();
   if (!authReady) {
@@ -85,7 +57,7 @@ function RequireRole({ allowedRoles, children }) {
 }
 
 export default function App() {
-  const { isAuthenticated, user, logout, authReady } = useAuth();
+  const { isAuthenticated, user, logout, setSession, authReady } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [modalCourseId, setModalCourseId] = useState(null);
@@ -117,6 +89,16 @@ export default function App() {
       navigate('/dashboard');
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openDemo = async () => {
+    try {
+      const { data } = await authAPI.demo();
+      setSession(data.token, data.user, false);
+      navigate('/parent');
+    } catch {
+      navigate('/signin');
+    }
   };
 
   const handleOpenCourse = (courseId) => {
@@ -165,7 +147,7 @@ export default function App() {
               onLogout={() => { logout(); navigateHome(); }}
               onSignIn={() => navigate('/signin')}
               onSignUp={() => navigate('/signup')}
-              onTeach={() => navigate('/signup-teach')}
+              onDemo={openDemo}
               onDashboard={navigateDashboard}
               onOpenCourse={handleOpenCourse}
             />
@@ -185,7 +167,6 @@ export default function App() {
           <SignInPage
             key="signin"
             initialMode="signin"
-            initialRole="student"
             onNavigateHome={navigateHome}
             onNavigateDashboard={() => navigate('/dashboard')}
           />
@@ -197,7 +178,6 @@ export default function App() {
           <SignInPage
             key="verify-email"
             initialMode="signin"
-            initialRole="student"
             onNavigateHome={navigateHome}
             onNavigateDashboard={() => navigate('/dashboard')}
           />
@@ -209,7 +189,6 @@ export default function App() {
           <SignInPage
             key="reset-password"
             initialMode="signin"
-            initialRole="student"
             onNavigateHome={navigateHome}
             onNavigateDashboard={() => navigate('/dashboard')}
           />
@@ -218,24 +197,18 @@ export default function App() {
       <Route
         path="/signup"
         element={(
-          <SignupRoute
-            onNavigateHome={navigateHome}
-            onNavigateDashboard={() => navigate('/dashboard')}
-          />
-        )}
-      />
-      <Route
-        path="/signup-teach"
-        element={(
           <SignInPage
-            key="signup-teach"
+            key="signup"
             initialMode="signup"
-            initialRole="instructor"
             onNavigateHome={navigateHome}
             onNavigateDashboard={() => navigate('/dashboard')}
           />
         )}
       />
+      <Route path="/signup-teach" element={<Navigate to="/signup" replace />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/terms" element={<TermsPage />} />
+      <Route path="/consent/confirm" element={<ConsentConfirmPage />} />
 
       <Route path="/dashboard/*" element={dashboardElement()} />
 

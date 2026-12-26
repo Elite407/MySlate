@@ -68,4 +68,14 @@ class TokenBlacklistServiceTest {
         assertFalse(tokenBlacklistService.isTokenBlacklisted("tok-1"));
         assertFalse(tokenBlacklistService.isUserTokenRevoked(7, new Date()));
     }
+
+    @Test
+    void revokingEarlierTokensKeepsTheOneIssuedInTheSameRequest() {
+        TokenBlacklistService service = new TokenBlacklistService();
+        service.revokeEarlierUserTokens(9);
+        // JWT issue times are cut to whole seconds.
+        java.time.Instant issuedNow = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        assertFalse(service.isUserTokenRevoked(9, java.util.Date.from(issuedNow)));
+        assertTrue(service.isUserTokenRevoked(9, java.util.Date.from(issuedNow.minusSeconds(2))));
+    }
 }

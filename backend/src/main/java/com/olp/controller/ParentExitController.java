@@ -37,7 +37,25 @@ public class ParentExitController {
         this.passwordEncoder = passwordEncoder;
     }
 
-    public record VerifyExitRequest(String password) {}
+    private com.olp.service.AuthService authService;
+    private com.olp.service.DemoFamilyService demo;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAuthService(com.olp.service.AuthService authService) {
+        this.authService = authService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setDemo(com.olp.service.DemoFamilyService demo) {
+        this.demo = demo;
+    }
+
+    /** Either the account password or a fresh Google sign-in for the same email address. */
+    public record VerifyExitRequest(String password, String googleIdToken) {
+        public VerifyExitRequest(String password) {
+            this(password, null);
+        }
+    }
 
     public record VerifyExitResponse(boolean verified) {}
 
@@ -59,6 +77,18 @@ public class ParentExitController {
         String status = parent.getAccountStatus();
         if (parent.isDeleted() || "deleted".equalsIgnoreCase(status) || "suspended".equalsIgnoreCase(status)) {
             throw new AccountStatusException("This parent account is not active");
+        }
+
+        if (demo != null && demo.isDemo(parent)) {
+            return ResponseEntity.ok(new VerifyExitResponse(true));
+        }
+
+        if (request != null && request.googleIdToken() != null && !request.googleIdToken().isBlank()) {
+            if (authService != null && authService.isGoogleAccountOf(parent, request.googleIdToken())) {
+                return ResponseEntity.ok(new VerifyExitResponse(true));
+            }
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "That Google account doesn't match this family. Please choose the one you signed in with.");
         }
 
         String storedHash = parent.getPasswordHash();
