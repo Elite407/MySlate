@@ -124,9 +124,8 @@ class MasteryServiceTest {
 
         // seedColdStartMastery creates missing subtopics only
         when(subtopicRepository.findByCourseId(10)).thenReturn(List.of(recursion, complexity));
-        when(masteryRepository.findByChildProfileIdAndSubtopicId(1, 100)).thenReturn(Optional.empty());
-        when(masteryRepository.findByChildProfileIdAndSubtopicId(1, 101))
-                .thenReturn(Optional.of(StudentSubtopicMastery.forChild(child, complexity)));
+        when(masteryRepository.findByChildProfileIdAndCourseId(1, 10))
+                .thenReturn(List.of(StudentSubtopicMastery.forChild(child, complexity)));
         masteryService.seedColdStartMastery(learner, course);
         verify(masteryRepository, times(1)).save(argThat(m -> m.getSubtopic().getId().equals(100)));
 

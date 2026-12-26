@@ -82,8 +82,10 @@ public class MasteryService {
     @Transactional
     public void seedColdStartMastery(Learner learner, Course course) {
         if (learner == null || !learner.isPresent() || course == null) return;
+        Set<Integer> existing = new HashSet<>();
+        getMasteryForCourse(learner, course.getId()).forEach(m -> existing.add(m.getSubtopic().getId()));
         for (Subtopic subtopic : subtopicRepository.findByCourseId(course.getId())) {
-            if (findMastery(learner, subtopic.getId()).isEmpty()) {
+            if (!existing.contains(subtopic.getId())) {
                 masteryRepository.save(newMastery(learner, subtopic));
             }
         }
@@ -293,7 +295,8 @@ public class MasteryService {
         return summarize(getMasteryForCourse(learner, courseId));
     }
 
-    private ParentMasterySummary summarize(List<StudentSubtopicMastery> list) {
+    /** The same summary for rows the caller has already loaded. */
+    public ParentMasterySummary summarize(List<StudentSubtopicMastery> list) {
         List<String> strengths = new ArrayList<>();
         List<String> focusGaps = new ArrayList<>();
         for (StudentSubtopicMastery m : list) {

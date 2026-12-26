@@ -92,7 +92,6 @@ class AdaptiveQuizServiceTest {
         when(servedRepository.findBySessionIdOrderByOrderIndex(55)).thenReturn(List.of(prev));
         when(questionRepository.findAdaptiveEligibleQuestionsByCourseId(10)).thenReturn(List.of(q1, q2));
         when(masteryService.getMasteryForCourse(any(MasteryService.Learner.class), eq(10))).thenReturn(List.of());
-        when(questionStatsRepository.findById(any())).thenReturn(Optional.empty());
         doAnswer(inv -> inv.getArgument(0)).when(servedRepository).save(any());
         doAnswer(inv -> inv.getArgument(0)).when(sessionRepository).save(any());
 
@@ -161,7 +160,7 @@ class AdaptiveQuizServiceTest {
         when(questionRepository.findAdaptiveEligibleQuestionsByCourseId(10)).thenReturn(List.of(dueQ));
         when(masteryService.getMasteryForCourse(any(MasteryService.Learner.class), eq(10))).thenReturn(List.of(lowRecallMastery));
         when(masteryService.computeRecallProbability(eq(lowRecallMastery), any(LocalDateTime.class))).thenReturn(0.45);
-        when(questionStatsRepository.findById(301)).thenReturn(Optional.of(stats));
+        when(questionStatsRepository.findAllById(List.of(301))).thenReturn(List.of(stats));
         when(servedRepository.save(any())).thenAnswer(inv -> {
             AdaptiveServedQuestion sq = inv.getArgument(0);
             if (!store.contains(sq)) store.add(sq);
@@ -170,6 +169,7 @@ class AdaptiveQuizServiceTest {
 
         AdaptiveNextQuestionResponse dueResp = adaptiveQuizService.getNextQuestionForChild(kid, 55);
         assertEquals("DUE_REVIEW", dueResp.getSourceTag());
+        assertTrue(store.get(0).getScoreBreakdown().contains("\"beta\":0.4"), "uses the learned difficulty");
 
         // submitAnswer -> reaches targetLength (5 >= 5) -> completes session
         session.setQuestionsServed(5);
@@ -260,7 +260,6 @@ class AdaptiveQuizServiceTest {
         when(questionRepository.findAdaptiveEligibleQuestionsByCourseId(10)).thenReturn(List.of(manualQ, sameSubQ, untaggedQ));
         when(masteryService.getMasteryForCourse(any(MasteryService.Learner.class), eq(10))).thenReturn(List.of(highRecall));
         when(masteryService.computeRecallProbability(eq(highRecall), any(LocalDateTime.class))).thenReturn(0.85);
-        when(questionStatsRepository.findById(any())).thenReturn(Optional.empty());
         doAnswer(inv -> inv.getArgument(0)).when(servedRepository).save(any());
         doAnswer(inv -> inv.getArgument(0)).when(sessionRepository).save(any());
 
@@ -370,7 +369,6 @@ class AdaptiveQuizServiceTest {
         // Next question locks onto the isolated skill instead of switching to reading
         when(questionRepository.findAdaptiveEligibleQuestionsByCourseId(10))
                 .thenReturn(List.of(qMiss1, qMiss2, qDrill1, qDrill2, qOther));
-        when(questionStatsRepository.findById(any())).thenReturn(Optional.empty());
         AdaptiveNextQuestionResponse isolatedNext = adaptiveQuizService.getNextQuestionForChild(kid, 55);
         assertEquals(AdaptiveQuizService.SOURCE_ISOLATION, isolatedNext.getSourceTag());
         assertTrue(Boolean.TRUE.equals(isolatedNext.getRemediationMode()));

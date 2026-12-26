@@ -12,6 +12,6 @@ public interface QuestionSubtopicRepository extends JpaRepository<QuestionSubtop
     @Query("SELECT qs FROM QuestionSubtopic qs JOIN FETCH qs.subtopic WHERE qs.question.id = :questionId")
     List<QuestionSubtopic> findByQuestionIdWithSubtopic(@Param("questionId") Integer questionId);
 
-    @Query("SELECT qs FROM QuestionSubtopic qs WHERE qs.subtopic.id IN :subtopicIds")
+    @Query("SELECT qs FROM QuestionSubtopic qs JOIN FETCH qs.question JOIN FETCH qs.subtopic WHERE qs.subtopic.id IN :subtopicIds")
     List<QuestionSubtopic> findBySubtopicIds(@Param("subtopicIds") List<Integer> subtopicIds);
 }

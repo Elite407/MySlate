@@ -200,7 +200,8 @@ public class AdaptiveQuizService {
         }
 
         Map<Integer, StudentSubtopicMastery> mastery = masteryBySubtopic(session);
-        Selection selection = select(session, history, candidates, mastery, Learner.of(session).ageBand(), LocalDateTime.now());
+        Selection selection = select(session, history, candidates, mastery, difficulties(candidates),
+                Learner.of(session).ageBand(), LocalDateTime.now());
 
         AdaptiveServedQuestion served = new AdaptiveServedQuestion();
         served.setSession(session);
@@ -225,7 +226,8 @@ public class AdaptiveQuizService {
 
     /** Picks the next item: confidence restore, then the ladder's drill target, then the frontier. */
     private Selection select(AdaptiveQuizSession session, List<AdaptiveServedQuestion> history, List<Question> candidates,
-                             Map<Integer, StudentSubtopicMastery> mastery, String band, LocalDateTime now) {
+                             Map<Integer, StudentSubtopicMastery> mastery, Map<Integer, Double> difficulties,
+                             String band, LocalDateTime now) {
         normalizeLadder(session);
 
         if (level(session) >= LEVEL_ISOLATE && confidenceRestoreDue(history)) {
@@ -233,7 +235,7 @@ public class AdaptiveQuizService {
             if (strongest != null) {
                 Optional<ScoredCandidate> easy = candidates.stream()
                         .filter(q -> Objects.equals(getDominantSubtopicId(q), strongest))
-                        .map(q -> scoreCandidate(q, mastery, now, history, band))
+                        .map(q -> scoreCandidate(q, mastery, difficulties, now, history, band))
                         .filter(sc -> sc.pCorrect >= tuning.getConfidenceRestoreMinP())
                         .max(Comparator.comparingDouble(sc -> sc.finalScore));
                 if (easy.isPresent()) {
@@ -248,7 +250,7 @@ public class AdaptiveQuizService {
             Integer target = session.getIsolatedSubtopicId();
             List<ScoredCandidate> pool = candidates.stream()
                     .filter(q -> hasSubtopic(q, target))
-                    .map(q -> scoreCandidate(q, mastery, now, history, band))
+                    .map(q -> scoreCandidate(q, mastery, difficulties, now, history, band))
                     .toList();
             if (!pool.isEmpty()) {
                 int level = level(session);
@@ -269,22 +271,29 @@ public class AdaptiveQuizService {
                 .toList();
         List<Question> pool = diverse.isEmpty() ? candidates : diverse;
         ScoredCandidate best = pool.stream()
-                .map(q -> scoreCandidate(q, mastery, now, history, band))
+                .map(q -> scoreCandidate(q, mastery, difficulties, now, history, band))
                 .max(Comparator.comparingDouble(sc -> sc.finalScore))
                 .orElseThrow();
         return new Selection(best, best.sourceTag, true, false);
+    }
+
+    /** Learned difficulty per question, read in one query. Questions nobody has answered yet are absent. */
+    private Map<Integer, Double> difficulties(List<Question> questions) {
+        Map<Integer, Double> betas = new HashMap<>();
+        questionStatsRepository.findAllById(questions.stream().map(Question::getId).toList())
+                .forEach(s -> betas.put(s.getQuestionId(), s.getEloDifficulty().doubleValue()));
+        return betas;
     }
 
     /**
      * 3.1: p = σ(θ_eff − β), scored against the band's target P* with an asymmetric penalty: an item that
      * is too easy wastes a child's attention faster than one that is a little too hard.
      */
-    private ScoredCandidate scoreCandidate(Question q, Map<Integer, StudentSubtopicMastery> masteryMap, LocalDateTime now,
+    private ScoredCandidate scoreCandidate(Question q, Map<Integer, StudentSubtopicMastery> masteryMap,
+                                           Map<Integer, Double> difficulties, LocalDateTime now,
                                            List<AdaptiveServedQuestion> history, String band) {
         List<QuestionSubtopic> tags = q.getSubtopics() != null ? q.getSubtopics() : List.of();
-        double beta = questionStatsRepository.findById(q.getId())
-                .map(s -> s.getEloDifficulty().doubleValue())
-                .orElseGet(() -> MasteryService.difficultyPrior(q.getDifficulty()));
+        double beta = difficulties.getOrDefault(q.getId(), MasteryService.difficultyPrior(q.getDifficulty()));
 
         double wSum = 0.0, tSum = 0.0, maxUrgency = 0.0, untestedMass = 0.0;
         for (QuestionSubtopic qs : tags) {
