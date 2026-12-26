@@ -46,6 +46,7 @@ test.describe('Parent sign-in (mocked API)', () => {
     await expect(page.locator('.pr-nav')).toBeVisible();
     expect(renewals).toBe(1);
 
+    await page.waitForLoadState('networkidle'); // so that only the click below sends requests
     // The token runs out while the page is open: several requests fail together, and one renewal fixes them all.
     valid.token = 'nothing matches this until it is renewed';
     await page.locator('.pr-nav').getByRole('button', { name: 'Progress' }).click();
@@ -64,6 +65,7 @@ test.describe('Parent sign-in (mocked API)', () => {
     await page.goto('/parent');
     await expect(page.locator('.pr-nav')).toBeVisible();
 
+    await page.waitForLoadState('networkidle'); // so that only the click below sends requests
     valid.token = 'someone-else';
     reply = { json: { token: valid.token, user: { ...PAT, id: 99, name: 'Someone Else' } } };
     await page.locator('.pr-nav').getByRole('button', { name: 'Progress' }).click();
