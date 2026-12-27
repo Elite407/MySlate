@@ -20,6 +20,8 @@ import { subjectName } from '../subjects';
 import ConsentPanel from './ConsentPanel';
 import ParentGateModal from './ParentGateModal';
 import PlanPanel from './PlanPanel';
+import { HINT_LANGUAGES } from '../slate/hintTranslations';
+import WeeklyNote from './WeeklyNote';
 import PrivacyPanel from './PrivacyPanel';
 import './parent.css';
 
@@ -338,6 +340,7 @@ export default function ParentPortal({ onNavigateHome }) {
               </div>
             )}
             {!selectedChild && <p className="pr-card">Add a child first, and their progress will show here.</p>}
+            {selectedChild && <WeeklyNote childId={selectedChild.id} isDemo={isDemo} />}
             {selectedChild && mastery?.courses?.map((course) => <SubjectProgress key={course.courseId} course={course} name={selectedChild.nickname} />)}
             {selectedChild && mastery && (
               <div className="pr-card pr-card-row">
@@ -467,6 +470,7 @@ function ChildFormModal({ initial, onClose, onSaved }) {
   const [ageBand, setAgeBand] = useState(initial?.ageBand || '6-7');
   const [avatarKey, setAvatarKey] = useState(initial?.avatarKey || 'owl');
   const [dailyGoalMinutes, setDailyGoalMinutes] = useState(initial?.dailyGoalMinutes || 10);
+  const [hintLanguage, setHintLanguage] = useState(initial?.hintLanguage || 'en');
   const [pin, setPin] = useState('');
   const [clearPin, setClearPin] = useState(false);
   const [error, setError] = useState('');
@@ -490,6 +494,7 @@ function ChildFormModal({ initial, onClose, onSaved }) {
         ageBand,
         avatarKey,
         dailyGoalMinutes: Number(dailyGoalMinutes),
+        hintLanguage,
         ...(clearPin ? { clearPin: true } : pin ? { pin } : {}),
       };
       if (initial) {
@@ -522,6 +527,15 @@ function ChildFormModal({ initial, onClose, onSaved }) {
           <select id="cf-band" value={ageBand} onChange={(e) => setAgeBand(e.target.value)}>
             {BANDS.map((b) => <option key={b.code} value={b.code}>{b.label}</option>)}
           </select>
+        </div>
+
+        <div className="pr-field">
+          <label htmlFor="cf-language">Hints</label>
+          <select id="cf-language" value={hintLanguage} onChange={(e) => setHintLanguage(e.target.value)}>
+            <option value="en">English</option>
+            {Object.entries(HINT_LANGUAGES).map(([code, { name }]) => <option key={code} value={code}>English and {name}</option>)}
+          </select>
+          {hintLanguage !== 'en' && <span className="pr-quiet">Questions stay in English. Hints are read aloud too if this device has the voice.</span>}
         </div>
 
         <div className="pr-field">

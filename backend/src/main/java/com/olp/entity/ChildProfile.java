@@ -43,6 +43,10 @@ public class ChildProfile {
     @Column(name = "daily_goal_minutes", nullable = false)
     private Integer dailyGoalMinutes = 10;
 
+    /** Home language for hints, shown under the English one: en (none), hi or gu. */
+    @Column(name = "hint_language", nullable = false, length = 2)
+    private String hintLanguage = "en";
+
     @Column(name = "is_active", nullable = false)
     private Boolean active = Boolean.TRUE;
 
@@ -68,6 +72,7 @@ public class ChildProfile {
         if (avatarKey == null) avatarKey = "owl";
         if (pinFailedAttempts == null) pinFailedAttempts = 0;
         if (dailyGoalMinutes == null) dailyGoalMinutes = 10;
+        if (hintLanguage == null) hintLanguage = "en";
         if (active == null) active = Boolean.TRUE;
     }
 
@@ -106,6 +111,8 @@ public class ChildProfile {
     public void setPinLockedUntil(LocalDateTime pinLockedUntil) { this.pinLockedUntil = pinLockedUntil; }
     public Integer getDailyGoalMinutes() { return dailyGoalMinutes; }
     public void setDailyGoalMinutes(Integer dailyGoalMinutes) { this.dailyGoalMinutes = dailyGoalMinutes; }
+    public String getHintLanguage() { return hintLanguage; }
+    public void setHintLanguage(String hintLanguage) { this.hintLanguage = hintLanguage; }
     public Boolean getActive() { return active; }
     public void setActive(Boolean active) { this.active = active; }
     public LocalDateTime getCreatedAt() { return createdAt; }

@@ -48,12 +48,13 @@ export function PrivacyPage() {
       <ul>
         <li>Your name, email address and a scrambled form of your password. If you use Google, we receive your name and email address from Google.</li>
         <li>When you gave or withdrew consent, and whether you opened a progress summary.</li>
+        <li>Whether you asked for the weekly email, and which weeks we sent it.</li>
         <li>Your plan. The pilot is free, and we don’t ask for a payment card.</li>
       </ul>
 
       <h2>What we keep about your child</h2>
       <ul>
-        <li>A nickname made of letters only, an age range (4–5, 6–7 or 8–9), a cartoon picture, a daily goal and, if you set one, a scrambled PIN.</li>
+        <li>A nickname made of letters only, an age range (4–5, 6–7 or 8–9), a cartoon picture, a daily goal, the language you’d like hints in and, if you set one, a scrambled PIN.</li>
         <li>The questions they were asked, their maths answers, whether answers were right, how long they took, and how strong each skill looks.</li>
         <li>Safety alerts: what kind of concern it was, where it happened and when. The alert doesn’t include the words your child used.</li>
       </ul>
@@ -70,7 +71,7 @@ export function PrivacyPage() {
       <ul>
         <li>Render and Vercel can host the website and its servers.</li>
         <li>Neon stores the database.</li>
-        <li>Brevo sends our emails to parents.</li>
+        <li>Brevo sends our emails to parents. If you turn on the weekly note, that email includes your child’s nickname and what they practised. It’s off until you turn it on, and every note has a link to stop it.</li>
         <li>Google provides sign-in, if you choose it, the website’s fonts, and the Gemini hints described above.</li>
       </ul>
 
@@ -159,6 +160,47 @@ export function ConsentConfirmPage() {
             <p>By confirming, you say that you’re the parent or legal guardian of the children you’ll add, and that you agree to MySlate keeping their nickname, age range and practice results as described in the <Link to="/privacy">privacy policy</Link>.</p>
             {error && <p role="alert" className="lg-bad">{error}</p>}
             <button type="button" className="lg-btn" disabled={state === 'busy'} onClick={confirm}>Yes, I give consent</button>
+          </>
+        )}
+      </div>
+    </Page>
+  );
+}
+
+/** Opened from the weekly email, without signing in. Needs a tap, for the same reason as the consent page. */
+export function StopWeeklyNotePage() {
+  const [params] = useSearchParams();
+  const [state, setState] = useState('ask');
+  const [error, setError] = useState('');
+
+  const stop = async () => {
+    setState('busy');
+    setError('');
+    try {
+      await authAPI.stopWeeklyNote(params.get('token') || '');
+      setState('done');
+    } catch (err) {
+      setError(authErrorMessage(err, 'We couldn’t do that just now. Please try again.'));
+      setState('ask');
+    }
+  };
+
+  return (
+    <Page>
+      <div className="lg-center">
+        <Pip mood={state === 'done' ? 'rest' : 'hello'} size={110} />
+        {state === 'done' ? (
+          <>
+            <h1>Weekly notes are off</h1>
+            <p>You can still read each week’s note under Progress in your dashboard, and turn the email back on there.</p>
+            <Link className="lg-btn" to="/parent">Open my dashboard</Link>
+          </>
+        ) : (
+          <>
+            <h1>Stop the weekly note?</h1>
+            <p>We’ll stop emailing you about your child’s week. Safety alerts and account emails will still arrive.</p>
+            {error && <p role="alert" className="lg-bad">{error}</p>}
+            <button type="button" className="lg-btn" disabled={state === 'busy'} onClick={stop}>Stop weekly notes</button>
           </>
         )}
       </div>

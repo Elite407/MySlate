@@ -47,7 +47,8 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-                // Disable CSRF — we're using JWT, not cookies for auth
+                // Disable CSRF — requests are authorised by a JWT header. The one cookie (SignInCookie) is
+                // SameSite=Strict and can only fetch a new token, which other sites cannot read.
                 .csrf(csrf -> csrf.disable())
 
                 // Enable CORS with the config below
@@ -70,7 +71,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // Public endpoints (no login required)
                         .requestMatchers(HttpMethod.POST, "/api/auth/register").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/google", "/api/auth/demo", "/api/auth/parent-consent/confirm").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/google", "/api/auth/demo", "/api/auth/refresh", "/api/auth/parent-consent/confirm", "/api/auth/weekly-note/stop").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/options").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/password-reset/**", "/api/auth/forgot-password", "/api/auth/reset-password").permitAll()
                         .requestMatchers("/api/auth/password-reset/**", "/api/auth/forgot-password", "/api/auth/reset-password").permitAll()

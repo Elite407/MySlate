@@ -70,6 +70,14 @@
 .sl-regroup { position: relative; display: inline-grid; grid-template-columns: 54px 54px; gap: 6px 10px; padding: 18px 24px 18px 34px; border-radius: 18px; background: #fff; font-size: 2rem; font-weight: 700; text-align: center; }
 .sl-regroup small { font-size: .9rem; color: var(--muted); } .sl-regroup-op { position: absolute; left: 12px; bottom: 66px; } .sl-regroup-line { grid-column: 1 / -1; height: 3px; background: var(--ink); } .sl-regroup-borrow { min-height: 26px; font-size: 1.1rem; color: var(--blue); }
 
+/* The hint again, in the language spoken at home */
+.sl-home-hint { display: flex; align-items: center; gap: 14px; padding: 14px 20px; border-radius: 20px; background: var(--sand); font-size: 1.2rem; font-weight: 600; line-height: 1.6; } .sl-home-hint p { flex: 1; }
+
+/* Teach Pip */
+.sl-pip-work { min-width: min(100%, 280px); padding: 18px 28px; display: grid; gap: 6px; justify-items: center; border-radius: 22px; background: #0d9488; color: #fff; border: 6px solid #fbbf24; font-size: 1.4rem; font-weight: 700; }
+.sl-pip-work strong { font-size: 2.6rem; line-height: 1.2; } .sl-pip-work .is-wrong { text-decoration: underline wavy #fecdd3 3px; text-underline-offset: 8px; }
+.sl-pip-picture { font-size: 3rem; line-height: 1.2; }
+
 /* Reading */
 .sl-sentence { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 6px 8px; }
 .sl-word { border: 0; border-radius: 14px; padding: 4px 10px; background: none; font-size: clamp(1.4rem, 3.6vw, 1.9rem); font-weight: 600; cursor: pointer; } .sl-word:hover { background: var(--sand); }
@@ -79,6 +87,13 @@
 .sl-chunk.is-digraph { background: var(--blue-tint); border-color: #3b82f6; } .sl-chunk.is-vowel-team { background: var(--butter-tint); border-color: #f59e0b; } .sl-chunk.is-silent-e { background: transparent; border-color: var(--line); color: #7888a6; } .sl-chunk.is-now { transform: translateY(-6px); background: var(--accent); color: #fff; border-color: var(--blue-lip); }
 .sl-actions3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; } .sl-actions3 .sl-btn { min-height: 92px; padding: 10px 6px; flex-direction: column; gap: 6px; line-height: 1.25; }
 .sl-btn.is-listening { animation: sl-pulse 1.4s ease-in-out infinite; } @keyframes sl-pulse { 50% { box-shadow: 0 0 0 10px rgba(63, 101, 147, .18); } }
+
+/* Stories */
+.sl-story-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
+.sl-story-card { min-height: 160px; padding: 18px 14px; display: grid; justify-items: center; align-content: center; gap: 10px; border: 2px solid var(--line); border-radius: 24px; background: var(--paper); box-shadow: 0 4px 0 var(--line); font-size: 1.1rem; text-align: center; cursor: pointer; transition: transform .12s; }
+.sl-story-card:hover { transform: translateY(-2px); border-color: var(--sage); } .sl-story-card span { font-size: 3.2rem; line-height: 1.2; }
+.sl-story-picture { font-size: 5rem; line-height: 1.2; text-align: center; }
+.sl-word.is-story { min-height: 52px; font-size: clamp(1.7rem, 5vw, 2.4rem); } .sl-story-count { text-align: center; color: var(--muted); font-size: 1rem; }
 
 /* Writing */
 .sl-pad { width: 100%; max-width: 640px; margin: 0 auto; display: block; touch-action: none; border-radius: 22px; background: #fff; border: 3px solid var(--line); cursor: crosshair; }

@@ -1,5 +1,6 @@
 {
   "rewrites": [
+    { "source": "/api/auth/:path*", "destination": "https://myslate-backend.onrender.com/api/auth/:path*" },
     { "source": "/((?!api/|assets/|slate\\.svg).*)", "destination": "/index.html" }
   ]
 }

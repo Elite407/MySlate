@@ -19,7 +19,7 @@
 MySlate is a private, 1-on-1 reading, writing, and arithmetic tutor built for children ages **4–9**. Parents and legal guardians own the account. Children never create accounts, never enter an email or phone number, and never see ads or public leaderboards.
 
 **What we do:**
-- Give your child a zero-PII profile: letters-only **nickname**, **age band** (`4-5`, `6-7`, or `8-9`), **avatar**, optional **hashed 4-digit PIN**, and **daily goal minutes** (`5–60`).
+- Give your child a zero-PII profile: letters-only **nickname**, **age band** (`4-5`, `6-7`, or `8-9`), **avatar**, optional **hashed 4-digit PIN**, **daily goal minutes** (`5–60`), and **hint language** (English, Hindi or Gujarati).
 - Track skill progress (`theta`, attempts, accuracy, and spaced-repetition intervals) so the tutor can adjust difficulty and show you strengths and focus areas.
 - Screen typed/transcribed inputs for distress, unsafe words, personal information, and prompt-injection attempts. If triggered, we log **only the alert category and source** — never the child’s raw words — and alert you in `/parent`.
 
@@ -94,7 +94,7 @@ When the tutor’s guardrail catches a safety concern (`CHILD_DISTRESS`, `UNSAFE
 | Database | Neon Serverless PostgreSQL | Encrypted parent accounts, zero-PII child profiles, mastery history, category-only safety alerts |
 | Caching / Telemetry | Redis (when configured via `REDIS_URL`) | Aggregate routing counters & rate-limit state |
 | AI Hint Generation | Google Gemini API (Tier-1 fallback only) | De-identified, PII-scrubbed learning context |
-| Email Delivery | Brevo (HTTPS API) | Parent account emails (verification, password reset, consent confirmation, category-only safety alerts) |
+| Email Delivery | Brevo (HTTPS API) | Parent account emails (verification, password reset, consent confirmation, category-only safety alerts). If the parent opts in, a weekly note with the child’s nickname and practice summary; off by default, with a stop link in every note |
 | Browser Speech Recognition | User’s browser/OS vendor (only if child taps mic) | Audio handled by browser Web Speech API |
 
 *Final subprocessor list, regions, and DPA links: `[LEGAL REVIEW REQUIRED]`.*
@@ -119,6 +119,7 @@ Under COPPA and GDPR-K, parents and legal guardians have the right to:
 
 - Passwords and optional 4-digit child PINs are stored only as BCrypt hashes.
 - Internal backend-to-AI communication uses fail-closed v2 HMAC-SHA256 tokens bound to timestamp, nonce, HTTP method, path, and SHA-256 body hash.
+- Parents stay signed in through one strictly necessary cookie that scripts cannot read. It lasts up to a day and is not used for tracking.
 - Child JWTs are short-lived and scoped strictly to `/api/slate/**`; child sessions cannot access parent billing, profile management, or admin endpoints.
 - **Retention schedule (`[LEGAL REVIEW REQUIRED]`):** Confirm exact retention windows for archived child profiles, `mastery_snapshots`, `child_safety_events`, `ai_token_usage`, server logs, and database backups.
 

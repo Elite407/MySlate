@@ -12,8 +12,8 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
 
     await page.route('**/api/auth/options', (r) =>
       r.fulfill({ json: { googleClientId: '', demo: false } }));
-    await page.route('**/api/auth/me', (r) =>
-      r.fulfill({ json: { id: 7, name: 'Pat Parent', email: 'pat@family.test', role: 'parent' } }));
+    await page.route('**/api/auth/refresh', (r) =>
+      r.fulfill({ json: { token: 'parent-jwt', user: { id: 7, name: 'Pat Parent', email: 'pat@family.test', role: 'parent' } } }));
     await page.route('**/api/parent/children', (r) =>
       r.fulfill({ json: [{ id: 100, nickname: 'Mia', ageBand: '6-7', avatarKey: 'owl', dailyGoalMinutes: 10, hasPin: true, active: true }] }));
     await page.route('**/api/parent/safety-events', (r) =>
@@ -36,6 +36,7 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
           }],
         },
       }));
+    await page.route('**/api/parent/weekly-note', (r) => r.fulfill({ json: { emailEnabled: false, emailAvailable: false, children: [] } }));
     await page.route('**/api/parent/children/100/digest-open', (r) =>
       r.fulfill({ json: { recorded: true, eventType: 'OPENED' } }));
     await page.route('**/api/parent/children/100/session', (r) =>
@@ -53,6 +54,14 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
       }));
     await page.route('**/api/slate/rewards?*', (r) =>
       r.fulfill({ json: { streakDays: 2, practiceDays: 3 } }));
+    await page.route('**/api/slate/island', (r) =>
+      r.fulfill({ json: [{ skill: 'counting-to-10', stage: 'BUILT' }, { skill: 'letter-sounds', stage: 'STARTED' }] }));
+    await page.route('**/api/slate/teach', (r) => r.fulfill({ json: {
+      spelling: false, tip: 'Trade a ten when there aren’t enough ones.',
+      choices: ['Add the ones together.', 'Trade a ten when there aren’t enough ones.', 'Always take the small digit from the big one.'],
+      example: { question: 'What is 42 - 17?', pipAnswer: '35', rightAnswer: '25' },
+      retry: { question: 'What is 53 - 28?', pipAnswer: '35', rightAnswer: '25' },
+    } }));
     await page.route('**/api/slate/sessions', (r) =>
       r.fulfill({ status: 201, json: { sessionId: 500, courseId: 12, targetLength: 4, status: 'IN_PROGRESS' } }));
 
@@ -78,8 +87,7 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
     await page.addInitScript(() => {
       window.__spoken = [];
       window.speechSynthesis.speak = (utterance) => window.__spoken.push(utterance.text);
-      localStorage.setItem('olp_token', 'parent-jwt');
-      localStorage.setItem('olp_user', JSON.stringify({ id: 7, name: 'Pat Parent', role: 'parent' }));
+      localStorage.setItem('olp_signed_in', '1');
     });
 
     await page.goto(`${BASE_URL}/parent`);
@@ -97,6 +105,28 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
     await expect(page.getByText('Hi, Mia!')).toBeVisible();
     await expect(page.getByText('2 day streak')).toBeVisible();
     await expect(page.getByText('3 stickers')).toBeVisible();
+
+    // The island celebrates what is new once, and explains what built each thing.
+    await expect(page.getByText('Something new!')).toBeVisible();
+    await page.getByRole('button', { name: /Pip’s island/ }).click();
+    await page.getByRole('button', { name: /The stepping stones!/ }).click();
+    await expect(page.getByRole('status')).toHaveText('The stepping stones! You built this by learning to count to 10.');
+    await page.getByRole('button', { name: 'Back to all activities' }).click();
+    await expect(page.getByText('Something new!')).toHaveCount(0);
+
+    // Teach Pip: a wrong fix and a wrong tip are both met kindly.
+    await page.getByRole('button', { name: 'Teach Pip' }).click();
+    await expect.poll(() => page.evaluate(() => window.__spoken.at(-1))).toContain('What is 42 minus 17? I said 35.');
+    await page.getByLabel('The right answer').fill('59');
+    await page.getByRole('button', { name: 'Show Pip' }).click();
+    await expect(page.getByText('Hmm, not quite. Have one more try!')).toBeVisible();
+    await page.getByLabel('The right answer').fill('25');
+    await page.getByRole('button', { name: 'Show Pip' }).click();
+    await page.getByRole('button', { name: 'Add the ones together.' }).click();
+    await expect(page.getByText('I tried that, and it didn’t work.')).toBeVisible();
+    await page.getByRole('button', { name: /Trade a ten/ }).click();
+    await expect(page.getByText('Now I get it!')).toBeVisible();
+    await page.getByRole('button', { name: 'All done' }).click();
     // Reading and writing appear once each, as their own studios.
     await expect(page.locator('.sl-hub-card')).toHaveCount(3);
     await page.locator('.sl-hub-card', { hasText: 'Maths' }).click();
@@ -122,6 +152,77 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('weekly note: parent reads it, turns the email on, and can stop it from the email link', async ({ page }) => {
+    let saved = null;
+    let stopped = null;
+    await page.route('**/api/auth/options', (r) => r.fulfill({ json: { googleClientId: '', demo: false } }));
+    await page.route('**/api/auth/refresh', (r) =>
+      r.fulfill({ json: { token: 'parent-jwt', user: { id: 7, name: 'Pat Parent', email: 'pat@family.test', role: 'parent' } } }));
+    await page.route('**/api/parent/**', (r) => r.fulfill({ json: [] }));
+    await page.route('**/api/parent/children', (r) =>
+      r.fulfill({ json: [{ id: 100, nickname: 'Mia', ageBand: '6-7', avatarKey: 'owl', dailyGoalMinutes: 10, hasPin: false, active: true }] }));
+    await page.route('**/api/parent/privacy/consent', (r) => r.fulfill({ json: { status: 'GRANTED', policyVersion: '2026-12-25' } }));
+    await page.route('**/api/parent/children/100/mastery', (r) => r.fulfill({ json: { courses: [] } }));
+    await page.route('**/api/parent/weekly-note', (r) => r.fulfill({ json: { emailEnabled: false, emailAvailable: true,
+      children: [{ childId: 100, nickname: 'Mia', lines: ['Mia practised on 3 days this week.', 'Try this at home: Count the stairs.'] }] } }));
+    await page.route('**/api/parent/weekly-note/email', (r) => { saved = r.request().postDataJSON(); return r.fulfill({ json: saved }); });
+    await page.route('**/api/auth/weekly-note/stop', (r) => { stopped = r.request().postDataJSON(); return r.fulfill({ json: { message: 'ok' } }); });
+    await page.addInitScript(() => {
+      localStorage.setItem('olp_signed_in', '1');
+    });
+
+    await page.goto(`${BASE_URL}/parent`);
+    await page.getByRole('button', { name: 'Progress' }).click();
+    await expect(page.getByText('Mia practised on 3 days this week.')).toBeVisible();
+    const email = page.getByRole('checkbox', { name: /Email me this note/ });
+    await expect(email).not.toBeChecked();
+    await email.click();
+    await expect(email).toBeChecked();
+    expect(saved).toEqual({ enabled: true });
+
+    await page.goto(`${BASE_URL}/weekly-note/stop?token=abc`);
+    expect(stopped).toBeNull();
+    await page.getByRole('button', { name: 'Stop weekly notes' }).click();
+    await expect(page.getByText('Weekly notes are off')).toBeVisible();
+    expect(stopped).toEqual({ token: 'abc' });
+  });
+
+  test('reading: stories open for learned sounds, and hints also come in the home language', async ({ page }) => {
+    await page.route('**/api/slate/reading/prompts', (r) =>
+      r.fulfill({ json: [{ questionId: 9, questionText: 'Read aloud: "cake"', targetWord: 'cake', band: '6-7', skillName: 'Silent-E Words' }] }));
+    await page.route('**/api/slate/reading/check', (r) =>
+      r.fulfill({ json: { correct: false, misconceptionTag: 'SILENT_E_OMISSION', gentleHint: 'What quiet letter sits at the end?', guardrailBlocked: false } }));
+    await page.route('**/api/slate/island', (r) =>
+      r.fulfill({ json: [{ skill: 'letter-sounds', stage: 'BUILT' }, { skill: 'cvc-short-vowels', stage: 'BUILT' }, { skill: 'silent-e-words', stage: 'STARTED' }] }));
+    await page.addInitScript(() => {
+      window.__spoken = [];
+      window.speechSynthesis.speak = (u) => window.__spoken.push([u.lang, u.text]);
+      window.speechSynthesis.getVoices = () => [];
+      sessionStorage.setItem('olp_slate_token', 'child-jwt');
+      sessionStorage.setItem('olp_slate_child', JSON.stringify({ id: 100, nickname: 'Mia', ageBand: '6-7', hintLanguage: 'gu' }));
+    });
+
+    await page.goto(`${BASE_URL}/slate/reading`);
+    await page.getByText('Type it instead').click();
+    await page.getByLabel('Or type what you read').fill('cak');
+    await page.getByRole('button', { name: 'Check word' }).click();
+    await expect(page.getByText('What quiet letter sits at the end?')).toBeVisible();
+    await expect(page.locator('.sl-home-hint[lang="gu-IN"]')).toContainText('ચૂપ અક્ષર');
+    // No Gujarati voice on this device, so no button that would do nothing.
+    await expect(page.locator('.sl-home-hint button')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Read a story' }).click();
+    await expect(page.locator('.sl-story-card')).toHaveCount(3);
+    await page.getByRole('button', { name: 'The Red Hat' }).click();
+    await page.getByRole('button', { name: 'Hear mat.' }).click();
+    expect(await page.evaluate(() => window.__spoken.at(-1)[1])).toBe('mat');
+    for (let i = 0; i < 6; i += 1) await page.getByRole('button', { name: 'Next' }).click();
+    await page.getByRole('button', { name: 'a bun' }).click();
+    await expect(page.getByText('Hmm, have another look at the story.')).toBeVisible();
+    await page.getByRole('button', { name: 'a hat' }).click();
+    await expect(page.getByText('Yes! What lovely reading.')).toBeVisible();
+  });
+
   test('sign-in page: Google signs a parent in, and a forgotten password can be replaced', async ({ page }) => {
     let signedIn = null;
     await page.route('https://accounts.google.com/gsi/client', (r) => r.fulfill({
@@ -137,7 +238,8 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
       signedIn = JSON.parse(r.request().postData());
       return r.fulfill({ json: { token: 'parent-jwt', user: { id: 7, name: 'Pat Parent', email: 'pat@gmail.com', role: 'parent' } } });
     });
-    await page.route('**/api/auth/me', (r) => r.fulfill({ json: { id: 7, name: 'Pat Parent', email: 'pat@gmail.com', role: 'parent' } }));
+    await page.route('**/api/auth/refresh', (r) =>
+      r.fulfill({ json: { token: 'parent-jwt', user: { id: 7, name: 'Pat Parent', email: 'pat@gmail.com', role: 'parent' } } }));
     await page.route('**/api/parent/**', (r) => r.fulfill({ json: [] }));
     const sent = [];
     await page.route('**/api/auth/password-reset/*', (r) => {

@@ -1,45 +1,97 @@
 import axios from 'axios';
 
-// ─── Auth Storage Helpers (rememberMe: localStorage vs sessionStorage) ──────
-export function getStoredToken() {
+// ─── The parent's sign-in ───────────────────────────────────────────────────
+// The access token lives only in this page's memory, where injected scripts have much less chance to take it.
+// An HttpOnly cookie, which no script can read, fetches a new one after a reload or when it runs out.
+const SIGNED_IN_KEY = 'olp_signed_in'; // Not a secret: only says it is worth asking the server.
+let accessToken = null;
+let signedInUserId = null;
+let renewing = null;
+
+export function mayBeSignedIn() {
   try {
-    return localStorage.getItem('olp_token') || sessionStorage.getItem('olp_token');
+    return !!(localStorage.getItem(SIGNED_IN_KEY) || sessionStorage.getItem(SIGNED_IN_KEY));
   } catch {
-    return null;
+    return false;
   }
 }
 
-export function getStoredUser() {
+export function startSession(token, user, remember = true) {
+  accessToken = token;
+  signedInUserId = user?.id ?? null;
   try {
-    const raw = localStorage.getItem('olp_user') || sessionStorage.getItem('olp_user');
-    return raw ? JSON.parse(raw) : null;
+    (remember ? localStorage : sessionStorage).setItem(SIGNED_IN_KEY, '1');
+    (remember ? sessionStorage : localStorage).removeItem(SIGNED_IN_KEY);
   } catch {
-    return null;
+    // Without storage they stay signed in until the page is reloaded.
   }
 }
 
-export function saveStoredAuth(token, user, remember = true) {
-  clearStoredAuth();
-  const target = remember ? localStorage : sessionStorage;
-  if (token) target.setItem('olp_token', token);
-  if (user) target.setItem('olp_user', JSON.stringify(user));
-}
-
-export function clearStoredAuth() {
+export function endSession() {
+  accessToken = null;
+  signedInUserId = null;
   try {
-    localStorage.removeItem('olp_token');
-    localStorage.removeItem('olp_user');
-    sessionStorage.removeItem('olp_token');
-    sessionStorage.removeItem('olp_user');
+    localStorage.removeItem(SIGNED_IN_KEY);
+    sessionStorage.removeItem(SIGNED_IN_KEY);
   } catch {
     // Ignore storage errors in restricted browsing contexts.
   }
 }
 
+// Earlier versions kept the token itself here.
+try {
+  for (const storage of [localStorage, sessionStorage]) {
+    storage.removeItem('olp_token');
+    storage.removeItem('olp_user');
+  }
+} catch {
+  // Ignore storage errors in restricted browsing contexts.
+}
+
+/** Fetches a new access token with the cookie and returns the user. Tries once however many callers ask together. */
+export function renewSession() {
+  renewing ??= api
+    // A sleeping server can take a minute to wake; giving up sooner would look like being signed out.
+    .post('/auth/refresh', null, { ...sameSite, timeout: 75000 })
+    .then(({ data }) => {
+      // The cookie belongs to the whole browser, so another tab may have signed in as someone else.
+      if (signedInUserId !== null && data.user.id !== signedInUserId) {
+        throw Object.assign(new Error('Signed in as someone else'), { signedOut: true });
+      }
+      accessToken = data.token;
+      signedInUserId = data.user.id;
+      return data.user;
+    })
+    .catch((error) => {
+      if (error.response?.status === 401) error.signedOut = true;
+      throw error;
+    })
+    .finally(() => { renewing = null; });
+  return renewing;
+}
+
+function goToSignIn() {
+  endSession();
+  if (window.location.pathname !== '/signin') window.location.assign('/signin');
+}
+
+// Signing out in one tab signs out the others.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key === SIGNED_IN_KEY && !event.newValue && accessToken && !mayBeSignedIn()) goToSignIn();
+  });
+}
+
+// The cookie must belong to this site, or browsers refuse it, so these calls never use VITE_API_BASE_URL.
+// Vite, nginx and vercel.json all pass /api/auth on to the backend.
+const sameSite = { baseURL: '/api' };
+const signingIn = (remember) => ({ ...sameSite, headers: { 'X-Keep-Signed-In': String(remember) } });
+
 const PUBLIC_AUTH_401_EXCLUDED = [
   '/auth/login',
   '/auth/register',
   '/auth/google',
+  '/auth/refresh',
   '/auth/password-reset',
   '/auth/verify-email',
   '/auth/otp',
@@ -59,9 +111,8 @@ const api = axios.create({
 // ─── Request Interceptor: attach JWT token ──────────────────────────────────
 api.interceptors.request.use(
   (config) => {
-    const token = getStoredToken();
-    if (token && !config.headers.Authorization) {
-      config.headers.Authorization = `Bearer ${token}`;
+    if (accessToken && !config.headers.Authorization && !String(config.url).includes('/auth/refresh')) {
+      config.headers.Authorization = `Bearer ${accessToken}`;
     }
     if (config.data instanceof FormData && config.headers) {
       delete config.headers['Content-Type'];
@@ -71,36 +122,44 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// ─── Response Interceptor: handle 401 globally (BUG-31) ─────────────────────
+// ─── Response Interceptor: renew once on a 401, then sign out (BUG-31) ──────
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (error.response && error.response.status === 401) {
-      const reqUrl = String(error.config?.url || '');
-      const skipWipe = PUBLIC_AUTH_401_EXCLUDED.some((prefix) => reqUrl.includes(prefix));
-      if (!skipWipe) {
-        clearStoredAuth();
-        if (window.location.pathname !== '/signin') {
-          window.location.assign('/signin');
-        }
-      }
+  async (error) => {
+    const request = error.config;
+    const reqUrl = String(request?.url || '');
+    if (error.response?.status !== 401 || PUBLIC_AUTH_401_EXCLUDED.some((prefix) => reqUrl.includes(prefix))) {
+      return Promise.reject(error);
     }
-    return Promise.reject(error);
+    if (request.renewed) {
+      goToSignIn();
+      return Promise.reject(error);
+    }
+    try {
+      await renewSession();
+    } catch (renewError) {
+      // Being offline is not being signed out.
+      if (renewError.signedOut) goToSignIn();
+      return Promise.reject(error);
+    }
+    request.headers.delete('Authorization');
+    return api({ ...request, renewed: true });
   }
 );
 
 // ─── Auth API ───────────────────────────────────────────────────────────────
 export const authAPI = {
-  register: (data) => api.post('/auth/register', data),
-  login: (data) => api.post('/auth/login', data),
-  loginWithGoogle: (data) => api.post('/auth/google', data),
+  register: (data) => api.post('/auth/register', data, signingIn(true)),
+  login: (data, remember = true) => api.post('/auth/login', data, signingIn(remember)),
+  loginWithGoogle: (data) => api.post('/auth/google', data, signingIn(true)),
   sendPasswordResetOtp: (data) => api.post('/auth/password-reset/send-otp', data),
   resetPasswordWithOtp: (data) => api.post('/auth/password-reset/reset', data),
   confirmPasswordReset: (data) => api.post('/auth/password-reset/confirm', data),
-  logout: () => api.post('/auth/logout'),
+  logout: () => api.post('/auth/logout', null, sameSite),
   me: () => api.get('/auth/me'),
   options: () => api.get('/auth/options'),
-  demo: () => api.post('/auth/demo'),
+  demo: () => api.post('/auth/demo', null, signingIn(false)),
+  stopWeeklyNote: (token) => api.post('/auth/weekly-note/stop', { token }),
   confirmConsent: (token) => api.post('/auth/parent-consent/confirm', { token }),
   verifyEmail: (token) => api.get(`/auth/verify-email?token=${token}`),
 };
@@ -146,6 +205,8 @@ export const parentAPI = {
     api.get(`/parent/children/${childId}/mastery`, { params: courseId ? { courseId } : undefined }),
   recordDigestOpen: (childId, understood = null) =>
     api.post(`/parent/children/${childId}/digest-open`, understood === null ? {} : { understood }),
+  getWeeklyNote: () => api.get('/parent/weekly-note'),
+  setWeeklyNoteEmail: (enabled) => api.put('/parent/weekly-note/email', { enabled }),
   listSafetyEvents: () => api.get('/parent/safety-events'),
   acknowledgeSafetyEvent: (eventId) => api.post(`/parent/safety-events/${eventId}/acknowledge`),
   getSubscription: () => api.get('/parent/subscription'),
@@ -197,7 +258,7 @@ export function clearSlateSession() {
   }
 }
 
-// Separate axios instance so child-token expiry NEVER clears the parent's olp_token.
+// Separate axios instance so child-token expiry NEVER signs the parent out.
 export const slateApi = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
   headers: { 'Content-Type': 'application/json' },
@@ -220,6 +281,8 @@ export const slateAPI = {
   listCourses: () => slateApi.get('/slate/courses'),
   rewards: () =>
     slateApi.get('/slate/rewards', { params: { tz: Intl.DateTimeFormat().resolvedOptions().timeZone } }),
+  teachPip: () => slateApi.get('/slate/teach'),
+  island: () => slateApi.get('/slate/island'),
   startSession: (courseId, targetLength = 6) =>
     slateApi.post('/slate/sessions', { courseId, targetLength }),
   nextQuestion: (sessionId) => slateApi.get(`/slate/sessions/${sessionId}/next`),

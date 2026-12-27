@@ -1,0 +1,24 @@
+/* Pip's island. On a phone the scene keeps a size small fingers can tap, and scrolls sideways. */
+.isl-scroll { overflow-x: auto; border-radius: 28px; border: 2px solid var(--line); background: #9bd8fb; }
+.isl-scene { position: relative; min-width: 720px; aspect-ratio: 1000 / 640; }
+.isl-land { position: absolute; inset: 0; width: 100%; height: 100%; }
+.isl-item { position: absolute; width: 10.5%; min-width: 72px; aspect-ratio: 1; padding: 0; border: 0; border-radius: 22px; background: none; transform: translate(-50%, -50%); cursor: pointer; transition: transform .15s; }
+.isl-item > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.isl-item:hover { transform: translate(-50%, -54%) scale(1.06); }
+.isl-item:focus-visible { outline: 4px solid var(--accent); outline-offset: 2px; }
+.isl-item.is-started > svg { opacity: .5; filter: grayscale(1); }
+.isl-empty { display: grid; place-items: center; width: 48px; height: 48px; margin: auto; border: 3px dashed #5f7f52; border-radius: 50%; background: rgba(255, 255, 255, .55); color: #3f5a35; font-size: 1.3rem; font-weight: 700; }
+.isl-item.is-new::before { content: ''; position: absolute; inset: -8%; z-index: -1; border-radius: 50%; background: radial-gradient(circle, #fff7c2 30%, rgba(253, 224, 71, 0) 70%); animation: isl-glow 1.6s ease-in-out infinite; }
+.isl-pip { position: absolute; left: 88%; top: 42%; transform: translate(-50%, -50%); pointer-events: none; }
+.isl-count { text-align: center; font-weight: 700; color: var(--muted); }
+.isl-spin { transform-origin: 50px 36px; animation: isl-spin 14s linear infinite; }
+.is-started .isl-spin { animation: none; }
+@keyframes isl-spin { to { transform: rotate(360deg); } }
+@keyframes isl-glow { 50% { transform: scale(1.18); opacity: .6; } }
+@media (prefers-reduced-motion: reduce) { .isl-spin, .isl-item.is-new::before { animation: none; } .isl-item { transition: none; } }
+
+.sl-island-card { display: flex; align-items: center; gap: 18px; width: 100%; min-height: 96px; padding: 14px 22px; border: 0; border-radius: 26px; background: linear-gradient(100deg, #9bd8fb, #bbe7a5); box-shadow: 0 5px 0 #6fae7f; text-align: left; cursor: pointer; transition: transform .12s; }
+.sl-island-card.is-teach { background: linear-gradient(100deg, var(--grape-tint), var(--butter-tint)); box-shadow: 0 5px 0 #c4b5fd; }
+.sl-island-card:hover { transform: translateY(-2px); }
+.sl-island-card b { display: block; font: 700 1.45rem/1.2 var(--script); }
+.sl-island-card .sl-pill { margin-left: auto; }

@@ -279,9 +279,11 @@ class AdaptiveRemediationLadderTest {
                 pair(place.getId(), reading.getId(), "0.500"));
         when(cooccurrenceRepository.findNeighbors(reading.getId())).thenReturn(neighbours);
 
-        assertSame(place, service.prerequisiteOf(reading.getId(), mastery));
-        assertSame(counting, service.prerequisiteOf(subtraction.getId(), Map.of(subtraction.getId(), row(subtraction, 0, 1))));
-        assertNull(service.prerequisiteOf(null, mastery));
+        RemediationLadder ladder = new RemediationLadder(masteryService);
+        ladder.setCooccurrenceRepository(cooccurrenceRepository);
+        assertSame(place, ladder.prerequisiteOf(reading.getId(), mastery));
+        assertSame(counting, ladder.prerequisiteOf(subtraction.getId(), Map.of(subtraction.getId(), row(subtraction, 0, 1))));
+        assertNull(ladder.prerequisiteOf(null, mastery));
     }
 
     @Test

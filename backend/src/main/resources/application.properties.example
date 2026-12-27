@@ -27,6 +27,10 @@ app.jwt.secret=${JWT_SECRET:this-is-a-dev-only-secret-key-that-must-be-at-least-
 app.jwt.expiration-ms=${JWT_EXPIRATION_MS:86400000}
 jwt.secret=${JWT_SECRET:this-is-a-dev-only-secret-key-that-must-be-at-least-256-bits-long-for-HS256}
 jwt.expiration=${JWT_EXPIRATION_MS:86400000}
+# How long an access token works before the sign-in cookie fetches the next one. The whole sign-in lasts JWT_EXPIRATION_MS.
+app.jwt.access-expiration-ms=${JWT_ACCESS_EXPIRATION_MS:900000}
+# Browsers only keep the sign-in cookie over HTTPS (localhost is fine). Set to false only for a plain-HTTP test server.
+app.auth.cookie-secure=${AUTH_COOKIE_SECURE:true}
 
 # Server Port
 server.port=${PORT:8080}
@@ -109,6 +113,9 @@ app.consent.email-confirmation=${CONSENT_EMAIL_CONFIRMATION:true}
 # DEMO_PASSWORD additionally allows signing in as demo.parent@myslate.example.
 app.demo.enabled=${DEMO_DATA_ENABLED:false}
 app.demo.password=${DEMO_PASSWORD:}
+
+# Weekly note to parents who turned it on. Goes out from Sunday 5 pm to Tuesday 8 pm in this time zone.
+app.weekly-note.zone=${WEEKLY_NOTE_ZONE:Asia/Kolkata}
 
 # Family plan checkout. It is a labelled simulation: no card details are asked for and no money moves.
 app.family-plan.simulated-checkout=${SIMULATED_PAYMENTS_ENABLED:true}

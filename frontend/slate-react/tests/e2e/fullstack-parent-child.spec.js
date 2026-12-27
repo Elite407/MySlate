@@ -183,7 +183,13 @@ test.describe('Option B Full-Stack Parent -> Child E2E (no mocks)', () => {
     await expect(page.locator('.pr-skill-top', { hasText: /[1-9]\d* tr(y|ies)/ }).first()).toBeVisible();
 
     // Confirm real mastery rows exist for all 3 subjects via parent API (zero mocks).
-    const parentToken = await page.evaluate(() => localStorage.getItem('olp_token') || sessionStorage.getItem('olp_token'));
+    // The parent's token is never in storage. A reload brings the sign-in back through the cookie.
+    await page.reload();
+    await page.locator('.pr-nav').getByRole('button', { name: 'Progress' }).click();
+    const stored = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]));
+    expect(stored).not.toContain('olp_token');
+    expect(await page.evaluate(() => document.cookie)).not.toContain('myslate_sign_in');
+    const parentToken = await page.evaluate(async () => (await (await fetch('/api/auth/refresh', { method: 'POST' })).json()).token);
     const childrenRes = await request.get(`${BASE_URL}/api/parent/children`, {
       headers: { Authorization: `Bearer ${parentToken}` },
     });

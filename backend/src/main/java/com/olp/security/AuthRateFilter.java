@@ -31,6 +31,7 @@ public class AuthRateFilter extends OncePerRequestFilter {
                 || path.equals("/api/auth/google")
                 || path.equals("/api/auth/demo")
                 || path.equals("/api/auth/parent-consent/confirm")
+                || path.equals("/api/auth/weekly-note/stop")
                 || path.equals("/api/auth/password-reset/send-otp")
                 || path.equals("/api/auth/password-reset/request")
                 || path.equals("/api/auth/password-reset/confirm")

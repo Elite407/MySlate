@@ -46,6 +46,32 @@ export function speakText(text, rate = 0.86) {
   }
 }
 
+/** This device's voice for a home language such as "hi", if it has one. */
+export function findVoiceFor(language, voices) {
+  return (Array.isArray(voices) ? voices : []).find((v) => String(v.lang || '').toLowerCase().split(/[-_]/)[0] === language) || null;
+}
+
+const voiceFor = (language) => (canSpeak() ? findVoiceFor(language, Array.from(window.speechSynthesis.getVoices?.() || [])) : null);
+
+export const hasVoiceFor = (language) => Boolean(voiceFor(language));
+
+/** Says a home-language hint. With `after`, it waits for the English one to finish. Silent without the right voice. */
+export function speakInLanguage(text, language, rate = 0.86, { after = false } = {}) {
+  const voice = voiceFor(language);
+  if (!text || !voice) return false;
+  try {
+    if (!after) window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.voice = voice;
+    utter.lang = voice.lang;
+    utter.rate = rate;
+    window.speechSynthesis.speak(utter);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Whether questions read themselves out. The speaker button works either way. */
 export function isAutoReadOn() {
   try {

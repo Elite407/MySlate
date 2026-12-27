@@ -2220,3 +2220,59 @@ CREATE TABLE IF NOT EXISTS family_payments (
     CONSTRAINT chk_family_payments_amount   CHECK (amount >= 0),
     CONSTRAINT chk_family_payments_period   CHECK (period_end > period_start)
 );
+
+-- V29: the optional weekly note to parents. Off until the parent turns it on, because the email names the child.
+CREATE TABLE IF NOT EXISTS parent_weekly_note_settings (
+    parent_id  INTEGER     PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    enabled    BOOLEAN     NOT NULL DEFAULT FALSE,
+    stop_token VARCHAR(64) NOT NULL UNIQUE,
+    updated_at TIMESTAMP   NOT NULL DEFAULT NOW()
+);
+
+-- One row per note sent. The unique key is what stops a second email for the same week.
+CREATE TABLE IF NOT EXISTS parent_weekly_notes (
+    id         SERIAL    PRIMARY KEY,
+    parent_id  INTEGER   NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    week_start DATE      NOT NULL,
+    sent_at    TIMESTAMP NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_parent_weekly_notes_week UNIQUE (parent_id, week_start)
+);
+
+-- V30: the home language a child's hints are also given in. English only unless the parent chooses.
+ALTER TABLE child_profiles ADD COLUMN IF NOT EXISTS hint_language VARCHAR(2) NOT NULL DEFAULT 'en';
+ALTER TABLE child_profiles DROP CONSTRAINT IF EXISTS chk_child_profiles_hint_language;
+ALTER TABLE child_profiles ADD CONSTRAINT chk_child_profiles_hint_language CHECK (hint_language IN ('en', 'hi', 'gu'));
+
+-- V31: whether the parent has been emailed about a safety alert, so a failed email is tried again.
+-- Alerts from before this stay NULL and are never emailed.
+ALTER TABLE child_safety_events ADD COLUMN IF NOT EXISTS email_status VARCHAR(10);
+ALTER TABLE child_safety_events ADD COLUMN IF NOT EXISTS email_attempts INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE child_safety_events ADD COLUMN IF NOT EXISTS email_next_at TIMESTAMP;
+ALTER TABLE child_safety_events DROP CONSTRAINT IF EXISTS chk_child_safety_email_status;
+ALTER TABLE child_safety_events ADD CONSTRAINT chk_child_safety_email_status CHECK (email_status IN ('PENDING', 'SENT', 'SKIPPED', 'FAILED'));
+
+-- V32: sessions ended by signing out or resetting a password, so a restart or a second server still refuses them.
+-- Rows are only needed until the sign-in would have expired anyway.
+CREATE TABLE IF NOT EXISTS ended_sessions (
+    token_hash VARCHAR(64) PRIMARY KEY,
+    expires_at TIMESTAMPTZ NOT NULL
+);
+
+-- Every session of this user that started before ended_before is refused.
+CREATE TABLE IF NOT EXISTS session_cutoffs (
+    user_id      INTEGER     PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    ended_before TIMESTAMPTZ NOT NULL,
+    expires_at   TIMESTAMPTZ NOT NULL
+);
+
+-- V33: a parent's sign-in, renewed through an HttpOnly cookie instead of a long-lived token in browser storage.
+-- Only hashes are stored.
+CREATE TABLE IF NOT EXISTS sign_in_sessions (
+    id             UUID        PRIMARY KEY,
+    user_id        INTEGER     NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    secret_hash    VARCHAR(64) NOT NULL,
+    previous_hash  VARCHAR(64),
+    renewed_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at     TIMESTAMPTZ NOT NULL,
+    keep_signed_in BOOLEAN     NOT NULL DEFAULT TRUE
+);

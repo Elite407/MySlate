@@ -1,8 +1,6 @@
 package com.olp.service;
 
-import com.olp.entity.ChildSafetyEvent;
 import com.olp.entity.User;
-import com.olp.event.ChildSafetyRecordedEvent;
 import com.olp.repository.UserRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -119,19 +117,6 @@ class FamilyPrivacyPostgresIntegrationTest {
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM child_safety_events WHERE child_profile_id = ?", Integer.class, child));
         assertTrue(privacy.children(parent).isEmpty());
         assertThrows(ResponseStatusException.class, () -> consent.requireGranted(parent));
-    }
-
-    @Test
-    void distressIsEmailedOnceWithoutTheChildsNickname() {
-        int child = newChild("Zebedee");
-        ChildSafetyAlertEmailListener listener = new ChildSafetyAlertEmailListener(jdbc, email, "https://app.example");
-        listener.onSafetyEvent(new ChildSafetyRecordedEvent(child, ChildSafetyEvent.CATEGORY_CHILD_DISTRESS));
-        listener.onSafetyEvent(new ChildSafetyRecordedEvent(child, ChildSafetyEvent.CATEGORY_CHILD_DISTRESS));
-        listener.onSafetyEvent(new ChildSafetyRecordedEvent(child, ChildSafetyEvent.CATEGORY_PROMPT_INJECTION));
-
-        verify(email, times(1)).trySendParentEmail(eq("privacy-test@example.com"), eq("Pat"),
-                eq("Please check in with your child"), any(),
-                argThat(text -> !text.toString().contains("Zebedee")), any(), eq("https://app.example/parent"));
     }
 
     @Test

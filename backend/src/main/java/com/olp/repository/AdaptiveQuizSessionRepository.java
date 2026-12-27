@@ -10,6 +10,6 @@ import java.util.Optional;
 @Repository
 public interface AdaptiveQuizSessionRepository extends JpaRepository<AdaptiveQuizSession, Integer> {
 
-    @Query("SELECT s FROM AdaptiveQuizSession s WHERE s.id = :sessionId AND s.childProfile.id = :childId")
+    @Query("SELECT s FROM AdaptiveQuizSession s JOIN FETCH s.childProfile WHERE s.id = :sessionId AND s.childProfile.id = :childId")
     Optional<AdaptiveQuizSession> findByIdAndChildProfileId(@Param("sessionId") Integer sessionId, @Param("childId") Integer childId);
 }
