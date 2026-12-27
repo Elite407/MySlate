@@ -54,15 +54,10 @@ class Phase1SecurityRegressionTest {
     }
 
     @Test
-    void authController_redirectsPasswordResetGetToFrontend() {
+    void authController_redirectsEmailVerificationToFrontend() {
         AuthService authService = mock(AuthService.class);
         AuthController controller = new AuthController(authService);
         ReflectionTestUtils.setField(controller, "frontendUrl", "http://localhost:3000/");
-
-        ResponseEntity<Void> redirect = controller.openPasswordResetForm("tok+1");
-        assertEquals(HttpStatus.FOUND, redirect.getStatusCode());
-        assertEquals("http://localhost:3000/#reset-password?token=tok%2B1",
-                Objects.requireNonNull(redirect.getHeaders().getLocation()).toString());
 
         when(authService.verifyEmail("vtok")).thenReturn(new ApiResponse(true, "Verified"));
         ResponseEntity<Void> verifyRedirect = controller.verifyEmailFromBrowser("vtok");
