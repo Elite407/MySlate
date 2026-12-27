@@ -73,8 +73,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/auth/register").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/google", "/api/auth/demo", "/api/auth/refresh", "/api/auth/parent-consent/confirm", "/api/auth/weekly-note/stop").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/options").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/password-reset/**", "/api/auth/forgot-password", "/api/auth/reset-password").permitAll()
-                        .requestMatchers("/api/auth/password-reset/**", "/api/auth/forgot-password", "/api/auth/reset-password").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/password-reset/send-otp", "/api/auth/password-reset/reset").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/verify-email").permitAll()
 
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()

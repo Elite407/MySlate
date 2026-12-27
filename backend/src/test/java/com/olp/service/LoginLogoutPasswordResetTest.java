@@ -1,8 +1,6 @@
 package com.olp.service;
 
-import com.olp.dto.ForgotPasswordRequest;
 import com.olp.dto.LoginRequest;
-import com.olp.dto.ResetPasswordTokenRequest;
 import com.olp.entity.User;
 import com.olp.exception.AccountStatusException;
 import com.olp.exception.InvalidCredentialsException;
@@ -141,88 +139,4 @@ class LoginLogoutPasswordResetTest {
 
         assertTrue(tokenBlacklistService.isTokenBlacklisted("token123"));
     }
-
-    // =========================================================================
-    // 3. PASSWORD RESET TESTS
-    // =========================================================================
-
-    @Test
-    void testForgotPassword_GeneratesSingleUseTokenAndDispatchesEmail() {
-        ForgotPasswordRequest request = new ForgotPasswordRequest("jane@olp.com");
-        when(userRepository.findByEmail("jane@olp.com")).thenReturn(Optional.of(activeParent));
-        when(jwtUtil.generatePasswordResetToken(eq(10), anyLong())).thenReturn("reset.jwt.token.10");
-
-        Map<String, String> result = authService.forgotPassword(request);
-
-        assertNotNull(result);
-        assertFalse(result.toString().contains("reset.jwt.token.10"));
-        verify(emailService).sendPasswordResetLinkEmail(eq("jane@olp.com"), eq("Dr. Jane"), contains("reset.jwt.token.10"), eq(15));
-    }
-
-    @Test
-    void testForgotPassword_UserNotFound_ThrowsResourceNotFoundException() {
-        ForgotPasswordRequest request = new ForgotPasswordRequest("unknown@olp.com");
-        when(userRepository.findByEmail("unknown@olp.com")).thenReturn(Optional.empty());
-
-        assertThrows(ResourceNotFoundException.class, () -> authService.forgotPassword(request));
-        verify(jwtUtil, never()).generatePasswordResetToken(anyInt(), anyLong());
-    }
-
-    @Test
-    void testResetPasswordWithToken_Success_HashesNewPasswordAndInvalidatesAllUserSessions() {
-        String resetToken = "valid.reset.token";
-        ResetPasswordTokenRequest request = new ResetPasswordTokenRequest(resetToken, "BrandNewPassword123!", "BrandNewPassword123!");
-
-        when(jwtUtil.validatePasswordResetToken(resetToken)).thenReturn(true);
-        when(jwtUtil.getUserIdFromToken(resetToken)).thenReturn(10);
-        when(userRepository.findById(10)).thenReturn(Optional.of(activeParent));
-        when(passwordEncoder.encode("BrandNewPassword123!")).thenReturn("$2a$10$newlyHashedPassword");
-
-        Map<String, String> response = authService.resetPasswordWithToken(request);
-
-        assertNotNull(response);
-        assertTrue(response.get("message").contains("successfully reset"));
-        assertEquals("$2a$10$newlyHashedPassword", activeParent.getPasswordHash());
-        verify(userRepository).save(activeParent);
-
-        // Verify single-use token was blacklisted
-        assertTrue(tokenBlacklistService.isTokenBlacklisted(resetToken));
-
-        // Verify previous sessions for user 10 are revoked
-        Date oldTokenIssueTime = new Date(System.currentTimeMillis() - 5000);
-        assertTrue(tokenBlacklistService.isUserTokenRevoked(10, oldTokenIssueTime));
-    }
-
-    @Test
-    void testResetPasswordWithToken_MismatchedConfirmPassword_ThrowsIllegalArgument() {
-        String resetToken = "valid.reset.token";
-        ResetPasswordTokenRequest request = new ResetPasswordTokenRequest(resetToken, "NewPass12345!", "DifferentPass12345!");
-
-        when(jwtUtil.validatePasswordResetToken(resetToken)).thenReturn(true);
-
-        assertThrows(IllegalArgumentException.class, () -> authService.resetPasswordWithToken(request));
-        verify(userRepository, never()).save(any());
-    }
-
-    @Test
-    void testResetPasswordWithToken_AlreadyUsedToken_ThrowsInvalidCredentials() {
-        String resetToken = "consumed.reset.token";
-        tokenBlacklistService.blacklistToken(resetToken);
-
-        ResetPasswordTokenRequest request = new ResetPasswordTokenRequest(resetToken, "NewPass12345!", "NewPass12345!");
-        when(jwtUtil.validatePasswordResetToken(resetToken)).thenReturn(true);
-
-        InvalidCredentialsException ex = assertThrows(InvalidCredentialsException.class, () -> authService.resetPasswordWithToken(request));
-        assertTrue(ex.getMessage().contains("already been used"));
-    }
-
-    @Test
-    void testResetPasswordWithToken_InvalidOrExpiredToken_ThrowsInvalidCredentials() {
-        String resetToken = "expired.or.tampered.token";
-        ResetPasswordTokenRequest request = new ResetPasswordTokenRequest(resetToken, "NewPass12345!", "NewPass12345!");
-        when(jwtUtil.validatePasswordResetToken(resetToken)).thenReturn(false);
-
-        assertThrows(InvalidCredentialsException.class, () -> authService.resetPasswordWithToken(request));
-    }
 }
-

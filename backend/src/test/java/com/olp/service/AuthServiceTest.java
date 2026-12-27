@@ -190,40 +190,7 @@ class AuthServiceTest {
     }
 
     @Test
-    void forgotResetPasswordAndLogoutRequestBranches() {
-        User deleted = new User("Del", "del@olp.com", "pw", "student", "deleted");
-        when(userRepository.findByEmail("del@olp.com")).thenReturn(Optional.of(deleted));
-        assertThrows(AccountStatusException.class, () -> authService.forgotPassword(new ForgotPasswordRequest("del@olp.com")));
-
-        User active = new User("Ok", "ok@olp.com", "pw", "student", "active");
-        active.setId(15);
-        when(userRepository.findByEmail("ok@olp.com")).thenReturn(Optional.of(active));
-        when(jwtUtil.generatePasswordResetToken(15, 900_000L)).thenReturn("rst-tok");
-        authService.setPublicApiUrl("");
-
-        Map<String, String> fp = authService.forgotPassword(new ForgotPasswordRequest("OK@olp.com"));
-        assertFalse(fp.toString().contains("rst-tok"), "anyone can call this endpoint, so it must not reveal the link");
-        verify(emailService).sendPasswordResetLinkEmail("ok@olp.com", "Ok",
-                "http://localhost:8080/api/auth/password-reset/confirm?token=rst-tok", 15);
-
-        // Reset password invalidations & blacklist + userCache eviction
-        ResetPasswordTokenRequest resetReq = new ResetPasswordTokenRequest();
-        resetReq.setToken("rst-tok");
-        resetReq.setNewPassword("NewPass123!");
-        resetReq.setConfirmPassword("NewPass123!");
-
-        when(jwtUtil.validatePasswordResetToken("rst-tok")).thenReturn(true);
-        when(tokenBlacklistService.isTokenBlacklisted("rst-tok")).thenReturn(false);
-        when(jwtUtil.getUserIdFromToken("rst-tok")).thenReturn(15);
-        when(userRepository.findById(15)).thenReturn(Optional.of(active));
-        when(passwordEncoder.encode("NewPass123!")).thenReturn("newHash");
-
-        Map<String, String> resetRes = authService.resetPasswordWithToken(resetReq);
-        assertTrue(resetRes.get("message").contains("successfully reset"));
-        verify(userCache).invalidate(15);
-        verify(tokenBlacklistService).blacklistToken("rst-tok");
-        verify(tokenBlacklistService).revokeAllUserTokens(15);
-
+    void logoutRequestBranches() {
         // Logout request overload
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.addHeader("Authorization", "Bearer my-jwt");

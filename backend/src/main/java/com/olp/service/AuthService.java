@@ -46,9 +46,6 @@ public class AuthService {
     @Autowired(required = false)
     private com.olp.security.UserSecurityIdentityCache userCache;
 
-    @Value("${app.public-api-url:${PUBLIC_API_URL:http://localhost:8080}}")
-    private String publicApiUrl = "http://localhost:8080";
-
     @Value("${app.frontend-url:${FRONTEND_URL:http://localhost:3000}}")
     private String frontendUrl = "http://localhost:3000";
 
@@ -83,23 +80,8 @@ public class AuthService {
         return DigestUtils.md5DigestAsHex(email.getBytes(StandardCharsets.UTF_8));
     }
 
-    public void setPublicApiUrl(String publicApiUrl) {
-        this.publicApiUrl = publicApiUrl;
-    }
-
     public void setFrontendUrl(String frontendUrl) {
         this.frontendUrl = frontendUrl;
-    }
-
-    private String cleanBaseUrl(String url, String fallback) {
-        if (url == null || url.isBlank()) {
-            url = fallback;
-        }
-        url = url.trim();
-        while (url.endsWith("/")) {
-            url = url.substring(0, url.length() - 1);
-        }
-        return url;
     }
 
     /**
@@ -314,86 +296,6 @@ public class AuthService {
         } catch (InvalidCredentialsException ex) {
             return false;
         }
-    }
-
-    /**
-     * FR-I02: Request a password reset link sent to the user's email.
-     * Generates a single-use JWT reset token with 15-minute expiration.
-     */
-    public Map<String, String> forgotPassword(ForgotPasswordRequest request) {
-        String cleanEmail = request.getEmail().toLowerCase().trim();
-        User user = userRepository.findByEmail(cleanEmail)
-                .orElseThrow(() -> new ResourceNotFoundException("No account found with this email address"));
-
-        String status = user.getAccountStatus();
-        // ADM-033: Block soft-deleted accounts from password reset
-        if (user.isDeleted() || "deleted".equalsIgnoreCase(status)) {
-            throw new AccountStatusException("This account has been deleted");
-        } else if ("suspended".equalsIgnoreCase(status)) {
-            throw new AccountStatusException("Your account has been suspended. Please contact support");
-        } else if ("rejected".equalsIgnoreCase(status)) {
-            throw new AccountStatusException("This account is not active");
-        }
-
-        // Generate a single-use password reset token with 15-minute TTL
-        String resetToken = jwtUtil.generatePasswordResetToken(user.getId(), 15 * 60 * 1000L);
-        String resetLink = cleanBaseUrl(publicApiUrl, "http://localhost:8080") + "/api/auth/password-reset/confirm?token=" + resetToken;
-
-        if (emailService != null) {
-            emailService.sendPasswordResetLinkEmail(user.getEmail(), user.getName(), resetLink, 15);
-        }
-
-        // The link is a credential: it goes to the mailbox only, never into the response or the logs.
-        logger.info("[EMAIL DISPATCH] Password reset link requested for user id {}", user.getId());
-
-        return Map.of("message", "Password reset link sent to your registered email address.");
-    }
-
-    /**
-     * FR-I02: Confirm password reset using single-use token.
-     * Enforces single-use token validation, updates password with BCrypt,
-     * and invalidates all existing active sessions/tokens for this user.
-     */
-    @Transactional
-    public Map<String, String> resetPasswordWithToken(ResetPasswordTokenRequest request) {
-        String token = request.getToken();
-        if (token == null || !jwtUtil.validatePasswordResetToken(token)) {
-            throw new InvalidCredentialsException("Invalid or expired password reset token");
-        }
-
-        if (tokenBlacklistService != null && tokenBlacklistService.isTokenBlacklisted(token)) {
-            throw new InvalidCredentialsException("Password reset token has already been used");
-        }
-
-        if (request.getConfirmPassword() != null && !request.getNewPassword().equals(request.getConfirmPassword())) {
-            throw new IllegalArgumentException("New password and confirm password do not match");
-        }
-
-        if (request.getNewPassword().length() < 8) {
-            throw new IllegalArgumentException("Password must be at least 8 characters");
-        }
-
-        Integer userId = jwtUtil.getUserIdFromToken(token);
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
-
-        // Encode password with BCrypt
-        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
-        userRepository.save(user);
-        if (userCache != null) {
-            userCache.invalidate(user.getId());
-        }
-
-        // Mark single-use token as consumed
-        if (tokenBlacklistService != null) {
-            tokenBlacklistService.blacklistToken(token);
-            // Invalidate all existing tokens/sessions for this user
-            tokenBlacklistService.revokeAllUserTokens(user.getId());
-        }
-
-        logger.info("[Password Reset] Password reset successful for user id {}. Previous sessions invalidated.", user.getId());
-
-        return Map.of("message", "Password has been successfully reset. All previous sessions have been invalidated. Please log in with your new password.");
     }
 
     /**

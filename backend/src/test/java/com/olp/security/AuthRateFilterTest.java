@@ -48,10 +48,6 @@ class AuthRateFilterTest {
                 "/api/auth/register",
                 "/api/auth/google",
                 "/api/auth/password-reset/send-otp",
-                "/api/auth/password-reset/request",
-                "/api/auth/password-reset/confirm",
-                "/api/auth/forgot-password",
-                "/api/auth/reset-password",
                 "/api/auth/password-reset/reset"
         )) {
             MockHttpServletRequest req = new MockHttpServletRequest("POST", "/ctx" + path);

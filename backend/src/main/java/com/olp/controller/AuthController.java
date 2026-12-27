@@ -113,58 +113,6 @@ public class AuthController {
     }
 
     /**
-     * POST /api/auth/password-reset/request
-     * Public — request a single-use password reset link sent to email.
-     */
-    @PostMapping("/password-reset/request")
-    public ResponseEntity<Map<String, String>> requestPasswordReset(@Valid @RequestBody ForgotPasswordRequest request) {
-        Map<String, String> response = authService.forgotPassword(request);
-        return ResponseEntity.ok(response);
-    }
-
-    /**
-     * POST /api/auth/forgot-password
-     * Public — alias for password reset request.
-     */
-    @PostMapping("/forgot-password")
-    public ResponseEntity<Map<String, String>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
-        Map<String, String> response = authService.forgotPassword(request);
-        return ResponseEntity.ok(response);
-    }
-
-    /**
-     * GET /api/auth/password-reset/confirm?token=...
-     * Browser click from password reset email redirects to frontend reset-password form (BUG-13).
-     */
-    @GetMapping("/password-reset/confirm")
-    public ResponseEntity<Void> openPasswordResetForm(@RequestParam("token") String token) {
-        String encoded = URLEncoder.encode(token != null ? token : "", StandardCharsets.UTF_8);
-        return ResponseEntity.status(HttpStatus.FOUND)
-                .header(HttpHeaders.LOCATION, URI.create(cleanFrontendUrl() + "/#reset-password?token=" + encoded).toString())
-                .build();
-    }
-
-    /**
-     * POST /api/auth/password-reset/confirm
-     * Public — confirm password reset with single-use token and invalidate all previous sessions.
-     */
-    @PostMapping("/password-reset/confirm")
-    public ResponseEntity<Map<String, String>> confirmPasswordReset(@Valid @RequestBody ResetPasswordTokenRequest request) {
-        Map<String, String> response = authService.resetPasswordWithToken(request);
-        return ResponseEntity.ok(response);
-    }
-
-    /**
-     * POST /api/auth/reset-password
-     * Public — alias for password reset confirmation.
-     */
-    @PostMapping("/reset-password")
-    public ResponseEntity<Map<String, String>> resetPassword(@Valid @RequestBody ResetPasswordTokenRequest request) {
-        Map<String, String> response = authService.resetPasswordWithToken(request);
-        return ResponseEntity.ok(response);
-    }
-
-    /**
      * POST /api/auth/refresh
      * Public — swaps the sign-in cookie for a new short-lived access token.
      */

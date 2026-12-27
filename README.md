@@ -104,7 +104,7 @@ flowchart TD
 | Route | Audience | Key Features & Modules |
 | --- | --- | --- |
 | `/` | Public | Sunny Sky Studio landing page, how it helps, privacy/cost overview, one-click demo family |
-| `/signin`, `/signup`, `/verify-email`, `/reset-password` | Parents | Email/password auth, Google Sign-In, dependable password reset, OTP modal |
+| `/signin`, `/signup`, `/verify-email` | Parents | Email/password auth, Google Sign-In, emailed-code password reset, OTP modal |
 | `/consent/confirm`, `/privacy`, `/terms` | Parents / Public | Emailed parental consent confirmation, COPPA privacy policy, terms of service |
 | `/parent/*` | Parents (`ROLE_parent`) | Child profiles & PINs, **Strong vs. Practising Next** mastery summary, safety alert acknowledgement, [`ConsentPanel`](frontend/slate-react/src/components/parent/ConsentPanel.jsx), [`PrivacyPanel`](frontend/slate-react/src/components/parent/PrivacyPanel.jsx) (export/delete), [`PlanPanel`](frontend/slate-react/src/components/parent/PlanPanel.jsx) (simulated checkout & receipts), [`ParentGateModal`](frontend/slate-react/src/components/parent/ParentGateModal.jsx) |
 | `/slate/*` | Children (`CHILD_SESSION`) | Maths Studio ([`SlateStudio`](frontend/slate-react/src/components/slate/SlateStudio.jsx)): [`BaseTenBlocks`](frontend/slate-react/src/components/slate/BaseTenBlocks.jsx), [`NumberLineSlider`](frontend/slate-react/src/components/slate/NumberLineSlider.jsx), [`RegroupingCard`](frontend/slate-react/src/components/slate/RegroupingCard.jsx), streaks & stickers |
