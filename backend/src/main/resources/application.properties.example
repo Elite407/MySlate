@@ -83,6 +83,8 @@ app.auth.cache-max-capacity=${AUTH_CACHE_MAX_CAPACITY:10000}
 
 # Shared OTP request throttling
 spring.data.redis.url=${AUTH_REDIS_URL:redis://localhost:6379}
+# Redis only counts sign-in attempts here, so do not search for Redis repositories at start-up
+spring.data.redis.repositories.enabled=false
 app.auth.trusted-proxy=${AUTH_TRUSTED_PROXY:}
 
 # Python AI Microservice (Base URL without /synthesize + HMAC shared secret)

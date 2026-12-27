@@ -6,15 +6,16 @@ Budget contract: every attempt is given only the time remaining on the shared
 deadline, so the whole call (all keys, all models, all retries) finishes within
 `timeout_ms` plus a small scheduling margin. The Java callers allow 1000 ms connect
 + 4000 ms read, so the default budget here is 3500 ms.
+
+Importing google-genai is most of this service's start-up work, and most answers never need it. So the
+service starts without it: `load_sdk_in_background` fetches it once a worker is already answering.
 """
 
 import itertools
 import os
+import threading
 import time
 from typing import Dict, List, Optional
-from google import genai
-from google.genai import types
-from google.genai.errors import APIError
 
 
 DEFAULT_GEMINI_MODELS = [
@@ -28,6 +29,25 @@ DEFAULT_BUDGET_MS = 3500
 # An attempt with less than this left cannot realistically complete a Gemini round trip,
 # so it is skipped rather than started (starting it would overrun the deadline).
 MIN_ATTEMPT_MS = 800
+
+
+_sdk_loading: Optional[threading.Thread] = None
+_sdk_lock = threading.Lock()
+
+
+def _load_sdk() -> None:
+    from google import genai  # noqa: F401
+    from google.genai import errors, types  # noqa: F401
+
+
+def load_sdk_in_background() -> threading.Thread:
+    """Starts the import once per process, however many callers ask."""
+    global _sdk_loading
+    with _sdk_lock:
+        if _sdk_loading is None:
+            _sdk_loading = threading.Thread(target=_load_sdk, name="load-gemini-sdk", daemon=True)
+            _sdk_loading.start()
+        return _sdk_loading
 
 
 def resolve_configured_models(explicit_models: Optional[List[str]] = None) -> List[str]:
@@ -75,12 +95,14 @@ class GeminiKeyRotator:
     def _client_for(self, key: str) -> "genai.Client":
         client = self._clients.get(key)
         if client is None:
+            from google import genai
             client = genai.Client(api_key=key)
             self._clients[key] = client
         return client
 
     @staticmethod
-    def _request_config(remaining_ms: int) -> types.GenerateContentConfig:
+    def _request_config(remaining_ms: int):
+        from google.genai import types
         return types.GenerateContentConfig(
             http_options=types.HttpOptions(
                 timeout=remaining_ms,
@@ -104,6 +126,12 @@ class GeminiKeyRotator:
 
         model_list = resolve_configured_models(models)
         deadline = time.monotonic() + (self.timeout_ms / 1000.0)
+        # Just after a start the SDK may still be loading. Waiting for it counts against the same deadline.
+        loading = load_sdk_in_background()
+        loading.join(timeout=self.timeout_ms / 1000.0)
+        if loading.is_alive():
+            raise TimeoutError(f"The Gemini SDK was still loading after {self.timeout_ms}ms")
+        from google.genai.errors import APIError
         dead_keys: set = set()
         last_error: Optional[BaseException] = None
 
