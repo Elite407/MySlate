@@ -10,14 +10,11 @@ import com.olp.security.ChildPrincipal;
 import com.olp.service.MasteryService.Learner;
 import com.olp.service.MasteryService.SkillUpdate;
 import jakarta.persistence.EntityManagerFactory;
-import org.hibernate.engine.spi.SessionImplementor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.orm.jpa.EntityManagerHolder;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
@@ -192,7 +189,7 @@ public class AdaptiveQuizService {
         Marked marked = inTransaction(() -> mark(loadChildSession(principal, sessionId), req));
         if (marked.response() != null) return marked.response();
 
-        releaseConnection();
+        RequestConnection.release(entityManagerFactory);
         Mistake mistake = marked.mistake();
         LlmOrchestrationService.DiagnosticResult diag = diagnoseMistake(mistake.questionText(), req.getSubmittedAnswer(),
                 mistake.eval().getCorrectAnswer(), mistake.skillName(), mistake.ageBand(), mistake.knownNames());
@@ -647,19 +644,6 @@ public class AdaptiveQuizService {
 
     private <T> T inTransaction(Supplier<T> work) {
         return transactions == null ? work.get() : transactions.execute(status -> work.get());
-    }
-
-    /**
-     * Ending the transaction is not enough in a web request. Spring keeps one Hibernate session open for the whole
-     * request (open-in-view), and that session keeps its connection. This hands the connection back until the next
-     * query, and forgets what was loaded so that the next transaction sees what changed meanwhile.
-     */
-    private void releaseConnection() {
-        if (entityManagerFactory == null || TransactionSynchronizationManager.isActualTransactionActive()) return;
-        if (TransactionSynchronizationManager.getResource(entityManagerFactory) instanceof EntityManagerHolder open) {
-            open.getEntityManager().clear();
-            open.getEntityManager().unwrap(SessionImplementor.class).getJdbcCoordinator().getLogicalConnection().manualDisconnect();
-        }
     }
 
     private void recordSafetyEvent(AdaptiveQuizSession session, String category) {

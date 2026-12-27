@@ -8,6 +8,7 @@ import com.olp.repository.TwoFactorTokenRepository;
 import com.olp.repository.UserRepository;
 import com.olp.security.JwtUtil;
 import com.olp.security.UserSecurityIdentityCache;
+import jakarta.persistence.EntityManagerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,6 +51,7 @@ public class OtpAuthService {
     private UserSecurityIdentityCache userCache;
     private final TokenBlacklistService tokenBlacklistService;
     private TransactionTemplate transactions;
+    private EntityManagerFactory entityManagerFactory;
     private final SecureRandom secureRandom = new SecureRandom();
 
     @Autowired
@@ -80,6 +82,11 @@ public class OtpAuthService {
         this.transactions = new TransactionTemplate(manager);
     }
 
+    @Autowired(required = false)
+    public void setEntityManagerFactory(EntityManagerFactory entityManagerFactory) {
+        this.entityManagerFactory = entityManagerFactory;
+    }
+
     // =========================================================================
     // 1. PASSWORD RESET VIA EMAIL OTP
     // =========================================================================
@@ -105,6 +112,8 @@ public class OtpAuthService {
                 maskEmail(cleanEmail));
         ResetCode reset = inTransaction(() -> issueResetCode(cleanEmail));
         if (reset == null) return receipt;
+
+        RequestConnection.release(entityManagerFactory);
 
         try {
             emailService.sendOtpEmail(cleanEmail, reset.user().getName(), reset.code(), "Password Reset", OTP_EXPIRY_MINUTES);
