@@ -33,10 +33,6 @@ public class AuthRateFilter extends OncePerRequestFilter {
                 || path.equals("/api/auth/parent-consent/confirm")
                 || path.equals("/api/auth/weekly-note/stop")
                 || path.equals("/api/auth/password-reset/send-otp")
-                || path.equals("/api/auth/password-reset/request")
-                || path.equals("/api/auth/password-reset/confirm")
-                || path.equals("/api/auth/forgot-password")
-                || path.equals("/api/auth/reset-password")
                 || path.equals("/api/auth/password-reset/reset");
         return !"POST".equals(request.getMethod()) || !authOrOtpRoute;
     }

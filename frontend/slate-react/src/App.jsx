@@ -14,7 +14,7 @@ const InternalSkillsPage = lazy(() => import('./components/admin/InternalSkillsP
 
 /** Links in emails sent by the backend still use # addresses. */
 function resolveHashLink(hash) {
-  const match = /^#(signin|signup|verify-email|reset-password|dashboard)(?:[/?]|$)/.exec(hash || '');
+  const match = /^#(signin|signup|verify-email|dashboard)(?:[/?]|$)/.exec(hash || '');
   if (!match) return null;
   const query = hash.includes('?') ? `?${hash.split('?')[1]}` : '';
   return `/${match[1]}${query}`;
@@ -113,7 +113,6 @@ export default function App() {
 
       <Route path="/signin" element={signInPage('signin')} />
       <Route path="/verify-email" element={signInPage('verify-email')} />
-      <Route path="/reset-password" element={signInPage('reset-password')} />
       <Route path="/signup" element={signInPage('signup', 'signup')} />
       <Route path="/privacy" element={<PrivacyPage />} />
       <Route path="/terms" element={<TermsPage />} />

@@ -25,9 +25,6 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
   const [isLoading, setIsLoading] = useState(false);
   const [alertMessage, setAlertMessage] = useState(initialNotice ? { type: 'info', text: initialNotice } : null);
   const [resendCooldown, setResendCooldown] = useState(0);
-  const [resetToken, setResetToken] = useState('');
-  const [resetNewPassword, setResetNewPassword] = useState('');
-  const [resetConfirmPassword, setResetConfirmPassword] = useState('');
   const cooldownRef = useRef(null);
 
   useEffect(() => () => clearInterval(cooldownRef.current), []);
@@ -42,18 +39,14 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
     }), 1000);
   };
 
-  // Links from verification and password-reset emails land here, as a path or an older # address.
+  // Links from verification emails land here, as a path or an older # address.
   useEffect(() => {
     const { pathname, search, hash } = window.location;
     const isVerify = pathname === '/verify-email' || hash.startsWith('#verify-email');
-    const isReset = pathname === '/reset-password' || hash.startsWith('#reset-password');
-    if (!isVerify && !isReset) return;
+    if (!isVerify) return;
     const params = new URLSearchParams(search || (hash.includes('?') ? hash.split('?')[1] : ''));
     const token = params.get('token');
-    if (isReset) {
-      if (token) setResetToken(token);
-      else setAlertMessage({ type: 'error', text: 'This reset link is incomplete. Please ask for a new one.' });
-    } else if (params.get('verified') === '1') {
+    if (params.get('verified') === '1') {
       setAlertMessage({ type: 'pending_approval', text: params.get('message') || 'Your email is confirmed.' });
     } else if (params.get('verify_error')) {
       setAlertMessage({ type: 'error', text: params.get('verify_error') });
@@ -102,23 +95,8 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
   const withGoogle = (idToken) => run(async () => openSession((await authAPI.loginWithGoogle({ idToken, role: 'parent' })).data, true));
   const withDemo = () => run(async () => openSession((await authAPI.demo()).data, false));
 
-  const saveNewPassword = (e) => {
-    e.preventDefault();
-    if (resetNewPassword !== resetConfirmPassword) {
-      setAlertMessage({ type: 'error', text: 'Those two passwords don’t match.' });
-      return;
-    }
-    run(async () => {
-      const res = await authAPI.confirmPasswordReset({ token: resetToken, newPassword: resetNewPassword, confirmPassword: resetConfirmPassword });
-      setResetToken('');
-      setIsSignUp(false);
-      window.history.replaceState(null, '', '/signin');
-      setAlertMessage({ type: 'success', text: res.data?.message || 'Your password is changed. Please sign in.' });
-    });
-  };
-
   const switchMode = () => { setIsSignUp(!isSignUp); setAlertMessage(null); };
-  const title = resetToken ? 'Choose a new password' : isForgotPassword ? 'Reset your password' : isSignUp ? 'Create your family account' : 'Sign in';
+  const title = isForgotPassword ? 'Reset your password' : isSignUp ? 'Create your family account' : 'Sign in';
 
   return (
     <div className="au">
@@ -142,27 +120,13 @@ export default function SignInPage({ onNavigateHome, onNavigateDashboard, initia
             <div role={alertMessage.type === 'error' ? 'alert' : 'status'} className={`au-alert au-alert-${TONES[alertMessage.type] || 'info'}`}>{alertMessage.text}</div>
           )}
 
-          {resetToken && (
-            <form className="au-form" onSubmit={saveNewPassword}>
-              <div className="au-field">
-                <label htmlFor="au-new-pass">New password</label>
-                <input id="au-new-pass" className="au-input" type="password" required minLength={8} value={resetNewPassword} onChange={(e) => setResetNewPassword(e.target.value)} autoComplete="new-password" />
-              </div>
-              <div className="au-field">
-                <label htmlFor="au-confirm-pass">Type it again</label>
-                <input id="au-confirm-pass" className="au-input" type="password" required minLength={8} value={resetConfirmPassword} onChange={(e) => setResetConfirmPassword(e.target.value)} autoComplete="new-password" />
-              </div>
-              <button type="submit" disabled={isLoading} className="au-go">Save new password</button>
-            </form>
-          )}
-
-          {!resetToken && isForgotPassword && (
+          {isForgotPassword && (
             <OtpAuthModal email={email} onCancel={() => { setIsForgotPassword(false); setAlertMessage(null); }}
               onResetDone={(address) => { setEmail(address); setIsForgotPassword(false); setAlertMessage({ type: 'success', text: 'Your password is changed. Please sign in with the new one.' }); }}
               setAlertMessage={setAlertMessage} startCooldown={startCooldown} resendCooldown={resendCooldown} />
           )}
 
-          {!resetToken && !isForgotPassword && (
+          {!isForgotPassword && (
             <>
               {options.googleClientId && (
                 <>
