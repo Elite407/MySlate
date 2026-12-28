@@ -23,7 +23,8 @@ COPY src ./src
 RUN if [ ! -f src/main/resources/application.properties ]; then \
         cp src/main/resources/application.properties.example src/main/resources/application.properties; \
     fi
-RUN mvn package -DskipTests -B
+RUN mvn package -DskipTests -B \
+    && java -Djarmode=tools -jar target/backend-0.0.1-SNAPSHOT.jar extract --destination target/extracted
 
 # ============================================================
 # Stage 2 – RUNTIME
@@ -36,11 +37,21 @@ RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 
 WORKDIR /app
 
-# Copy only the fat JAR produced in the build stage
-COPY --from=builder /app/target/backend-0.0.1-SNAPSHOT.jar app.jar
+# Copy the application unpacked: libraries first, because they change less often
+COPY --from=builder /app/target/extracted/lib ./lib
+COPY --from=builder /app/target/extracted/backend-0.0.1-SNAPSHOT.jar app.jar
+
+# Start once without a database and keep the loaded classes in app.jsa (class data sharing), so a waking
+# server reads them instead of loading every class again. If this ever fails, the server still starts, only slower.
+RUN SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:1/none SPRING_DATASOURCE_USERNAME=none SPRING_DATASOURCE_PASSWORD=none \
+    java -XX:ArchiveClassesAtExit=app.jsa -XX:TieredStopAtLevel=1 -Dspring.context.exit=onRefresh \
+         -Dspring.flyway.enabled=false -Dspring.jpa.hibernate.ddl-auto=none \
+         -Dspring.jpa.properties.hibernate.boot.allow_jdbc_metadata_access=false \
+         -jar app.jar > /tmp/cds.log 2>&1 \
+    || { echo "WARNING: no class archive, start-up will be slow"; tail -20 /tmp/cds.log; }; rm -f /tmp/cds.log
 
 # Create writable uploads directory and change ownership to the non-root user
-RUN mkdir -p /app/uploads && chown -R appuser:appgroup /app/uploads app.jar
+RUN mkdir -p /app/uploads && chown -R appuser:appgroup /app/uploads
 
 USER appuser
 
@@ -63,5 +74,7 @@ ENV FRONTEND_URL=""
 ENV PUBLIC_API_URL=""
 
 # Run the application
-ENTRYPOINT ["java", "-jar", "app.jar"]
+# TieredStopAtLevel=1: compile quickly rather than perfectly. On a small share of one CPU, the second
+# compiler costs more at start-up than it gives back.
+ENTRYPOINT ["java", "-XX:TieredStopAtLevel=1", "-XX:SharedArchiveFile=app.jsa", "-jar", "app.jar"]
 

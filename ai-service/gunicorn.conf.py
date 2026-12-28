@@ -21,8 +21,19 @@ timeout = 30
 graceful_timeout = 20
 keepalive = 5
 
+# Load the app once and share it, instead of once per worker: half the start-up work.
+preload_app = True
+
 accesslog = "-"
 errorlog = "-"
+
+
+def post_worker_init(worker):
+    """The worker can answer now; fetch the slow Gemini SDK behind it, ready for the first mistake that needs it."""
+    from gemini_rotator import GeminiKeyRotator, load_sdk_in_background
+
+    if GeminiKeyRotator().is_configured():
+        load_sdk_in_background()
 
 
 def on_starting(server):

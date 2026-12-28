@@ -26,6 +26,7 @@ public class ParentController {
 
     private com.olp.service.ParentalConsentService consent;
     private com.olp.service.DemoFamilyService demo;
+    private com.olp.service.AiServiceWaker aiService;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setConsent(com.olp.service.ParentalConsentService consent) {
@@ -35,6 +36,11 @@ public class ParentController {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setDemo(com.olp.service.DemoFamilyService demo) {
         this.demo = demo;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAiService(com.olp.service.AiServiceWaker aiService) {
+        this.aiService = aiService;
     }
 
     private void refuseDemoChanges(User parent) {
@@ -79,6 +85,8 @@ public class ParentController {
                                                   @PathVariable Integer childId,
                                                   @RequestBody(required = false) ChildSessionRequest request) {
         requireConsent(parent);
-        return childProfileService.startChildSession(parent, childId, request != null ? request.pin() : null);
+        ChildSessionResponse session = childProfileService.startChildSession(parent, childId, request != null ? request.pin() : null);
+        if (aiService != null) aiService.wake(); // In the background: ready before the first mistake.
+        return session;
     }
 }

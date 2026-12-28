@@ -213,7 +213,7 @@ class TestGeminiBudget(unittest.TestCase):
 
     def test_clients_are_reused_across_attempts(self):
         rotator = GeminiKeyRotator(api_keys=["k1"], timeout_ms=1000)
-        with patch("gemini_rotator.genai.Client") as client_cls:
+        with patch("google.genai.Client") as client_cls:
             rotator._client_for("k1")
             rotator._client_for("k1")
         self.assertEqual(client_cls.call_count, 1)

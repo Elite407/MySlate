@@ -20,7 +20,8 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 
 COPY . .
-RUN chown -R appuser:appgroup /app
+# Compile now, so a waking container does not have to
+RUN python -m compileall -q . && chown -R appuser:appgroup /app
 
 USER appuser
 

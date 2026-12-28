@@ -27,11 +27,14 @@ from guardrails import (
 logger = logging.getLogger(__name__)
 
 TELEMETRY_REDIS_KEY = "myslate:ai:routing_telemetry"
+# Gemini was needed but gave nothing usable. Counted apart, so an outage cannot look like "solved by rules".
+LLM_FAILED = "LLM_FAILED"
 _TIER_FIELDS = {
     "TIER_0_DETERMINISTIC": "tier0Deterministic",
     "TIER_0_CACHE": "tier0Cache",
     "TIER_1_GEMINI": "tier1Gemini",
     "GUARDRAIL_BLOCKED": "guardrailBlocked",
+    LLM_FAILED: "llmFailed",
 }
 
 
@@ -53,6 +56,7 @@ class RoutingTelemetry:
         self.tier0_cache = 0
         self.tier1_gemini = 0
         self.guardrail_blocked = 0
+        self.llm_failed = 0
 
     def _get_redis(self) -> Any:
         if self._redis is not None:
@@ -100,6 +104,8 @@ class RoutingTelemetry:
                 self.tier1_gemini += 1
             elif tier == "GUARDRAIL_BLOCKED":
                 self.guardrail_blocked += 1
+            elif tier == LLM_FAILED:
+                self.llm_failed += 1
 
     def snapshot(self) -> Dict[str, Any]:
         client = self._get_redis()
@@ -120,6 +126,7 @@ class RoutingTelemetry:
                     "tier0Cache": t0_cache,
                     "tier1Gemini": t1_gem,
                     "guardrailBlocked": blocked,
+                    "llmFailed": int(raw.get("llmFailed", raw.get(b"llmFailed", 0)) or 0),
                     "localZeroLlmRatio": round(local_hits / denom, 4) if total else 1.0,
                 }
             except Exception as exc:
@@ -134,6 +141,7 @@ class RoutingTelemetry:
                 "tier0Cache": self.tier0_cache,
                 "tier1Gemini": self.tier1_gemini,
                 "guardrailBlocked": self.guardrail_blocked,
+                "llmFailed": self.llm_failed,
                 "localZeroLlmRatio": round(local_hits / denom, 4) if self.total_requests else 1.0,
             }
 
@@ -165,6 +173,21 @@ def _cache_put(key: Tuple[str, ...], value: Dict[str, Any]) -> None:
         _DIAGNOSIS_CACHE.move_to_end(key)
         while len(_DIAGNOSIS_CACHE) > _MAX_CACHE_SIZE:
             _DIAGNOSIS_CACHE.popitem(last=False)
+
+
+_ROTATOR_LOCK = Lock()
+_shared_rotator: Optional[GeminiKeyRotator] = None
+_shared_rotator_keys: Optional[Tuple[str, str]] = None
+
+
+def _default_rotator() -> GeminiKeyRotator:
+    """One rotator per process, so keys really take turns and connections to Gemini are reused."""
+    global _shared_rotator, _shared_rotator_keys
+    keys = (os.environ.get("GEMINI_API_KEYS", ""), os.environ.get("GEMINI_API_KEY", ""))
+    with _ROTATOR_LOCK:
+        if _shared_rotator is None or keys != _shared_rotator_keys:
+            _shared_rotator, _shared_rotator_keys = GeminiKeyRotator(), keys
+        return _shared_rotator
 
 
 def _child_safe_probe(probe: Dict[str, Any], age_band: str) -> Dict[str, Any]:
@@ -291,7 +314,8 @@ def diagnose_k3_mistake(
         return result
 
     # Tier 1 Gemini fallback ONLY for novel errors when configured
-    active_rotator = rotator or GeminiKeyRotator()
+    active_rotator = rotator or _default_rotator()
+    llm_failed = False
     if active_rotator.is_configured():
         # Egress boundary: every field that leaves the process is PII-scrubbed and delimiter-escaped.
         prompt_skill = prompt_safe(safe_skill, known_names, authored) or "Early Learning"
@@ -345,8 +369,11 @@ def diagnose_k3_mistake(
                 _cache_put(cache_key, result)
                 ROUTING_TELEMETRY.record("TIER_1_GEMINI")
                 return result
-        except Exception:
-            pass
+            logger.warning("Gemini gave no usable hint; using the general one")
+        except Exception as exc:
+            # The type only: a message could repeat the prompt, and so the child's words.
+            logger.warning("Gemini failed (%s); using the general hint", type(exc).__name__)
+        llm_failed = True
 
     # Safe deterministic fallback when LLM is disabled/unavailable
     fb = k3_rules.fallback(safe_sub, safe_skill)
@@ -367,6 +394,10 @@ def diagnose_k3_mistake(
         "tier": "TIER_0_DETERMINISTIC",
         "llmCalled": False,
     }
+    if llm_failed:
+        # Not cached: the next child with this mistake should get a real try.
+        ROUTING_TELEMETRY.record(LLM_FAILED)
+        return result
     _cache_put(cache_key, result)
     ROUTING_TELEMETRY.record("TIER_0_DETERMINISTIC")
     return result
