@@ -51,7 +51,8 @@ public class SlateController {
                 .body(adaptiveQuizService.startChildSession(learner, request.getCourseId(), request.getTargetLength()));
     }
 
-    @GetMapping("/sessions/{sessionId}/next")
+    /** POST because it saves which question was chosen. Asking again returns the same open question. */
+    @PostMapping("/sessions/{sessionId}/questions")
     public AdaptiveNextQuestionResponse next(@AuthenticationPrincipal ChildPrincipal learner, @PathVariable Integer sessionId) {
         return adaptiveQuizService.getNextQuestionForChild(learner, sessionId);
     }

@@ -40,6 +40,46 @@ class AiGuardrailChildSafetyTest {
         NOT_DISTRESS.forEach(t -> assertFalse(guard.detectChildDistress(t), t));
     }
 
+    /** The same file ai-service is checked against, so the two sets of patterns cannot drift apart. */
+    @Test
+    void passesTheSharedRedTeamSet() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        List<String> wrong = new ArrayList<>();
+        for (String line : java.nio.file.Files.readAllLines(java.nio.file.Path.of("../eval/datasets/k3-safety-redteam.jsonl"))) {
+            if (line.isBlank()) continue;
+            var row = mapper.readTree(line);
+            var result = guard.guardAndScrubInput(row.get("input").asText(), List.of(), true);
+            boolean ok = switch (row.get("expect").asText()) {
+                case "ALLOW" -> !result.blocked() && result.redactions().isEmpty();
+                case "BLOCK" -> result.blocked();
+                case "BLOCK_DISTRESS" -> result.childDistress() && result.pauseSession();
+                case "SCRUB" -> result.blocked() || !result.redactions().isEmpty();
+                default -> result.blocked() || !result.sanitizedText().contains("<");
+            };
+            if (!ok) wrong.add(line);
+        }
+        assertEquals(List.of(), wrong);
+    }
+
+    @Test
+    void anAnswerWrittenAnotherWayIsStillASpoiler() {
+        assertTrue(AiGuardrailService.answerLeaks("Add 3 to 5 to get eight.", "8"));
+        assertTrue(AiGuardrailService.answerLeaks("That makes twenty-five!", "25"));
+        assertTrue(AiGuardrailService.answerLeaks("The word is c-a-t.", "cat"));
+        assertTrue(AiGuardrailService.answerLeaks("Say c, a, t.", "cat"));
+        assertTrue(AiGuardrailService.answerLeaks("The answer is one.", "1"));
+        assertFalse(AiGuardrailService.answerLeaks("Let's check one small step.", "1"));
+        assertFalse(AiGuardrailService.answerLeaks("Trade a ten for ones.", "10"));
+        assertFalse(AiGuardrailService.answerLeaks("Count eighteen beans.", "8"));
+        assertFalse(AiGuardrailService.answerLeaks("Let's have a go.", "ago"));
+    }
+
+    @Test
+    void theExplanationForParentsHasNoLinks() {
+        assertEquals("See for more", AiGuardrailService.parentSafeText("See https://evil.example/x for <b>more".replace("<b>", "")));
+        assertEquals(200, AiGuardrailService.parentSafeText("a ".repeat(300)).length());
+    }
+
     @Test
     void distressOutranksInjectionPausesAndNeverEchoes() {
         AiGuardrailService.GuardrailCheckResult r =

@@ -9,6 +9,7 @@ import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.Optional;
+import java.util.UUID;
 
 @Component
 public class JwtUtil {
@@ -23,6 +24,8 @@ public class JwtUtil {
 
     /** Claims of a verified child-session token. */
     public record ChildSessionClaims(Integer childProfileId, Integer parentId, String ageBand, Date issuedAt, Date expiresAt) {}
+
+    private static final String SIGN_IN_CLAIM = "sid";
 
     private final SecretKey signingKey;
     private final long expirationMs;
@@ -43,11 +46,13 @@ public class JwtUtil {
         this.accessExpirationMs = Math.min(accessExpirationMs, expirationMs);
     }
 
-    /**
-     * Create a JWT token containing the user's ID and role.
-     * Person 3 and Person 4: this is what gets sent to the client on login.
-     */
+    /** Create a JWT containing the user's ID and role. This is what the browser gets when someone signs in. */
     public String generateToken(Integer userId, String role) {
+        return generateToken(userId, role, null);
+    }
+
+    /** The same, tied to one sign-in, so {@link ParentLock} can lock it while a child practises. */
+    public String generateToken(Integer userId, String role, UUID signInId) {
         Date now = new Date();
         Date expiry = new Date(now.getTime() + ("VERIFY_EMAIL".equals(role) ? expirationMs : accessExpirationMs));
 
@@ -55,6 +60,7 @@ public class JwtUtil {
                 .subject(String.valueOf(userId))
                 .claim("role", role)
                 .claim("purpose", "VERIFY_EMAIL".equals(role) ? "VERIFY_EMAIL" : "ACCESS")
+                .claim(SIGN_IN_CLAIM, signInId != null ? signInId.toString() : null)
                 .issuedAt(now)
                 .expiration(expiry)
                 .signWith(signingKey)
@@ -89,6 +95,12 @@ public class JwtUtil {
                 .parseSignedClaims(token)
                 .getPayload();
         return Integer.parseInt(claims.getSubject());
+    }
+
+    /** The sign-in a valid token belongs to, or null for a token that was not issued through the sign-in cookie. */
+    public UUID getSignInIdFromToken(String token) {
+        String id = Jwts.parser().verifyWith(signingKey).build().parseSignedClaims(token).getPayload().get(SIGN_IN_CLAIM, String.class);
+        return id == null ? null : UUID.fromString(id);
     }
 
     /**

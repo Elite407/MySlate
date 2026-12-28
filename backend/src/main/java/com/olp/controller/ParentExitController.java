@@ -4,7 +4,11 @@ import com.olp.entity.User;
 import com.olp.exception.AccountStatusException;
 import com.olp.exception.ResourceNotFoundException;
 import com.olp.repository.UserRepository;
+import com.olp.exception.TooManyOtpAttemptsException;
+import com.olp.security.AttemptLimiter;
+import com.olp.security.ParentLock;
 import com.olp.security.UserRoles;
+import com.olp.service.AuthService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -37,17 +41,30 @@ public class ParentExitController {
         this.passwordEncoder = passwordEncoder;
     }
 
-    private com.olp.service.AuthService authService;
+    private AuthService authService;
     private com.olp.service.DemoFamilyService demo;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setAuthService(com.olp.service.AuthService authService) {
+    public void setAuthService(AuthService authService) {
         this.authService = authService;
     }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setDemo(com.olp.service.DemoFamilyService demo) {
         this.demo = demo;
+    }
+
+    private AttemptLimiter attempts;
+    private ParentLock parentLock;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAttempts(AttemptLimiter attempts) {
+        this.attempts = attempts;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setParentLock(ParentLock parentLock) {
+        this.parentLock = parentLock;
     }
 
     /** Either the account password or a fresh Google sign-in for the same email address. */
@@ -60,7 +77,7 @@ public class ParentExitController {
     public record VerifyExitResponse(boolean verified) {}
 
     @PostMapping("/verify-exit")
-    @Transactional(readOnly = true)
+    @Transactional
     public ResponseEntity<VerifyExitResponse> verifyExit(@AuthenticationPrincipal User principal,
                                                          @RequestBody(required = false) VerifyExitRequest request) {
         if (principal == null || !UserRoles.PARENT.equals(principal.getRole())) {
@@ -80,12 +97,12 @@ public class ParentExitController {
         }
 
         if (demo != null && demo.isDemo(parent)) {
-            return ResponseEntity.ok(new VerifyExitResponse(true));
+            return unlocked();
         }
 
         if (request != null && request.googleIdToken() != null && !request.googleIdToken().isBlank()) {
             if (authService != null && authService.isGoogleAccountOf(parent, request.googleIdToken())) {
-                return ResponseEntity.ok(new VerifyExitResponse(true));
+                return unlocked();
             }
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "That Google account doesn't match this family. Please choose the one you signed in with.");
@@ -105,12 +122,23 @@ public class ParentExitController {
                     "Please enter your parent account password.");
         }
 
+        // The same limit as signing in, and shared with it: both guess the same password.
+        String account = AuthService.accountKey(parent.getEmail());
+        if (attempts != null && !attempts.allow(AuthService.PER_ACCOUNT, account)) {
+            throw new TooManyOtpAttemptsException("That’s too many tries. Please wait ten minutes, or use Google if you sign in that way.");
+        }
         if (!passwordEncoder.matches(password, storedHash)) {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
                     "That password doesn't match. If you signed in with Google and have not set a password, choose \"Sign out & re-authenticate\" below.");
         }
 
+        if (attempts != null) attempts.reset(AuthService.PER_ACCOUNT, account);
+        return unlocked();
+    }
+
+    private ResponseEntity<VerifyExitResponse> unlocked() {
+        if (parentLock != null) parentLock.unlock();
         return ResponseEntity.ok(new VerifyExitResponse(true));
     }
 }

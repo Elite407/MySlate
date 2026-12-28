@@ -14,6 +14,7 @@ import com.olp.repository.ChildProfileRepository;
 import com.olp.repository.SubtopicRepository;
 import com.olp.security.ChildPrincipal;
 import com.olp.service.MasteryService;
+import com.olp.service.ParentDashboardService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
@@ -48,8 +49,8 @@ class ParentDashboardControllerTest {
         childProfileRepository = mock(ChildProfileRepository.class);
         subtopicRepository = mock(SubtopicRepository.class);
         masteryService = mock(MasteryService.class);
-        controller = new ParentDashboardController(
-                childProfileRepository, subtopicRepository, masteryService);
+        controller = new ParentDashboardController(new ParentDashboardService(
+                childProfileRepository, subtopicRepository, masteryService));
         slateCourseController = new SlateCourseController(subtopicRepository);
 
         parent = new User("Pat Parent", "pat@family.test", "hash", "parent", "active");
@@ -114,6 +115,7 @@ class ParentDashboardControllerTest {
                         List.of("Strong grasp of Single-Digit Addition"),
                         List.of("Practicing next: Two-Digit Subtraction")));
         when(masteryService.shouldIsolateSubtopic(m2)).thenReturn(true);
+        when(masteryService.isStrong(m1)).thenReturn(true);
 
         ParentChildMasteryResponse res = controller.getChildMastery(parent, 100, null);
         assertEquals("Mia", res.nickname());

@@ -1034,6 +1034,11 @@ BEGIN
     END IF;
 END $$;
 
+-- V34: easy, medium and hard start at -2, -1 and 0. Only questions nobody has answered, so running this again changes nothing.
+UPDATE question_stats s
+SET elo_difficulty = CASE UPPER(TRIM(q.difficulty)) WHEN 'EASY' THEN -2 WHEN 'HARD' THEN 0 ELSE -1 END
+FROM questions q WHERE q.id = s.question_id AND s.times_served = 0;
+
 -- Demo family: one parent, three children and a few weeks of practice, so every screen has something to show.
 -- Rebuilt from scratch on each run, which also clears anything visitors changed. Touches only this account.
 -- Run by DemoFamilyService when DEMO_DATA_ENABLED=true, and mirrored at the end of db/03-seed.sql.
@@ -1076,26 +1081,26 @@ FROM (VALUES
     ('Mia',  'letter-tracing-pq',                 0.330,  8,  6, 0, 2, 4),
     ('Mia',  'cvc-spelling',                      0.270,  9,  7, 0, 3, 3),
     ('Mia',  'phonetic-spelling',                -0.300,  6,  2, 2, 0, 1),
-    ('Leo',  'counting-to-10',                    0.350,  9,  7, 0, 3, 1),
-    ('Leo',  'number-comparison',                -0.200,  5,  2, 1, 0, 1),
-    ('Leo',  'letter-sounds',                     0.280,  8,  6, 0, 2, 2),
-    ('Leo',  'letter-tracing-bd',                -0.350,  6,  2, 2, 0, 1),
-    ('Leo',  'single-digit-addition',            -0.100,  6,  3, 1, 0, 1),
-    ('Leo',  'cvc-short-vowels',                  0.050,  7,  4, 0, 1, 2),
-    ('Leo',  'letter-tracing-pq',                -0.250,  5,  2, 1, 0, 3),
-    ('Zara', 'two-digit-addition-regrouping',     0.880, 15, 14, 0, 7, 5),
-    ('Zara', 'multiplication-equal-groups',       0.420, 12,  9, 0, 3, 0),
-    ('Zara', 'subtraction-across-zero',          -0.180,  8,  4, 1, 0, 1),
-    ('Zara', 'vowel-teams',                       0.500, 11,  9, 0, 4, 2),
-    ('Zara', 'silent-e-spelling',                 0.300,  9,  7, 0, 2, 3),
-    ('Zara', 'single-digit-subtraction',          0.950, 14, 14, 0, 9, 12),
-    ('Zara', 'place-value-tens-ones',             0.780, 12, 11, 0, 6, 9),
-    ('Zara', 'two-digit-subtraction-regrouping',  0.400, 11,  8, 0, 3, 5),
-    ('Zara', 'division-equal-sharing',            0.100,  8,  5, 0, 1, 1),
-    ('Zara', 'arithmetic-word-problems',         -0.350,  7,  2, 2, 0, 0),
-    ('Zara', 'reading-fluency',                   0.350,  9,  7, 0, 3, 2),
-    ('Zara', 'digraphs-sh-th-ch',                 0.700, 10,  9, 0, 5, 8),
-    ('Zara', 'phonetic-spelling',                 0.220,  8,  6, 0, 2, 4)
+    ('Leo',  'counting-to-10',                   -0.250,  9,  7, 0, 3, 1),
+    ('Leo',  'number-comparison',                -0.800,  5,  2, 1, 0, 1),
+    ('Leo',  'letter-sounds',                    -0.320,  8,  6, 0, 2, 2),
+    ('Leo',  'letter-tracing-bd',                -0.950,  6,  2, 2, 0, 1),
+    ('Leo',  'single-digit-addition',            -0.700,  6,  3, 1, 0, 1),
+    ('Leo',  'cvc-short-vowels',                 -0.550,  7,  4, 0, 1, 2),
+    ('Leo',  'letter-tracing-pq',                -0.850,  5,  2, 1, 0, 3),
+    ('Zara', 'two-digit-addition-regrouping',1.280, 15, 14, 0, 7, 5),
+    ('Zara', 'multiplication-equal-groups',0.820, 12,  9, 0, 3, 0),
+    ('Zara', 'subtraction-across-zero',           0.220,  8,  4, 1, 0, 1),
+    ('Zara', 'vowel-teams',                       0.900, 11,  9, 0, 4, 2),
+    ('Zara', 'silent-e-spelling',                 0.700,  9,  7, 0, 2, 3),
+    ('Zara', 'single-digit-subtraction',          1.350, 14, 14, 0, 9, 12),
+    ('Zara', 'place-value-tens-ones',             1.180, 12, 11, 0, 6, 9),
+    ('Zara', 'two-digit-subtraction-regrouping',0.800, 11,  8, 0, 3, 5),
+    ('Zara', 'division-equal-sharing',            0.500,  8,  5, 0, 1, 1),
+    ('Zara', 'arithmetic-word-problems',          0.050,  7,  2, 2, 0, 0),
+    ('Zara', 'reading-fluency',                   0.750,  9,  7, 0, 3, 2),
+    ('Zara', 'digraphs-sh-th-ch',                 1.100, 10,  9, 0, 5, 8),
+    ('Zara', 'phonetic-spelling',                 0.620,  8,  6, 0, 2, 4)
 ) AS v(nickname, slug, theta, attempts, correct, misses, streak, days_ago)
 JOIN users u ON u.email = 'demo.parent@myslate.example'
 JOIN child_profiles c ON c.parent_id = u.id AND c.nickname = v.nickname

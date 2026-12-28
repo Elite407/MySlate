@@ -85,14 +85,14 @@ class RemediationLadder {
                 && diag.misconceptionTag().equals(skill.previousMisconceptionTag());
     }
 
-    /** 3.3: two considered correct answers in a row and θ above the exit band, which sits above the entry band. */
+    /** 3.3: two considered correct answers in a row, and the skill no longer counts as low for this child. */
     boolean exitCriterionMet(SkillUpdate skill, Integer responseSeconds, Double expectedSeconds) {
         if (skill == null) return false;
         boolean considered = responseSeconds == null || expectedSeconds == null
                 || responseSeconds >= tuning.getExitMinSpeedRatio() * expectedSeconds;
         return considered
                 && skill.consecutiveCorrect() >= tuning.getExitCorrectStreak()
-                && skill.theta() > tuning.getExitThetaThreshold();
+                && !skill.low();
     }
 
     private void enterLadder(AdaptiveQuizSession session, Integer subtopicId, String label) {

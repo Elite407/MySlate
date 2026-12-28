@@ -39,6 +39,8 @@ class FamilyPlanServiceTest {
         when(subscriptions.save(any())).thenAnswer(i -> row = i.getArgument(0));
         when(payments.save(any())).thenAnswer(i -> { receipts.add(0, i.getArgument(0)); return i.getArgument(0); });
         when(payments.findRecentByParentId(7)).thenAnswer(i -> List.copyOf(receipts));
+        when(subscriptions.findParentIdsDue(any())).thenAnswer(i -> row != null && row.isLive()
+                && !row.getCurrentPeriodEnd().isAfter(i.getArgument(0)) ? List.of(7) : List.of());
         plans = new FamilyPlanService(subscriptions, payments, users, true);
     }
 
@@ -113,15 +115,18 @@ class FamilyPlanServiceTest {
     }
 
     @Test
-    void timePassingRenewsEveryMissedMonthWhenThePlanIsNextOpened() {
+    void timePassingRenewsEveryMissedMonthButLookingNeverDoes() {
         plans.pay(parent, "TEST_UPI");
         row.setCurrentPeriodStart(LocalDateTime.now().minusMonths(3).minusDays(1));
         row.setCurrentPeriodEnd(LocalDateTime.now().minusMonths(2).minusDays(1));
+        plans.view(parent);
+        assertEquals(1, receipts.size(), "looking charges nothing");
+        plans.settleDuePlans();
         FamilySubscriptionResponse view = plans.view(parent);
         assertTrue(view.currentPeriodEnd().isAfter(LocalDateTime.now()));
         assertEquals(4, receipts.size());
-        plans.view(parent);
-        assertEquals(4, receipts.size(), "looking again charges nothing");
+        plans.settleDuePlans();
+        assertEquals(4, receipts.size(), "nothing is charged twice");
     }
 
     @Test
@@ -156,6 +161,7 @@ class FamilyPlanServiceTest {
         assertThrows(ResponseStatusException.class, () -> off.skipAhead(parent));
         row.setCurrentPeriodStart(LocalDateTime.now().minusMonths(2));
         row.setCurrentPeriodEnd(LocalDateTime.now().minusMonths(1));
+        off.settleDuePlans();
         assertFalse(off.view(parent).hasSubscription());
         assertThrows(ResponseStatusException.class, () -> off.pay(parent, "TEST_UPI"));
         assertEquals(1, receipts.size());

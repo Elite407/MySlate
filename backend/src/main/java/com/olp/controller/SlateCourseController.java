@@ -3,6 +3,7 @@ package com.olp.controller;
 import com.olp.dto.ParentCourseDto;
 import com.olp.repository.SubtopicRepository;
 import com.olp.security.ChildPrincipal;
+import com.olp.service.ParentDashboardService;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +30,6 @@ public class SlateCourseController {
         if (learner == null) {
             throw new AccessDeniedException("A child learning session is required");
         }
-        return ParentDashboardController.buildCourseList(subtopicRepository);
+        return ParentDashboardService.buildCourseList(subtopicRepository);
     }
 }

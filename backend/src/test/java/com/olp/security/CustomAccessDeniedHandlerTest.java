@@ -57,4 +57,11 @@ class CustomAccessDeniedHandlerTest {
         JsonNode json = objectMapper.readTree(response.getContentAsString());
         assertEquals("Access denied: insufficient permissions to access this resource", json.get("message").asText());
     }
+
+    @Test
+    void datesAreTextAsInEveryOtherError() throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        new CustomAccessDeniedHandler().handle(new MockHttpServletRequest(), response, new AccessDeniedException("no"));
+        assertTrue(response.getContentAsString().matches(".*\"timestamp\":\"\\d{4}-\\d{2}-\\d{2}T.*"), response.getContentAsString());
+    }
 }

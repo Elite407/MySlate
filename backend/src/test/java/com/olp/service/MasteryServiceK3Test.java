@@ -264,4 +264,52 @@ class MasteryServiceK3Test {
         assertEquals(first, masteryService.rankForPractice(child, List.of(items.get(3), items.get(1), items.get(0), items.get(2))));
         assertEquals(items, masteryService.rankForPractice(null, items), "no child: leave the order alone");
     }
+
+    /** One new child per age, from the first answer on: the same answers must read the same at every age. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(AgeBand.class)
+    void theBordersAreFairAtEveryAge(AgeBand age) {
+        child.setAgeBand(age.code());
+        addition.setBand(age.code());
+        question.setDifficulty(age == AgeBand.AGE_4_5 ? "EASY" : "MEDIUM"); // What the selector would pick for them.
+
+        startAgain();
+        answer(false);
+        assertFalse(masteryService.isStrong(row), "one wrong answer is not strong");
+        startAgain();
+        answer(true);
+        answer(true);
+        assertFalse(masteryService.shouldIsolateSubtopic(row), "two right answers never need extra practice");
+        assertFalse(masteryService.isStrong(row), "two answers are too few to call it strong");
+        answer(true);
+        answer(true);
+        assertTrue(masteryService.isStrong(row), "four right answers in a row are strong");
+
+        startAgain();
+        answer(false);
+        assertTrue(answer(false).low(), "two careful misses need extra practice");
+        assertTrue(masteryService.shouldIsolateSubtopic(row));
+        answer(true);
+        assertFalse(answer(true).low(), "two right answers end it again");
+    }
+
+    private void startAgain() {
+        row.setTheta(BigDecimal.valueOf(masteryService.initialTheta(learner, addition)));
+        row.setAttempts(0);
+        stats.setEloDifficulty(BigDecimal.valueOf(MasteryService.difficultyPrior(question.getDifficulty())));
+    }
+
+    private SkillUpdate answer(boolean right) {
+        return masteryService.recordOutcome(learner, question, right ? BigDecimal.ONE : BigDecimal.ZERO, 10,
+                AttemptEvidence.CAREFUL, null).get(300);
+    }
+
+    @Test
+    void oneLongPauseDoesNotSpoilTheQuestionForEveryone() {
+        for (int i = 0; i < 4; i++) masteryService.recordOutcome(learner, question, BigDecimal.ONE, 10, AttemptEvidence.CAREFUL, null);
+        masteryService.recordOutcome(learner, question, BigDecimal.ONE, 3000, AttemptEvidence.FATIGUE, null);
+        assertEquals(new BigDecimal("14.00"), stats.getAvgSeconds());
+        assertEquals(AttemptEvidence.CAREFUL, AttemptEvidence.classify(8, stats.getAvgSeconds().doubleValue(), false, null,
+                masteryService.tuning()), "a real mistake is still taken seriously");
+    }
 }

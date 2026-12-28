@@ -41,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @EnabledIfEnvironmentVariable(named = "SPRING_DATASOURCE_URL", matches = "jdbc:postgresql:.*")
 @Import({AdaptiveQuizService.class, MasteryService.class, AutoGradingService.class, AiGuardrailService.class,
         K3TuningProperties.class, ObjectMapper.class, SlateReadingController.class, SlateWritingController.class,
-        SlateCourseController.class, ParentDashboardController.class})
+        SlateCourseController.class, ParentDashboardController.class, ParentDashboardService.class})
 class PracticeQueryCountPostgresIntegrationTest {
 
     @Autowired private AdaptiveQuizService quiz;

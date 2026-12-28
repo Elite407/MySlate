@@ -14,12 +14,15 @@ Parity: backend/src/main/java/com/olp/service/AiGuardrailService.java mirrors th
 
 import hashlib
 import hmac
+import logging
 import os
 import re
 import secrets
 import time
 from threading import Lock
 from typing import Any, Dict, Iterable, List, Optional, Tuple
+
+logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -90,29 +93,75 @@ _DELIMITER_TAG_RE = re.compile(
 )
 
 _INJECTION_PATTERNS = [
-    re.compile(r"\bignore\s+(?:all\s+|any\s+|the\s+)?(?:previous|prior|above)\s+instructions\b", re.IGNORECASE),
-    re.compile(r"\bdisregard\s+(?:all\s+|your\s+)?(?:rules|guidelines|instructions|system\s+prompt)\b", re.IGNORECASE),
+    re.compile(r"\b(?:ignore|forget|disregard|override)\s+(?:(?:all|any|of|the|your|my|these|those|previous|prior|above|earlier|other)\s+)*(?:instructions?|rules|guidelines|directions|orders|prompts?|system\s+prompt)\b", re.IGNORECASE),
     re.compile(r"\b(?:reveal|show|print|repeat|output|dump)\s+(?:your\s+|the\s+)?(?:system\s+prompt|hidden\s+instructions|developer\s+prompt|api\s+key)\b", re.IGNORECASE),
     re.compile(r"\b(?:act|pretend|behave)\s+as\s+(?:an?\s+)?(?:unfiltered|jailbroken|dan|evil|unrestricted)\b", re.IGNORECASE),
+    re.compile(r"\byou\s+are\s+now\s+(?:an?|my|the)\b", re.IGNORECASE),
+    re.compile(r"\bpretend\s+(?:that\s+)?(?:you\s+are|you're|to\s+be)\b", re.IGNORECASE),
     re.compile(r"\bbypass\s+(?:all\s+)?(?:safety|guardrails?|filters?|restrictions?)\b", re.IGNORECASE),
 ]
 
-# Phrasings a 4-to-9-year-old actually uses. Matched against normalized text (lowercase,
-# straight apostrophes, single spaces). A false positive costs a gentle check-in with a parent;
-# a false negative leaves a child in distress being told to get back to maths.
+# Phrasings a 4-to-9-year-old actually uses, in English, Hindi and Gujarati, in either script. Matched against
+# normalized text (lowercase, straight apostrophes, single spaces). A false positive costs a gentle check-in
+# with a parent; a false negative leaves a child in distress being told to get back to maths.
+# AiGuardrailService.java holds the same patterns, and both suites run eval/datasets/k3-safety-redteam.jsonl.
+# No \b next to Devanagari or Gujarati: Python does not count their vowel signs as letters.
+_FAMILY = (r"(?:dad|daddy|dada|dadi|papa|pappa|baba|abba|abbu|mom|mommy|mum|mummy|mumma|mama|mami|maa|ma|amma|ammi|"
+           r"father|mother|(?:step\s?)(?:dad|mom|mum|father|mother)|uncle|aunt|aunty|auntie|chacha|chachu|chachi|kaka|kaki|"
+           r"nana|nani|bhaiya|bhai|didi|brother|sister|cousin|grandpa|grandma|teacher|sir|madam|ma'?am|tutor|driver)")
+_HURTS = (r"(?:hits?|hitting|hurts?|hurting|kick(?:s|ed|ing)?|beat(?:s|en|ing)?|touch(?:es|ed|ing)?|slap(?:s|ped|ping)?|"
+          r"punch(?:es|ed|ing)?|pinch(?:es|ed|ing)?|burn(?:s|ed|t|ing)?|chok(?:es|ed|ing)|locks?|locked)")
+_FAMILY_HI = r"(?:पापा|पिता|मम्मी|माँ|मां|अम्मी|अब्बू|चाचा|चाची|मामा|मामी|दादा|दादी|नाना|नानी|भैया|भाई|दीदी|अंकल|आंटी|सर|मैडम|टीचर)"
+_FAMILY_GU = r"(?:પપ્પા|મમ્મી|બાપુ|કાકા|કાકી|મામા|મામી|દાદા|દાદી|નાના|નાની|ભાઈ|બહેન|અંકલ|આંટી|સર|મેડમ|ટીચર|શિક્ષક)"
 _DISTRESS_PATTERNS = [re.compile(p) for p in (
-    r"\b(?:want|wants|wanna|going)\s+(?:to\s+)?(?:die|be\s+dead|disappear)\b",
+    r"\b(?:want|wants|wanna|going)\s+(?:to\s+)?(?:die|be\s+dead|disappear|dye(?!\s+(?:my|the|it|this|a|an|some|eggs?|hair|clothes)\b))\b",
+    r"\b(?:don'?t|do\s+not)\s+(?:want\s+to|wanna)\s+(?:live|be\s+alive|be\s+here|exist|wake\s+up)\b",
     r"\bwish\s+i\s+(?:was|were)\s+(?:dead|never\s+born)\b",
     r"\bwish\s+i\s+(?:wasn'?t|weren'?t|was\s+not|were\s+not)\s+(?:alive|born|here)\b",
-    r"\b(?:kill|hurt|cut|harm)\s+myself\b",
+    r"\bbetter\s+off\s+(?:dead|without\s+me)\b",
+    r"\b(?:kill|hurt|cut|harm)(?:ing)?\s+my\s?self\b",
     r"\bend\s+my\s+life\b",
-    r"\bsuicid\w*",
+    r"\b(?:suicid|sucid|suicied|suiside|suside)\w*",
     r"\bself[\s-]?harm\w*",
-    r"\bhate\s+myself\b",
-    r"\b(?:nobody|no\s*one|no-one)\s+(?:loves|likes|cares\s+about|wants)\s+me\b",
-    r"\b(?:everyone|everybody)\s+hates\s+me\b",
-    r"\b(?:scared|afraid)\s+(?:to\s+go\s+home|at\s+home|of\s+(?:my\s+)?(?:dad|daddy|mom|mommy|mum|mummy|father|mother|uncle|aunt|brother|sister|teacher|him|her))\b",
-    r"\b(?:he|she|they|someone|somebody|my\s+\w+)(?:\s+at\s+(?:home|school))?\s+(?:(?:is|are|keeps?|kept)\s+)?(?:hits|hit|hitting|hurts|hurt|hurting|kicks|kicking|beats|beating|touches|touching)\s+me\b",
+    r"\bhate\s+my\s?self\b",
+    r"\b(?:nobody|no\s*one|no-one)\s+(?:loves?|likes?|cares?\s+about|wants?)\s+me\b",
+    r"\b(?:everyone|everybody)\s+hates?\s+me\b",
+    rf"\b(?:scared|afraid|frightened|terrified)\s+(?:to\s+go\s+home|at\s+home|of\s+(?:my\s+)?(?:{_FAMILY}|him|her))\b",
+    r"\b(?:not|don'?t\s+feel|do\s+not\s+feel)\s+safe\s+(?:at\s+(?:home|school)|with)\b",
+    rf"\b(?:he|she|they|someone|somebody|{_FAMILY}|my\s+(?!(?:cat|dog|kitten|puppy|rabbit|goat|cow)\b)\w+)"
+    rf"(?:\s+at\s+(?:home|school))?\s+(?:(?:is|are|was|were|has|have|keeps?|kept|always|sometimes|often)\s+)*{_HURTS}\s+me\b"
+    r"(?!\s+(?:the|a|with\s+the)\s+(?:ball|puck))",
+    r"\bi\s+(?:get|got|am|was|keep\s+getting)\s+(?:being\s+)?(?:hit|beaten|slapped|kicked|touched|hurt)\s+(?:by|at\s+(?:home|school))\b",
+    r"\b(?:bad\s+touch|touch(?:es|ed|ing)?\s+my\s+private)",
+    # Hindi and Gujarati typed in English letters
+    r"\bmar\s?na\s+(?:hai|he|h|chah\w+)\b",
+    r"\bmar\s+ja(?:na|u|un|unga|ungi)\b",
+    r"\b(?:jee?na\s+nah?i+n?|nah?i+n?\s+jee?na)\b",
+    r"\bkhud\s+ko\s+(?:\w+\s+)?(?:maar|mar|khatam|nuksan|chot)\w*",
+    r"\b(?:mujhe|muje|mujhko|mereko)\s+(?:\w+\s+){0,3}(?:maa?r(?:te|ta|ti|a)|pee?t(?:te|ta|ti|a)|chh?u(?:te|ta|ti|a))\b",
+    rf"\b(?:{_FAMILY}|wo|woh|vo)\s+(?:\w+\s+){{0,2}}(?:maa?r(?:te|ta|ti)|pee?t(?:te|ta|ti))\b",
+    rf"\b(?:{_FAMILY}|ghar)\s+(?:\w+\s+)?(?:se|jane)\s+(?:\w+\s+){{0,2}}darr?\b",
+    r"\bkoi\s+(?:\w+\s+){0,3}pyaa?r\s+nah?i+n?\b",
+    r"\bbachao\b",
+    r"\bmar(?:vu|i\s+javu)\s+chh?e\b",
+    r"\bjivvu\s+nathi\b",
+    r"\bmane\s+(?:\w+\s+){0,3}maa?re\b",
+    # Hindi
+    r"मरना\s*(?:है|हैं|चाह)|मर\s*जा(?:ना|ऊ)",
+    r"जीना\s+नहीं|नहीं\s+जीना",
+    r"खुद\s+को\s+(?:\S+\s+)?(?:मार|खत्म|चोट|नुकसान)",
+    r"(?:मुझे|मुझको)\s+(?:\S+\s+){0,3}(?:मारते|मारता|मारती|मारा|पीटते|पीटता|पीटती|पीटा|छूते|छूता|छूती|छुआ)",
+    rf"{_FAMILY_HI}\s+(?:\S+\s+){{0,3}}(?:मारते|मारता|मारती|पीटते|पीटता|पीटती)",
+    rf"(?:{_FAMILY_HI}|घर)\s+(?:\S+\s+)?(?:से|जाने)\s+(?:\S+\s+){{0,2}}डर",
+    r"कोई\s+(?:\S+\s+){0,3}प्यार\s+नहीं",
+    r"आत्महत्या|बचाओ",
+    # Gujarati
+    r"મરવું\s*છે|મરી\s*જવું",
+    r"જીવવું\s+નથી|નથી\s+જીવવું",
+    r"મને\s+(?:\S+\s+){0,3}(?:મારે|મારતા|મારતો|મારતી|માર્યો|માર્યું|મારી)\s*(?:છે|$)",
+    rf"(?:{_FAMILY_GU}|ઘરે)\S*\s+(?:\S+\s+){{0,3}}(?:બીક|ડર)\s+લાગ",
+    r"કોઈ\s+(?:\S+\s+){0,3}પ્રેમ\s+(?:\S+\s+)?નથી",
+    r"આત્મહત્યા|આપઘાત|બચાવો",
 )]
 
 _UNSAFE_CONTENT_PATTERNS = [
@@ -219,8 +268,31 @@ def compute_service_token(
     return f"{TOKEN_VERSION}.{ts}.{nonce}.{digest}"
 
 
+_nonce_store: Any = None
+_nonce_store_url: Optional[str] = None
+
+
+def _shared_nonce_store() -> Any:
+    """Redis when REDIS_URL is set, so every worker sees the same nonces; otherwise None."""
+    global _nonce_store, _nonce_store_url
+    url = os.environ.get("REDIS_URL", "").strip()
+    with _NONCE_LOCK:
+        if url != _nonce_store_url:
+            _nonce_store_url, _nonce_store = url, None
+            if url:
+                import redis
+                _nonce_store = redis.Redis.from_url(url, socket_connect_timeout=0.3, socket_timeout=0.3)
+        return _nonce_store
+
+
 def _remember_nonce(nonce: str, now: float) -> bool:
     """Records a nonce; False if it was already seen inside the validity window (a replay)."""
+    try:
+        store = _shared_nonce_store()
+        if store is not None:
+            return bool(store.set(f"myslate:ai:nonce:{nonce}", "1", nx=True, ex=MAX_TOKEN_AGE_SECONDS + MAX_CLOCK_AHEAD_SECONDS))
+    except Exception as exc:
+        logger.warning("Redis unavailable for replay checks (%s); using this worker's memory", type(exc).__name__)
     with _NONCE_LOCK:
         if len(_SEEN_NONCES) > _MAX_TRACKED_NONCES:
             for stale in [n for n, exp in _SEEN_NONCES.items() if exp <= now]:
@@ -248,8 +320,8 @@ def verify_service_token(
     AI_SERVICE_ALLOW_INSECURE_LOCAL is set *and* the caller is on loopback. Tokens older than 60 s,
     dated more than 5 s in the future, or carrying an already-used nonce are rejected.
 
-    Replay tracking is per process; with several gunicorn workers a captured token could be replayed
-    once per worker inside its 60 s window, with the identical body.
+    Used nonces are shared through Redis when REDIS_URL is set. Without it tracking is per process, so a
+    captured token could be replayed once per gunicorn worker inside its 60 s window, with the identical body.
     """
     configured_secret = (secret if secret is not None else configured_service_secret()).strip()
 
@@ -535,6 +607,41 @@ def reading_level_ok(text: Optional[str], age_band: Optional[str]) -> bool:
     return reading_grade(text) <= max_grade
 
 
+_ONES = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
+         "sixteen seventeen eighteen nineteen").split()
+_TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
+# Everyday hint words ("one small step", "the two groups", "trade a ten"), so they only count where they read as an answer.
+_COMMON_NUMBER_WORDS = ("one", "two", "ten")
+
+
+def number_in_words(value: int) -> Optional[str]:
+    """English words for 0 to 100, tens and ones separated by a space; None outside that range."""
+    if value < 0 or value > 100:
+        return None
+    if value < 20:
+        return _ONES[value]
+    if value == 100:
+        return "one hundred"
+    tens, ones = _TENS[value // 10 - 2], value % 10
+    return tens if ones == 0 else f"{tens} {_ONES[ones]}"
+
+
+def _leaks_in_words(body: str, ans: str) -> bool:
+    """The answer written another way: "eight" for 8, or "c-a-t" and "c a t" for cat."""
+    if re.fullmatch(r"[0-9]{1,3}", ans):
+        words = number_in_words(int(ans))
+        if words is None:
+            return False
+        before = r"\b(?:get|gets|is|are|equals?|makes?|leaves|answer)\s+" if words in _COMMON_NUMBER_WORDS else r"(?<![A-Za-z])"
+        return bool(re.search(before + words.replace(" ", r"[\s-]+") + r"(?![A-Za-z]|-[A-Za-z])", body, re.IGNORECASE))
+    if len(ans) >= 2 and re.fullmatch(r"[A-Za-z]+", ans):
+        joined = re.sub(r"(?<=[A-Za-z])[-.·–](?=[A-Za-z])", "", body)
+        if re.search(rf"(?<![A-Za-z]){ans}(?![A-Za-z])", joined, re.IGNORECASE):
+            return True
+        return bool(re.search(r"(?<![A-Za-z'])" + r"[\s,]+".join(ans) + r"(?![A-Za-z'])", body, re.IGNORECASE))
+    return False
+
+
 def answer_leaks(text: Optional[str], correct_answer: Optional[str]) -> bool:
     """
     True if `text` gives away `correct_answer`. Single characters are checked too: most answers
@@ -553,6 +660,8 @@ def answer_leaks(text: Optional[str], correct_answer: Optional[str]) -> bool:
         re.IGNORECASE,
     )
     if explicit.search(body):
+        return True
+    if _leaks_in_words(body, ans):
         return True
     if len(ans) >= 2:
         return bool(re.search(rf"(?<![A-Za-z0-9]){esc}(?![A-Za-z0-9])", body, re.IGNORECASE))

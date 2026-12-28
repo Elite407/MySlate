@@ -167,7 +167,7 @@ public class LlmOrchestrationService {
                         false,
                         null,
                         body.path("misconceptionTag").asText("CONCEPT_PRACTICE_NEEDED"),
-                        body.path("whyItHappened").asText(""),
+                        AiGuardrailService.parentSafeText(body.path("whyItHappened").asText("")),
                         microSkill,
                         safeHint,
                         tier,

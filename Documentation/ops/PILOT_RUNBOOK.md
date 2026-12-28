@@ -78,7 +78,7 @@ python ops/post_deploy_smoke.py `
 ```
 Verify all 4 checks print `[OK]`:
 1. Backend `GET /actuator/health` -> `200 UP`.
-2. AI `GET /health` -> `200`, **`telemetryStore=redis`** (not `memory`), `workers=2`.
+2. AI `GET /health` -> `200`, **`telemetryStore=redis`** (not `memory`). Counters are on `/metrics/routing`, which needs a token.
 3. Unsigned `POST /adaptive/diagnose-mistake` -> **`401`** (fails closed).
 4. Signed v2 HMAC `POST /adaptive/diagnose-mistake` (`42 - 17 -> 35`) -> `200`, valid `tier` and `misconceptionTag`.
 
@@ -143,7 +143,8 @@ All constants live in [K3TuningProperties.java](../../backend/src/main/java/com/
 | `repeat-misconception-confidence` | `0.90` | Confidence threshold for repeating a diagnosed misconception focus. |
 | `exit-correct-streak` | `2` | Consecutive careful correct answers required to exit isolation (prevents lucky 1-correct exit). |
 | `exit-min-speed-ratio` | `0.4` | Minimum share of typical item time so fast guesses do not exit isolation. |
-| `low-mastery-theta-threshold` / `exit-theta-threshold` | `-0.35` / `-0.20` | Hysteresis band preventing oscillation between isolated and frontier modes. |
+| `low-mastery-margin` | `0.30` | How far below the child's own start value a skill must fall to need extra practice. Practice ends once it is back above, with the exit streak. |
+| `strong-margin` / `strong-min-attempts` | `0.15` / `3` | How far above the start value, and after how many answers, a skill is shown as strong. |
 | `rapid-guess-floor-seconds` / `rapid-guess-ratio` | `2`s / `0.25` | Below floor or ratio of typical time -> classified as `RAPID_GUESS`. |
 | `fatigue-ratio` / `fatigue-session-minutes` | `3.0` / `10` min | Past `3x` typical time or `10` min session mark -> classified as `FATIGUE`. |
 | `rapid-guess-gain` / `fatigue-gain` / `careful-gain` | `0.25` / `0.50` / `1.00` | $\theta$ update multipliers by evidence class. |
@@ -152,7 +153,7 @@ All constants live in [K3TuningProperties.java](../../backend/src/main/java/com/
 | `min-half-life-days` | `0.5` | Shortest review interval (12 hours). |
 | `half-life-cap-days` (`4-5` / `6-7` / `8-9`) | `30.0` / `60.0` / `90.0` | Maximum spacing ceiling by band. |
 | `ladder-step-down-misses` | `3` | Careful misses at a ladder level before stepping down (`0` frontier -> `1` isolate -> `2` prerequisite -> `3` scaffold manipulative). |
-| `confidence-restore-after-misses` / `confidence-restore-min-p` | `2` / `0.85` | Triggers an easy-win `CONFIDENCE_RESTORE` item (`countsTowardLength: false`). |
+| `confidence-restore-after-misses` / `confidence-restore-min-p` | `2` / `0.80` | Triggers an easy-win `CONFIDENCE_RESTORE` item (`countsTowardLength: false`). |
 
 ---
 

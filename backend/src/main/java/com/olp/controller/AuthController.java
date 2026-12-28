@@ -23,7 +23,6 @@ import java.util.Map;
 
 /**
  * Controller for Core User Authentication & Google OAuth SSO.
- * Maintained by Person 1 (Developer A: Identity, JWT & Modern OAuth Provider).
  */
 @RestController
 @RequestMapping("/api/auth")

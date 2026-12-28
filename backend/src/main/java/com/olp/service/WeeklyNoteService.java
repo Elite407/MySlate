@@ -1,5 +1,6 @@
 package com.olp.service;
 
+import com.olp.config.K3TuningProperties;
 import com.olp.entity.User;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,14 +37,14 @@ public class WeeklyNoteService {
     private static final Logger log = LoggerFactory.getLogger(WeeklyNoteService.class);
     private static final int MIN_ANSWERS_FOR_PROGRESS = 3;
     private static final int GOT_IT_STREAK = 2;
-    private static final double STRONG_THETA = 0.25;
+    private static final int MIN_REPEATS_FOR_EXAMPLE = 2;
 
     public record ChildNote(Integer childId, String nickname, List<String> lines) {}
 
     public record NoteView(boolean emailEnabled, boolean emailAvailable, List<ChildNote> children) {}
 
     private record Skill(String slug, String name, int answers, double change, double theta, int correctStreak,
-                         int missStreak, String mistakeTag, boolean slipped) {}
+                         int missStreak, String mistakeTag, boolean slipped, boolean strong) {}
 
     private final JdbcTemplate jdbc;
     private final EmailService email;
@@ -51,6 +52,12 @@ public class WeeklyNoteService {
     private final ZoneId zone;
     private final Clock clock;
     private final WeeklyNoteCopy copy = WeeklyNoteCopy.load();
+    private K3TuningProperties tuning = new K3TuningProperties();
+
+    @Autowired(required = false)
+    public void setTuning(K3TuningProperties tuning) {
+        this.tuning = tuning;
+    }
 
     @Autowired
     public WeeklyNoteService(JdbcTemplate jdbc, EmailService email,
@@ -168,17 +175,33 @@ public class WeeklyNoteService {
     private List<String> linesFor(Integer childId, String nickname, Timestamp since, Timestamp until) {
         List<Skill> skills = jdbc.query(
                 "SELECT s.slug, s.name, COUNT(*) AS answers, SUM(p.delta_theta) AS change, m.theta, m.consecutive_correct, "
-                        + "m.consecutive_misses, m.last_misconception_tag, BOOL_OR(p.delta_theta < 0) FROM mastery_snapshots p "
+                        + "m.consecutive_misses, m.last_misconception_tag, BOOL_OR(p.delta_theta < 0), k.age_band, s.band FROM mastery_snapshots p "
+                        + "JOIN child_profiles k ON k.id = p.child_profile_id "
                         + "JOIN subtopics s ON s.id = p.subtopic_id "
                         + "JOIN student_subtopic_mastery m ON m.subtopic_id = p.subtopic_id AND m.child_profile_id = p.child_profile_id "
-                        + "WHERE p.child_profile_id = ? AND p.created_at >= ? AND p.created_at <= ? GROUP BY s.id, m.id ORDER BY s.id",
+                        + "WHERE p.child_profile_id = ? AND p.created_at >= ? AND p.created_at <= ? GROUP BY s.id, m.id, k.id ORDER BY s.id",
                 (rs, i) -> new Skill(rs.getString(1), rs.getString(2), rs.getInt(3), rs.getDouble(4), rs.getDouble(5),
-                        rs.getInt(6), rs.getInt(7), rs.getString(8), rs.getBoolean(9)), childId, since, until);
+                        rs.getInt(6), rs.getInt(7), rs.getString(8), rs.getBoolean(9),
+                        rs.getDouble(5) >= tuning.strongTheta(rs.getString(10), rs.getString(11))), childId, since, until);
         if (skills.isEmpty()) return List.of();
         long days = jdbc.queryForList("SELECT DISTINCT date_trunc('minute', created_at) FROM mastery_snapshots "
                         + "WHERE child_profile_id = ? AND created_at >= ? AND created_at <= ?", Timestamp.class, childId, since, until)
                 .stream().map(t -> t.toInstant().atZone(zone).toLocalDate()).distinct().count();
-        return compose(nickname, days, skills);
+        List<String> lines = compose(nickname, days, skills);
+        String example = commonestMistake(childId, since, until);
+        if (example != null) lines.add(Math.min(lines.size(), 3), "The slip we saw most: " + example);
+        return lines;
+    }
+
+    /** What happened, in one real answer, for the mistake made most often. Null unless it happened more than once. */
+    private String commonestMistake(Integer childId, Timestamp since, Timestamp until) {
+        return jdbc.query("SELECT q.misconception_tag, (ARRAY_AGG(q.diagnosed_reason ORDER BY q.answered_at DESC))[1] "
+                        + "FROM adaptive_served_questions q JOIN adaptive_quiz_sessions s ON s.id = q.session_id "
+                        + "WHERE s.child_profile_id = ? AND q.answered_at >= ? AND q.answered_at <= ? AND q.diagnosed_reason <> '' "
+                        + "GROUP BY q.misconception_tag HAVING COUNT(*) >= ? ORDER BY COUNT(*) DESC, q.misconception_tag",
+                (rs, i) -> copy.mistake(rs.getString(1)) == null ? null // Not one of our own rules, so nobody has checked the wording.
+                        : AiGuardrailService.parentSafeText(rs.getString(2)), childId, since, until, MIN_REPEATS_FOR_EXAMPLE)
+                .stream().filter(java.util.Objects::nonNull).findFirst().orElse(null);
     }
 
     private List<String> compose(String nickname, long days, List<Skill> skills) {
@@ -198,7 +221,7 @@ public class WeeklyNoteService {
                     .formatted(nickname, copy.mistake(fixed.mistakeTag()), fixed.correctStreak()));
         }
         if (improved != null) {
-            lines.add((improved.theta() >= STRONG_THETA ? "%s now looks confident with %s." : "%s is getting the hang of %s.")
+            lines.add((improved.strong() ? "%s now looks confident with %s." : "%s is getting the hang of %s.")
                     .formatted(nickname, nameOf(improved)));
         }
         if (tricky != null) {

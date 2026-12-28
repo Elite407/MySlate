@@ -1,5 +1,6 @@
 package com.olp.controller;
 
+import com.olp.service.PilotMetricsService;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -42,7 +43,7 @@ class PilotTelemetryPostgresIntegrationTest {
                 jdbc.update("DELETE FROM adaptive_quiz_sessions");
                 jdbc.update("DELETE FROM child_profiles");
 
-                Map<String, Object> empty = new PilotTelemetryController(jdbc).summary();
+                Map<String, Object> empty = new PilotTelemetryController(new PilotMetricsService(jdbc)).summary();
                 assertNull(empty.get("weeklyActiveRatio"));
                 assertNull(empty.get("d7ReturnRate"));
                 assertNull(empty.get("d30ReturnRate"));
@@ -122,7 +123,7 @@ class PilotTelemetryPostgresIntegrationTest {
                         .rewards(new com.olp.security.ChildPrincipal(childOldReturned, parentId, "6-7"), "Asia/Kolkata")
                         .practiceDays() >= 1);
 
-                Map<String, Object> out = new PilotTelemetryController(jdbc).summary();
+                Map<String, Object> out = new PilotTelemetryController(new PilotMetricsService(jdbc)).summary();
 
                 assertEquals(1L, out.get("activeFamilies"));
                 assertEquals(3L, out.get("activeChildren"));

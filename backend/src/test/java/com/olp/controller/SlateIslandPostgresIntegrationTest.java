@@ -78,6 +78,14 @@ class SlateIslandPostgresIntegrationTest {
     }
 
     @Test
+    void theBarFollowsTheChildsAge() {
+        for (int i = 0; i < 3; i++) answer("letter-sounds", 0.05, -0.50 + i * 0.05);
+        assertEquals(Stage.BUILT, island().get("letter-sounds"), "well above where a 4-year-old starts");
+        for (int i = 0; i < 3; i++) answer("cvc-short-vowels", 0.01, -0.58 + i * 0.01);
+        assertEquals(Stage.STARTED, island().get("cvc-short-vowels"));
+    }
+
+    @Test
     void needsAChildSession() {
         assertThrows(AccessDeniedException.class, () -> new SlateIslandController(jdbc).island(null));
     }

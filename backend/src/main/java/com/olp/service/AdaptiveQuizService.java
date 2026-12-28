@@ -56,6 +56,8 @@ public class AdaptiveQuizService {
 
     public static final String REST_MESSAGE = "You worked really hard today! Let's take a little break and play again later.";
 
+    public static final String NUMBER_PLEASE = "Try typing a number, like 7. A guess is fine!";
+
     /** Longest believable answer time; anything else is treated as unknown. */
     static final int MAX_RESPONSE_SECONDS = 3600;
 
@@ -313,8 +315,25 @@ public class AdaptiveQuizService {
         if (isCorrect(outcomeOf(eval)) || SOURCE_SCAFFOLD.equals(item.served().getSourceTag())) {
             return new Marked(record(item, req, screen, eval, null), null);
         }
+        if (question.getQuestionType() == QuestionType.NUMERICAL && eval.getStatus() == EvaluationStatus.INVALID_SUBMISSION) {
+            return new Marked(askForANumber(session, question, screen), null);
+        }
         return new Marked(null, new Mistake(screen, eval, question.getQuestionText(),
                 QuestionSkills.getDominantSubtopicName(question), Learner.of(session).ageBand(), knownNames));
+    }
+
+    /** "idk" to a sum is not a wrong answer: nothing is graded or saved, and the question stays open. */
+    private AdaptiveAnswerResponse askForANumber(AdaptiveQuizSession session, Question question,
+                                                 AiGuardrailService.GuardrailCheckResult screen) {
+        if (screen.personalInfoDisclosed()) {
+            recordSafetyEvent(session, ChildSafetyEvent.CATEGORY_PERSONAL_INFO);
+        }
+        AdaptiveAnswerResponse res = new AdaptiveAnswerResponse();
+        res.setQuestionId(question.getId());
+        res.setEvaluationStatus(EvaluationStatus.INVALID_SUBMISSION.name());
+        res.setGentleHint(NUMBER_PLEASE);
+        PracticeResponses.fillLadderState(res, session);
+        return res;
     }
 
     private static BigDecimal maxMarksOf(QuestionEvaluationResult eval) {
@@ -370,8 +389,6 @@ public class AdaptiveQuizService {
         res.setEvaluationStatus(eval.getStatus().name());
         res.setAwardedMarks(awardedOf(eval));
         res.setMaxMarks(maxMarksOf(eval));
-        res.setCorrectAnswer(eval.getCorrectAnswer());
-        res.setFeedback(eval.getFeedback());
         res.setAttemptEvidence(evidence.name());
 
         Integer dominantSubtopicId = QuestionSkills.getDominantSubtopicId(question);

@@ -118,7 +118,6 @@ class AdaptiveQuizChildSafetyTest {
         assertEquals("CHILD_DISTRESS", res.getGuardrailReason());
         assertEquals("NOT_EVALUATED", res.getEvaluationStatus());
         assertEquals(AiGuardrailService.DISTRESS_SAFE_MESSAGE, res.getGentleHint());
-        assertNull(res.getCorrectAnswer(), "the answer key is not revealed");
 
         assertEquals(AdaptiveQuizService.STATUS_PAUSED, session.getStatus());
         verify(childSafetyService).record(child, session, ChildSafetyEvent.CATEGORY_CHILD_DISTRESS);

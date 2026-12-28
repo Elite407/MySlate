@@ -209,6 +209,19 @@ class ParentExitControllerTest {
     }
 
     @Test
+    void guessingThePasswordIsLimited() {
+        ParentExitController controller = new ParentExitController(userRepository, passwordEncoder);
+        controller.setAttempts(new com.olp.security.AttemptLimiter(null));
+        var wrong = new ParentExitController.VerifyExitRequest("guess");
+        for (int i = 0; i < 10; i++) {
+            org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> controller.verifyExit(parent, wrong));
+        }
+        org.junit.jupiter.api.Assertions.assertThrows(com.olp.exception.TooManyOtpAttemptsException.class,
+                () -> controller.verifyExit(parent, new ParentExitController.VerifyExitRequest("GoodPass123!")));
+    }
+
+    @Test
     void verifyExitRejectsSuspendedOrMissingParentWhenCalledDirectly() {
         ParentExitController controller = new ParentExitController(userRepository, passwordEncoder);
         parent.setAccountStatus("suspended");

@@ -1,5 +1,7 @@
 package com.olp.security;
 
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionSynchronization;
 import com.olp.entity.User;
 import com.olp.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,8 +41,8 @@ class UserSecurityIdentityCacheTest {
 
         assertTrue(first.isPresent());
         assertEquals("alice@example.com", first.get().getEmail());
-        assertEquals(first.get(), second.get());
-        assertEquals(first.get(), third.get());
+        assertEquals(first.get().getId(), second.get().getId());
+        assertEquals(first.get().getId(), third.get().getId());
 
         // Crucial: Only one database query executed across multiple calls
         verify(userRepository, times(1)).findById(42);
@@ -120,5 +122,47 @@ class UserSecurityIdentityCacheTest {
 
         shortCache.getUserById(15);
         verify(userRepository, times(2)).findById(15);
+    }
+
+    @Test
+    void aReadThatWasUnderWayWhenTheAccountChangedIsNotKept() {
+        User active = new User("Eve", "eve@example.com", "hash", "parent", "active");
+        active.setId(5);
+        when(userRepository.findById(5)).thenAnswer(call -> {
+            cache.invalidate(5); // The account is suspended while this request is still reading the old row.
+            return Optional.of(active);
+        });
+        cache.getUserById(5);
+        assertEquals(0, cache.size());
+    }
+
+    @Test
+    void theEntryIsClearedAgainOnceTheChangeIsCommitted() {
+        User user = new User("Fay", "fay@example.com", "hash", "parent", "active");
+        user.setId(6);
+        when(userRepository.findById(6)).thenReturn(Optional.of(user));
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            cache.invalidate(6);
+            cache.getUserById(6); // Another request, before the commit, still sees the old row.
+            assertEquals(1, cache.size());
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+            assertEquals(0, cache.size());
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void requestsNeverShareOneObject() {
+        User user = new User("Gil", "gil@example.com", "hash", "parent", "active");
+        user.setId(8);
+        user.setPhoneNumber("+911234567890");
+        user.setPhoneVerified(true);
+        when(userRepository.findById(8)).thenReturn(Optional.of(user));
+        cache.getUserById(8).orElseThrow().setAccountStatus("suspended");
+        User next = cache.getUserById(8).orElseThrow();
+        assertEquals("active", next.getAccountStatus());
+        assertTrue(next.isPhoneVerified());
     }
 }

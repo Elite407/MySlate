@@ -24,7 +24,8 @@ public class MasteryService {
 
     public static final double K0 = 0.25;
     public static final double K_ITEM = 0.08;
-    public static final double LOW_MASTERY_THETA_THRESHOLD = -0.35;
+    /** Longest answer time that says anything about a question; the rest is a child who walked away. */
+    static final int MAX_TIMED_SECONDS = 300;
 
     private final StudentSubtopicMasteryRepository masteryRepository;
     private final QuestionStatsRepository questionStatsRepository;
@@ -76,7 +77,7 @@ public class MasteryService {
 
     /** One skill's tutoring state right after an answer was recorded. */
     public record SkillUpdate(Integer subtopicId, double theta, int consecutiveMisses, int consecutiveCorrect,
-                              String previousMisconceptionTag) {}
+                              String previousMisconceptionTag, boolean low) {}
 
     /** Creates missing mastery rows at the developmental prior θ₀ (Step 3.1). */
     @Transactional
@@ -199,7 +200,8 @@ public class MasteryService {
             m.setLastSeenAt(now);
             masteryRepository.save(m);
             updates.put(qs.getSubtopic().getId(),
-                    new SkillUpdate(qs.getSubtopic().getId(), m.getTheta().doubleValue(), misses, streak, previousTag));
+                    new SkillUpdate(qs.getSubtopic().getId(), m.getTheta().doubleValue(), misses, streak, previousTag,
+                            isLow(m.getTheta().doubleValue(), band, qs.getSubtopic().getBand())));
         }
 
         int served = stats.getTimesServed() != null ? stats.getTimesServed() : 0;
@@ -211,7 +213,10 @@ public class MasteryService {
             // Mean over timed answers only; dividing by times_served let untimed answers drag it to zero.
             int samples = stats.getResponseSamples() != null ? stats.getResponseSamples() : 0;
             double oldAvg = stats.getAvgSeconds() != null && samples > 0 ? stats.getAvgSeconds().doubleValue() : 0.0;
-            double updatedAvg = (oldAvg * samples + responseSeconds) / (samples + 1.0);
+            // One long pause must not decide what "slow" means for everyone who gets this question later.
+            double counted = Math.min(responseSeconds, MAX_TIMED_SECONDS);
+            if (samples > 0 && oldAvg > 0) counted = Math.min(counted, tuning.getFatigueRatio() * oldAvg);
+            double updatedAvg = (oldAvg * samples + counted) / (samples + 1.0);
             stats.setAvgSeconds(BigDecimal.valueOf(updatedAvg).setScale(2, RoundingMode.HALF_UP));
             stats.setResponseSamples(samples + 1);
         }
@@ -285,9 +290,33 @@ public class MasteryService {
 
     public boolean shouldIsolateSubtopic(StudentSubtopicMastery mastery) {
         if (mastery == null) return false;
-        int attempts = mastery.getAttempts() != null ? mastery.getAttempts() : 0;
-        double theta = mastery.getTheta() != null ? mastery.getTheta().doubleValue() : 0.0;
-        return attempts >= 2 && theta <= tuning.getLowMasteryThetaThreshold();
+        return attemptsOf(mastery) >= 2 && isLow(thetaOf(mastery), childBand(mastery), skillBand(mastery));
+    }
+
+    /** Clearly above where the child started, over enough answers that it isn't luck. */
+    public boolean isStrong(StudentSubtopicMastery mastery) {
+        return mastery != null && attemptsOf(mastery) >= tuning.getStrongMinAttempts()
+                && thetaOf(mastery) >= tuning.strongTheta(childBand(mastery), skillBand(mastery));
+    }
+
+    private boolean isLow(double theta, String childBand, String skillBand) {
+        return theta <= tuning.lowTheta(childBand, skillBand);
+    }
+
+    private static int attemptsOf(StudentSubtopicMastery m) {
+        return m.getAttempts() != null ? m.getAttempts() : 0;
+    }
+
+    private static double thetaOf(StudentSubtopicMastery m) {
+        return m.getTheta() != null ? m.getTheta().doubleValue() : 0.0;
+    }
+
+    private static String childBand(StudentSubtopicMastery m) {
+        return m.getChildProfile() != null ? Learner.child(m.getChildProfile()).ageBand() : null;
+    }
+
+    private static String skillBand(StudentSubtopicMastery m) {
+        return m.getSubtopic() != null ? m.getSubtopic().getBand() : null;
     }
 
     @Transactional(readOnly = true)
@@ -302,19 +331,14 @@ public class MasteryService {
         for (StudentSubtopicMastery m : list) {
             if (m.getSubtopic() == null) continue;
             String name = m.getSubtopic().getName();
-            int attempts = m.getAttempts() != null ? m.getAttempts() : 0;
-            if (attempts == 0) continue;
-            double theta = m.getTheta() != null ? m.getTheta().doubleValue() : 0.0;
-            if (theta >= 0.25) {
+            if (isStrong(m)) {
                 strengths.add("Strong grasp of " + name);
-            } else if (theta <= tuning.getLowMasteryThetaThreshold()) {
+            } else if (shouldIsolateSubtopic(m)) {
                 focusGaps.add("Practicing next: " + name);
             }
         }
         return new ParentMasterySummary(strengths, focusGaps);
     }
-
-    private static final double STRONG_THETA = 0.25;
 
     /**
      * Orders the reading and writing studios' items for one child, best next item first, using the same
@@ -370,13 +394,11 @@ public class MasteryService {
         return ranked;
     }
 
-    private static int practiceTier(Subtopic skill, String band, Map<Integer, StudentSubtopicMastery> mastery) {
+    private int practiceTier(Subtopic skill, String band, Map<Integer, StudentSubtopicMastery> mastery) {
         if (!isUntried(mastery.get(skill.getId())) || Objects.equals(skill.getBand(), band)) return 1;
         if (K3TuningProperties.depthAboveChild(band, skill.getBand()) == 0) return 2;
         StudentSubtopicMastery prerequisite = skill.getParent() == null ? null : mastery.get(skill.getParent().getId());
-        boolean ready = !isUntried(prerequisite) && prerequisite.getTheta() != null
-                && prerequisite.getTheta().doubleValue() >= STRONG_THETA;
-        return ready ? 1 : 3;
+        return isStrong(prerequisite) ? 1 : 3;
     }
 
     private boolean isStruggling(StudentSubtopicMastery m) {
@@ -413,12 +435,18 @@ public class MasteryService {
         return 1.0 / (1.0 + Math.exp(-x));
     }
 
+    /**
+     * Where a question starts before anyone has answered it. Easy, medium and hard are -2, -1 and 0: with the
+     * start values in K3TuningProperties, a new child of any age has a kind of question near their target chance.
+     */
+    public static final double MEDIUM_DIFFICULTY = -1.0;
+
     public static double difficultyPrior(String difficulty) {
-        if (difficulty == null) return 0.0;
+        if (difficulty == null) return MEDIUM_DIFFICULTY;
         return switch (difficulty.trim().toUpperCase()) {
-            case "EASY" -> -0.5;
-            case "HARD" -> 0.5;
-            default -> 0.0;
+            case "EASY" -> MEDIUM_DIFFICULTY - 1.0;
+            case "HARD" -> MEDIUM_DIFFICULTY + 1.0;
+            default -> MEDIUM_DIFFICULTY;
         };
     }
 }

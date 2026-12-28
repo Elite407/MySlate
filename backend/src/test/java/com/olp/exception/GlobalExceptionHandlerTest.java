@@ -152,4 +152,14 @@ class GlobalExceptionHandlerTest {
         assertEquals(HttpStatus.BAD_GATEWAY, resConf.getStatusCode());
         assertEquals("Mail server down", resConf.getBody().getError());
     }
+
+    @Test
+    void aCallersTypingMistakeIsNotAServerError() {
+        assertEquals(404, handler.handleNoSuchAddress(new org.springframework.web.servlet.resource.NoResourceFoundException(
+                org.springframework.http.HttpMethod.GET, "api/parent/no-such-page")).getStatusCode().value());
+        ResponseEntity<ErrorResponse> wrongType = handler.handleWrongType(new org.springframework.web.method.annotation.MethodArgumentTypeMismatchException(
+                "abc", Integer.class, "childId", null, new NumberFormatException()));
+        assertEquals(400, wrongType.getStatusCode().value());
+        assertEquals("'childId' is not valid", wrongType.getBody().getError());
+    }
 }

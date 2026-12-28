@@ -14,7 +14,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { clearSlateSession, parentAPI, saveSlateSession } from '../../services/api';
+import { clearSlateSession, PARENT_LOCKED_EVENT, parentAPI, saveSlateSession } from '../../services/api';
 import Pip from '../Pip';
 import { subjectName } from '../subjects';
 import ConsentPanel from './ConsentPanel';
@@ -25,6 +25,7 @@ import WeeklyNote from './WeeklyNote';
 import PrivacyPanel from './PrivacyPanel';
 import './parent.css';
 
+// Only so the check appears at once. The lock itself is on the server, which refuses every tab until it is passed.
 const PARENT_GATE_LOCK_KEY = 'olp_parent_gate_locked';
 
 function isParentGateLocked() {
@@ -127,8 +128,13 @@ export default function ParentPortal({ onNavigateHome }) {
 
   useEffect(() => {
     const syncGate = () => setGateLocked(isParentGateLocked());
+    const lock = () => { setParentGateLocked(true); setGateLocked(true); };
     window.addEventListener('pageshow', syncGate);
-    return () => window.removeEventListener('pageshow', syncGate);
+    window.addEventListener(PARENT_LOCKED_EVENT, lock);
+    return () => {
+      window.removeEventListener('pageshow', syncGate);
+      window.removeEventListener(PARENT_LOCKED_EVENT, lock);
+    };
   }, []);
 
   useEffect(() => {

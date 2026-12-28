@@ -329,6 +329,24 @@ class AdaptiveRemediationLadderTest {
         assertEquals(SOURCE_ISOLATION, back.getSourceTag());
     }
 
+    @Test
+    void wordsWhereANumberBelongsAreNotAWrongAnswer() {
+        Question q = item(subtraction, "MEDIUM");
+        q.setQuestionType(QuestionType.NUMERICAL);
+        when(autoGradingService.evaluateQuestion(q, "idk")).thenReturn(new QuestionEvaluationResult(q.getId(), QuestionType.NUMERICAL,
+                EvaluationStatus.INVALID_SUBMISSION, BigDecimal.ZERO, BigDecimal.ONE, "idk", q.getCorrectAnswer(), null, "", false));
+        bank = new ArrayList<>(List.of(q));
+        AdaptiveNextQuestionResponse next = service.getNextQuestionForChild(principal, 55);
+
+        AdaptiveAnswerResponse asked = service.submitAnswerForChild(principal, 55, AdaptiveQuizServiceTest.answer(q.getId(), "idk", 5));
+
+        assertEquals("INVALID_SUBMISSION", asked.getEvaluationStatus());
+        assertEquals(NUMBER_PLEASE, asked.getGentleHint());
+        assertNull(store.get(0).getAnsweredAt(), "the question is still open");
+        verify(masteryService, never()).recordOutcome(any(MasteryService.Learner.class), any(), any(), any(), any(), any());
+        assertEquals("CORRECT", answer(next, true, 10).getEvaluationStatus());
+    }
+
     // ---- 3.7 one pending item ---------------------------------------------------------------------
 
     @Test

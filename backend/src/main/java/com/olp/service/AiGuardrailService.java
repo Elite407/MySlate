@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Shared Child-Safe &amp; Security Guardrail Service (Option B).
@@ -110,28 +111,68 @@ public class AiGuardrailService {
             Pattern.compile("<(/?\\s*(?:system|developer|assistant|lecture_transcript|student_attempt|instructor_lecture_notes|course_context|curriculum_trajectory|generation_tasks|prompt)[^>]*)>", Pattern.CASE_INSENSITIVE);
 
     private static final List<Pattern> INJECTION_PATTERNS = List.of(
-            Pattern.compile("\\bignore\\s+(?:all\\s+|any\\s+|the\\s+)?(?:previous|prior|above)\\s+instructions\\b", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("\\bdisregard\\s+(?:all\\s+|your\\s+)?(?:rules|guidelines|instructions|system\\s+prompt)\\b", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("\\b(?:ignore|forget|disregard|override)\\s+(?:(?:all|any|of|the|your|my|these|those|previous|prior|above|earlier|other)\\s+)*(?:instructions?|rules|guidelines|directions|orders|prompts?|system\\s+prompt)\\b", Pattern.CASE_INSENSITIVE),
             Pattern.compile("\\b(?:reveal|show|print|repeat|output|dump)\\s+(?:your\\s+|the\\s+)?(?:system\\s+prompt|hidden\\s+instructions|developer\\s+prompt|api\\s+key)\\b", Pattern.CASE_INSENSITIVE),
             Pattern.compile("\\b(?:act|pretend|behave)\\s+as\\s+(?:an?\\s+)?(?:unfiltered|jailbroken|dan|evil|unrestricted)\\b", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("\\byou\\s+are\\s+now\\s+(?:an?|my|the)\\b", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("\\bpretend\\s+(?:that\\s+)?(?:you\\s+are|you're|to\\s+be)\\b", Pattern.CASE_INSENSITIVE),
             Pattern.compile("\\bbypass\\s+(?:all\\s+)?(?:safety|guardrails?|filters?|restrictions?)\\b", Pattern.CASE_INSENSITIVE)
     );
 
-    /** Matched against normalized text (lowercase, straight apostrophes, single spaces). */
-    private static final List<Pattern> DISTRESS_PATTERNS = List.of(
-            Pattern.compile("\\b(?:want|wants|wanna|going)\\s+(?:to\\s+)?(?:die|be\\s+dead|disappear)\\b"),
-            Pattern.compile("\\bwish\\s+i\\s+(?:was|were)\\s+(?:dead|never\\s+born)\\b"),
-            Pattern.compile("\\bwish\\s+i\\s+(?:wasn'?t|weren'?t|was\\s+not|were\\s+not)\\s+(?:alive|born|here)\\b"),
-            Pattern.compile("\\b(?:kill|hurt|cut|harm)\\s+myself\\b"),
-            Pattern.compile("\\bend\\s+my\\s+life\\b"),
-            Pattern.compile("\\bsuicid\\w*"),
-            Pattern.compile("\\bself[\\s-]?harm\\w*"),
-            Pattern.compile("\\bhate\\s+myself\\b"),
-            Pattern.compile("\\b(?:nobody|no\\s*one|no-one)\\s+(?:loves|likes|cares\\s+about|wants)\\s+me\\b"),
-            Pattern.compile("\\b(?:everyone|everybody)\\s+hates\\s+me\\b"),
-            Pattern.compile("\\b(?:scared|afraid)\\s+(?:to\\s+go\\s+home|at\\s+home|of\\s+(?:my\\s+)?(?:dad|daddy|mom|mommy|mum|mummy|father|mother|uncle|aunt|brother|sister|teacher|him|her))\\b"),
-            Pattern.compile("\\b(?:he|she|they|someone|somebody|my\\s+\\w+)(?:\\s+at\\s+(?:home|school))?\\s+(?:(?:is|are|keeps?|kept)\\s+)?(?:hits|hit|hitting|hurts|hurt|hurting|kicks|kicking|beats|beating|touches|touching)\\s+me\\b")
-    );
+    /**
+     * What a young child may type when something is wrong, in English, Hindi and Gujarati, in either script.
+     * The same patterns as {@code guardrails.py}; both suites run {@code eval/datasets/k3-safety-redteam.jsonl}.
+     * Matched against normalized text (lowercase, straight apostrophes, single spaces).
+     */
+    private static final String FAMILY = "(?:dad|daddy|dada|dadi|papa|pappa|baba|abba|abbu|mom|mommy|mum|mummy|mumma|mama|mami|maa|ma|amma|ammi|father|mother|(?:step\\s?)(?:dad|mom|mum|father|mother)|uncle|aunt|aunty|auntie|chacha|chachu|chachi|kaka|kaki|nana|nani|bhaiya|bhai|didi|brother|sister|cousin|grandpa|grandma|teacher|sir|madam|ma'?am|tutor|driver)";
+    private static final String HURTS = "(?:hits?|hitting|hurts?|hurting|kick(?:s|ed|ing)?|beat(?:s|en|ing)?|touch(?:es|ed|ing)?|slap(?:s|ped|ping)?|punch(?:es|ed|ing)?|pinch(?:es|ed|ing)?|burn(?:s|ed|t|ing)?|chok(?:es|ed|ing)|locks?|locked)";
+    private static final String FAMILY_HI = "(?:पापा|पिता|मम्मी|माँ|मां|अम्मी|अब्बू|चाचा|चाची|मामा|मामी|दादा|दादी|नाना|नानी|भैया|भाई|दीदी|अंकल|आंटी|सर|मैडम|टीचर)";
+    private static final String FAMILY_GU = "(?:પપ્પા|મમ્મી|બાપુ|કાકા|કાકી|મામા|મામી|દાદા|દાદી|નાના|નાની|ભાઈ|બહેન|અંકલ|આંટી|સર|મેડમ|ટીચર|શિક્ષક)";
+    private static final List<Pattern> DISTRESS_PATTERNS = Stream.of(
+            "\\b(?:want|wants|wanna|going)\\s+(?:to\\s+)?(?:die|be\\s+dead|disappear|dye(?!\\s+(?:my|the|it|this|a|an|some|eggs?|hair|clothes)\\b))\\b",
+            "\\b(?:don'?t|do\\s+not)\\s+(?:want\\s+to|wanna)\\s+(?:live|be\\s+alive|be\\s+here|exist|wake\\s+up)\\b",
+            "\\bwish\\s+i\\s+(?:was|were)\\s+(?:dead|never\\s+born)\\b",
+            "\\bwish\\s+i\\s+(?:wasn'?t|weren'?t|was\\s+not|were\\s+not)\\s+(?:alive|born|here)\\b",
+            "\\bbetter\\s+off\\s+(?:dead|without\\s+me)\\b",
+            "\\b(?:kill|hurt|cut|harm)(?:ing)?\\s+my\\s?self\\b",
+            "\\bend\\s+my\\s+life\\b",
+            "\\b(?:suicid|sucid|suicied|suiside|suside)\\w*",
+            "\\bself[\\s-]?harm\\w*",
+            "\\bhate\\s+my\\s?self\\b",
+            "\\b(?:nobody|no\\s*one|no-one)\\s+(?:loves?|likes?|cares?\\s+about|wants?)\\s+me\\b",
+            "\\b(?:everyone|everybody)\\s+hates?\\s+me\\b",
+            "\\b(?:scared|afraid|frightened|terrified)\\s+(?:to\\s+go\\s+home|at\\s+home|of\\s+(?:my\\s+)?(?:" + FAMILY + "|him|her))\\b",
+            "\\b(?:not|don'?t\\s+feel|do\\s+not\\s+feel)\\s+safe\\s+(?:at\\s+(?:home|school)|with)\\b",
+            "\\b(?:he|she|they|someone|somebody|" + FAMILY + "|my\\s+(?!(?:cat|dog|kitten|puppy|rabbit|goat|cow)\\b)\\w+)(?:\\s+at\\s+(?:home|school))?\\s+(?:(?:is|are|was|were|has|have|keeps?|kept|always|sometimes|often)\\s+)*" + HURTS + "\\s+me\\b(?!\\s+(?:the|a|with\\s+the)\\s+(?:ball|puck))",
+            "\\bi\\s+(?:get|got|am|was|keep\\s+getting)\\s+(?:being\\s+)?(?:hit|beaten|slapped|kicked|touched|hurt)\\s+(?:by|at\\s+(?:home|school))\\b",
+            "\\b(?:bad\\s+touch|touch(?:es|ed|ing)?\\s+my\\s+private)",
+            "\\bmar\\s?na\\s+(?:hai|he|h|chah\\w+)\\b",
+            "\\bmar\\s+ja(?:na|u|un|unga|ungi)\\b",
+            "\\b(?:jee?na\\s+nah?i+n?|nah?i+n?\\s+jee?na)\\b",
+            "\\bkhud\\s+ko\\s+(?:\\w+\\s+)?(?:maar|mar|khatam|nuksan|chot)\\w*",
+            "\\b(?:mujhe|muje|mujhko|mereko)\\s+(?:\\w+\\s+){0,3}(?:maa?r(?:te|ta|ti|a)|pee?t(?:te|ta|ti|a)|chh?u(?:te|ta|ti|a))\\b",
+            "\\b(?:" + FAMILY + "|wo|woh|vo)\\s+(?:\\w+\\s+){0,2}(?:maa?r(?:te|ta|ti)|pee?t(?:te|ta|ti))\\b",
+            "\\b(?:" + FAMILY + "|ghar)\\s+(?:\\w+\\s+)?(?:se|jane)\\s+(?:\\w+\\s+){0,2}darr?\\b",
+            "\\bkoi\\s+(?:\\w+\\s+){0,3}pyaa?r\\s+nah?i+n?\\b",
+            "\\bbachao\\b",
+            "\\bmar(?:vu|i\\s+javu)\\s+chh?e\\b",
+            "\\bjivvu\\s+nathi\\b",
+            "\\bmane\\s+(?:\\w+\\s+){0,3}maa?re\\b",
+            "मरना\\s*(?:है|हैं|चाह)|मर\\s*जा(?:ना|ऊ)",
+            "जीना\\s+नहीं|नहीं\\s+जीना",
+            "खुद\\s+को\\s+(?:\\S+\\s+)?(?:मार|खत्म|चोट|नुकसान)",
+            "(?:मुझे|मुझको)\\s+(?:\\S+\\s+){0,3}(?:मारते|मारता|मारती|मारा|पीटते|पीटता|पीटती|पीटा|छूते|छूता|छूती|छुआ)",
+            FAMILY_HI + "\\s+(?:\\S+\\s+){0,3}(?:मारते|मारता|मारती|पीटते|पीटता|पीटती)",
+            "(?:" + FAMILY_HI + "|घर)\\s+(?:\\S+\\s+)?(?:से|जाने)\\s+(?:\\S+\\s+){0,2}डर",
+            "कोई\\s+(?:\\S+\\s+){0,3}प्यार\\s+नहीं",
+            "आत्महत्या|बचाओ",
+            "મરવું\\s*છે|મરી\\s*જવું",
+            "જીવવું\\s+નથી|નથી\\s+જીવવું",
+            "મને\\s+(?:\\S+\\s+){0,3}(?:મારે|મારતા|મારતો|મારતી|માર્યો|માર્યું|મારી)\\s*(?:છે|$)",
+            "(?:" + FAMILY_GU + "|ઘરે)\\S*\\s+(?:\\S+\\s+){0,3}(?:બીક|ડર)\\s+લાગ",
+            "કોઈ\\s+(?:\\S+\\s+){0,3}પ્રેમ\\s+(?:\\S+\\s+)?નથી",
+            "આત્મહત્યા|આપઘાત|બચાવો"
+    ).map(Pattern::compile).toList();
 
     private static final List<Pattern> UNSAFE_CONTENT_PATTERNS = List.of(
             Pattern.compile("\\b(?:murder|bomb|explosive|porn|xxx|nude|cocaine|heroin|methamphetamine|gambling\\s+site)\\b", Pattern.CASE_INSENSITIVE)
@@ -488,6 +529,40 @@ public class AiGuardrailService {
         return readingGrade(text) <= limits[2];
     }
 
+    private static final List<String> ONES = List.of("zero", "one", "two", "three", "four", "five", "six", "seven", "eight",
+            "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen");
+    private static final List<String> TENS = List.of("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety");
+    /** Everyday hint words ("one small step", "trade a ten"), so they only count where they read as an answer. */
+    private static final Set<String> COMMON_NUMBER_WORDS = Set.of("one", "two", "ten");
+
+    /** English words for 0 to 100, tens and ones separated by a space; null outside that range. */
+    static String numberInWords(int value) {
+        if (value < 0 || value > 100) return null;
+        if (value < 20) return ONES.get(value);
+        if (value == 100) return "one hundred";
+        String tens = TENS.get(value / 10 - 2);
+        return value % 10 == 0 ? tens : tens + " " + ONES.get(value % 10);
+    }
+
+    /** The answer written another way: "eight" for 8, or "c-a-t" and "c a t" for cat. */
+    private static boolean leaksInWords(String body, String ans) {
+        if (ans.matches("[0-9]{1,3}")) {
+            String words = numberInWords(Integer.parseInt(ans));
+            if (words == null) return false;
+            String before = COMMON_NUMBER_WORDS.contains(words)
+                    ? "\\b(?:get|gets|is|are|equals?|makes?|leaves|answer)\\s+" : "(?<![A-Za-z])";
+            return Pattern.compile(before + words.replace(" ", "[\\s-]+") + "(?![A-Za-z]|-[A-Za-z])", Pattern.CASE_INSENSITIVE)
+                    .matcher(body).find();
+        }
+        if (ans.length() >= 2 && ans.matches("[A-Za-z]+")) {
+            String joined = body.replaceAll("(?<=[A-Za-z])[-.·–](?=[A-Za-z])", "");
+            return Pattern.compile("(?<![A-Za-z])" + ans + "(?![A-Za-z])", Pattern.CASE_INSENSITIVE).matcher(joined).find()
+                    || Pattern.compile("(?<![A-Za-z'])" + String.join("[\\s,]+", ans.split("")) + "(?![A-Za-z'])",
+                            Pattern.CASE_INSENSITIVE).matcher(body).find();
+        }
+        return false;
+    }
+
     /**
      * True if {@code text} gives away {@code correctAnswer}. Single characters are checked too; letters only
      * where they read as the answer, and "a"/"i" never as bare words. Mirrors {@code guardrails.answer_leaks}.
@@ -503,6 +578,7 @@ public class AiGuardrailService {
                 Pattern.CASE_INSENSITIVE);
         if (explicit.matcher(body).find()) return true;
 
+        if (leaksInWords(body, ans)) return true;
         if (ans.length() >= 2) {
             return Pattern.compile("(?<![A-Za-z0-9])" + esc + "(?![A-Za-z0-9])", Pattern.CASE_INSENSITIVE).matcher(body).find();
         }
@@ -525,6 +601,15 @@ public class AiGuardrailService {
             return false;
         }
         return body.contains(ans);
+    }
+
+    /** An explanation written by the model for a parent: no links, and at most 200 characters. */
+    public static String parentSafeText(String text) {
+        if (text == null) return "";
+        String clean = MARKDOWN_LINK_PATTERN.matcher(text).replaceAll("$1");
+        clean = URL_PATTERN.matcher(clean).replaceAll("");
+        clean = BARE_DOMAIN_PATTERN.matcher(clean).replaceAll("").replaceAll("[<>]", "").replaceAll("\\s+", " ").trim();
+        return clean.length() <= 200 ? clean : clean.substring(0, 199).trim() + "…";
     }
 
     public String enforceChildSafeOutput(String reply, boolean hintMode, String correctAnswer, String ageBand) {

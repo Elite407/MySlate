@@ -51,6 +51,7 @@ COPY --from=builder /app/dist /usr/share/nginx/html
 # /etc/nginx/conf.d/ before Nginx starts, substituting any
 # ${VAR} placeholders with runtime environment variables.
 COPY nginx.conf /etc/nginx/templates/default.conf.template
+COPY security-headers.conf /etc/nginx/security-headers.conf
 
 # Expose port 80 (Nginx default)
 EXPOSE 80

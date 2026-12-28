@@ -43,6 +43,13 @@ public class ParentController {
         this.aiService = aiService;
     }
 
+    private com.olp.security.ParentLock parentLock;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setParentLock(com.olp.security.ParentLock parentLock) {
+        this.parentLock = parentLock;
+    }
+
     private void refuseDemoChanges(User parent) {
         if (demo != null) demo.refuseChanges(parent);
     }
@@ -79,13 +86,14 @@ public class ParentController {
         return ResponseEntity.noContent().build();
     }
 
-    /** Issues a short-lived token valid only on /api/slate/** for this child. */
+    /** Issues a short-lived token valid only on /api/slate/** for this child, and locks the parent area behind them. */
     @PostMapping("/{childId}/session")
     public ChildSessionResponse startChildSession(@AuthenticationPrincipal User parent,
                                                   @PathVariable Integer childId,
                                                   @RequestBody(required = false) ChildSessionRequest request) {
         requireConsent(parent);
         ChildSessionResponse session = childProfileService.startChildSession(parent, childId, request != null ? request.pin() : null);
+        if (parentLock != null) parentLock.lock();
         if (aiService != null) aiService.wake(); // In the background: ready before the first mistake.
         return session;
     }

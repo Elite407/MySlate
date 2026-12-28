@@ -143,9 +143,9 @@ class MasteryServiceTest {
 
         // sigmoid & difficultyPrior exact checks
         assertEquals(0.5, MasteryService.sigmoid(0.0), 1e-9);
-        assertEquals(-0.5, MasteryService.difficultyPrior("EASY"));
-        assertEquals(0.5, MasteryService.difficultyPrior("HARD"));
-        assertEquals(0.0, MasteryService.difficultyPrior(null));
+        assertEquals(-2.0, MasteryService.difficultyPrior("EASY"));
+        assertEquals(0.0, MasteryService.difficultyPrior("HARD"));
+        assertEquals(-1.0, MasteryService.difficultyPrior(null));
 
         // recordOutcome: null guard, question.getSubtopics fallback, retrievability-weighted spacing, and the
         // response-time mean taken over timed samples only

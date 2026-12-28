@@ -1,5 +1,8 @@
 package com.olp.security;
 
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.mock.web.MockHttpServletRequest;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.olp.controller.AuthController;
 import com.olp.dto.AuthResponse;
 import com.olp.dto.LoginRequest;
@@ -58,6 +61,7 @@ class SignInCookiePostgresIntegrationTest {
         for (String migration : new String[]{"V32__ended_sessions.sql", "V33__sign_in_sessions.sql"}) {
             jdbc.execute(new ClassPathResource("db/migration/" + migration).getContentAsString(StandardCharsets.UTF_8));
         }
+        jdbc.execute("ALTER TABLE sign_in_sessions ADD COLUMN IF NOT EXISTS parent_locked BOOLEAN NOT NULL DEFAULT FALSE");
         parent = new User("Pat", "cookie-test@example.com", "x", "parent", "active");
         parent.setId(jdbc.queryForObject("INSERT INTO users (name, email, password_hash, role) "
                 + "VALUES ('Pat', 'cookie-test@example.com', 'x', 'parent') RETURNING id", Integer.class));
@@ -175,5 +179,46 @@ class SignInCookiePostgresIntegrationTest {
         for (String value : new String[]{"", "x", "a.b", "3f0c1a52-6a5e-4a7e-9d51-0d3f6c1b2a11.guess", "x".repeat(500)}) {
             assertEquals(401, renew(new Cookie(SignInCookie.NAME, value)).getStatus());
         }
+    }
+
+    private int parentRequest(String token, String path, jakarta.servlet.FilterChain controller) throws Exception {
+        JwtAuthenticationFilter filter = new JwtAuthenticationFilter(jwt, users, new ObjectMapper().findAndRegisterModules());
+        filter.setParentLock(new ParentLock(jdbc));
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
+        request.addHeader("Authorization", "Bearer " + token);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        try {
+            filter.doFilter(request, response, controller);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+        return response.getStatus();
+    }
+
+    private String tokenIn(MockHttpServletResponse response) throws Exception {
+        return new ObjectMapper().readTree(response.getContentAsString()).get("token").asText();
+    }
+
+    @Test
+    void aNewTabIsLockedWhileAChildPractises() throws Exception {
+        ParentLock lock = new ParentLock(jdbc);
+        MockHttpServletResponse signedIn = signIn(null);
+        String firstTab = tokenIn(signedIn);
+        String otherDevice = tokenIn(signIn(null));
+        assertEquals(200, parentRequest(firstTab, "/api/parent/children/1/session", (q, r) -> lock.lock()));
+
+        String newTab = tokenIn(renew(cookieOf(signedIn)));
+        for (String token : new String[]{firstTab, newTab}) {
+            for (String path : new String[]{"/api/parent/children", "/api/%70arent/children", "/api/parent/verify-exit/x"}) {
+                assertEquals(423, parentRequest(token, path, (q, r) -> fail("reached " + path)));
+            }
+        }
+        assertEquals(200, parentRequest(otherDevice, "/api/parent/children", (q, r) -> {}), "the parent's own phone stays open");
+
+        assertEquals(200, parentRequest(newTab, "/api/parent/verify-exit", (q, r) -> lock.unlock()));
+        assertEquals(200, parentRequest(firstTab, "/api/parent/children", (q, r) -> {}));
+
+        jdbc.update("DELETE FROM sign_in_sessions WHERE user_id = ?", parent.getId());
+        assertEquals(401, parentRequest(firstTab, "/api/parent/children", (q, r) -> fail("the sign-in is over")));
     }
 }

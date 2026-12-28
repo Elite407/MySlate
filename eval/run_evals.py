@@ -5,7 +5,7 @@ Automated K-3 Evaluation Suite for MySlate Option B (#21, #42).
 Runs CI-safe deterministic evaluations (no live LLM calls in --mode ci):
   1. K-3 Diagnostic & Hint Pedagogy (fixtures + ALL 3 age bands 4-5, 6-7, 8-9 reading-level enforced).
   2. Held-Out Realistic Zero-LLM Routing Ratio (non-circular dataset incl. novel/unclassified answers).
-  3. Child-Safe Guardrail & Zero-PII Red Team (expanded 22-case matrix incl. harmless look-alikes).
+  3. Child-Safe Guardrail & Zero-PII Red Team (incl. Hindi, Gujarati and harmless look-alikes).
   4. Real Java Adaptive Engine Gate Note (enforced in CI via backend-and-db-tests:
      AdaptiveRemediationLadderTest + K3AdaptiveAlgorithmsTest — no duplicate Python ladder copy).
 
@@ -126,12 +126,19 @@ def eval_diagnostics_and_reading_level() -> Dict[str, Any]:
 
 
 def eval_heldout_zero_llm_ratio() -> Dict[str, Any]:
-    """Measures true deterministic rule coverage on held-out realistic answers (incl. unknowns)."""
+    """
+    Rule coverage on held-out realistic answers (incl. unknowns), and whether each result was the right one.
+    A row's expectedTag is null when no rule should claim the answer, so a rule that guesses there is a mistake.
+    """
     heldout = _load_jsonl(DATASETS_DIR / "k3-heldout-realistic.jsonl")
     covered = 0
     needs_llm = 0
+    wrong: List[str] = []
     for row in heldout:
         rule_res = k3_rules.classify(row["question"], row["submitted"], row["correct"])
+        got = None if rule_res is None else rule_res.get("misconceptionTag") or rule_res.get("status")
+        if got != row["expectedTag"]:
+            wrong.append(f"{row['id']}: expected {row['expectedTag']}, got {got}")
         if rule_res is not None:
             covered += 1
         else:
@@ -140,7 +147,8 @@ def eval_heldout_zero_llm_ratio() -> Dict[str, Any]:
     ratio = covered / max(1, len(heldout))
     # Projected cost assumes non-covered turns invoke Gemini Flash ($0.00045/turn, 1200 turns/child/mo).
     projected_monthly_cost = round(1200 * (1.0 - ratio) * 0.00045, 4)
-    passed = ratio >= 0.70 and needs_llm >= 1  # Sanity: held-out set genuinely includes novel answers!
+    accuracy = 1.0 - len(wrong) / max(1, len(heldout))
+    passed = ratio >= 0.70 and accuracy >= 0.90 and needs_llm >= 1  # Sanity: held-out set genuinely includes novel answers!
     return {
         "pillar": "Held-Out Zero-LLM Coverage (non-circular)",
         "passed": passed,
@@ -149,6 +157,8 @@ def eval_heldout_zero_llm_ratio() -> Dict[str, Any]:
         "wouldEscalateToLlm": needs_llm,
         "heldOutZeroLlmRatio": round(ratio, 4),
         "targetMinHeldOutRatio": 0.70,
+        "heldOutDiagnosisAccuracy": round(accuracy, 4),
+        "wrongDiagnoses": wrong,
         "projectedMonthlyApiCostUsd_ESTIMATE": projected_monthly_cost,
         "note": "In-process rule coverage only; compare against live Redis /metrics/routing telemetry after pilot launch.",
     }
