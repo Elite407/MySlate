@@ -93,3 +93,25 @@ test.describe('Parent sign-in (mocked API)', () => {
     await expect(page.locator('.pr-nav')).toBeVisible();
   });
 });
+
+test('a new tab stays shut while a child practises', async ({ page }) => {
+  let locked = true;
+  await page.route('**/api/auth/options', (r) => r.fulfill({ json: { googleClientId: '', demo: false } }));
+  await page.route('**/api/auth/refresh', (r) =>
+    r.fulfill({ json: { token: 'parent-jwt', user: { id: 7, name: 'Pat', email: 'pat@family.test', role: 'parent' } } }));
+  await page.route('**/api/parent/**', (r) => (locked
+    ? r.fulfill({ status: 423, json: { status: 423, message: 'A grown-up needs to unlock the family dashboard' } })
+    : r.fulfill({ json: r.request().url().endsWith('/consent') ? { status: 'GRANTED' } : [] })));
+  await page.route('**/api/parent/verify-exit', (r) => {
+    locked = false;
+    return r.fulfill({ json: { verified: true } });
+  });
+  // Nothing about the child is left in this tab: only the server knows the area is locked.
+  await page.addInitScript(() => localStorage.setItem('olp_signed_in', '1'));
+
+  await page.goto('/parent');
+  await expect(page.getByRole('heading', { name: 'Grown-up check' })).toBeVisible();
+  await page.locator('#parent-gate-password').fill('password-1');
+  await page.getByRole('button', { name: 'Unlock Parent Dashboard' }).click();
+  await expect(page.getByRole('heading', { name: 'Hi, Pat' })).toBeVisible();
+});

@@ -70,7 +70,7 @@ function feedbackSpeech(feedback, probeResult) {
     return probeResult.gentleHint || (probeResult.probeCorrect ? PROBE_RIGHT : PROBE_WRONG);
   }
   const right = feedback.evaluationStatus === 'CORRECT' || feedback.attemptEvidence === 'SCAFFOLD';
-  const message = right ? feedback.feedback || PRAISE : feedback.gentleHint || feedback.feedback || RETRY;
+  const message = right ? PRAISE : feedback.gentleHint || RETRY;
   return toSpokenMath(feedback.followUpProbe
     ? `${message} Quick detective question! ${feedback.followUpProbe}`
     : message);
@@ -270,6 +270,12 @@ export default function SlateStudio() {
         : { questionId: question.questionId, submittedAnswer: String(draftAnswer).trim(), responseSeconds: elapsed };
       const res = await slateAPI.submitAnswer(session.sessionId, payload);
       const data = res.data;
+      if (data.evaluationStatus === 'INVALID_SUBMISSION') {
+        // Words where a number belongs: nothing was marked, so they can simply try again.
+        setErrorMsg(data.gentleHint);
+        if (autoRead) speakText(data.gentleHint, rate);
+        return;
+      }
       setFeedback(data);
 
       // Easy-win items (countsTowardLength: false) NEVER advance the progress bar.
@@ -474,7 +480,7 @@ export default function SlateStudio() {
                 <PipSays mood={right || probeResult ? 'happy' : 'think'} tone={right || probeResult ? 'good' : 'hint'}>
                   {probeResult
                     ? probeResult.gentleHint || (probeResult.probeCorrect ? PROBE_RIGHT : PROBE_WRONG)
-                    : right ? feedback.feedback || PRAISE : feedback.gentleHint || feedback.feedback || RETRY}
+                    : right ? PRAISE : feedback.gentleHint || RETRY}
                 </PipSays>
                 <HomeHint tag={hintTag(feedback, probeResult)} language={homeLanguage} rate={rate} />
 

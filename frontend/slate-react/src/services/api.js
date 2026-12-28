@@ -87,6 +87,8 @@ if (typeof window !== 'undefined') {
 const sameSite = { baseURL: '/api' };
 const signingIn = (remember) => ({ ...sameSite, headers: { 'X-Keep-Signed-In': String(remember) } });
 
+export const PARENT_LOCKED_EVENT = 'myslate:parent-locked';
+
 const PUBLIC_AUTH_401_EXCLUDED = [
   '/auth/login',
   '/auth/register',
@@ -128,6 +130,8 @@ api.interceptors.response.use(
   async (error) => {
     const request = error.config;
     const reqUrl = String(request?.url || '');
+    // A child is practising on this sign-in, perhaps in another tab, so the server wants the grown-up check first.
+    if (error.response?.status === 423) window.dispatchEvent(new Event(PARENT_LOCKED_EVENT));
     if (error.response?.status !== 401 || PUBLIC_AUTH_401_EXCLUDED.some((prefix) => reqUrl.includes(prefix))) {
       return Promise.reject(error);
     }
@@ -284,7 +288,7 @@ export const slateAPI = {
   island: () => slateApi.get('/slate/island'),
   startSession: (courseId, targetLength = 6) =>
     slateApi.post('/slate/sessions', { courseId, targetLength }),
-  nextQuestion: (sessionId) => slateApi.get(`/slate/sessions/${sessionId}/next`),
+  nextQuestion: (sessionId) => slateApi.post(`/slate/sessions/${sessionId}/questions`),
   submitAnswer: (sessionId, data) => slateApi.post(`/slate/sessions/${sessionId}/answers`, data),
   submitProbe: (sessionId, data) => slateApi.post(`/slate/sessions/${sessionId}/probe`, data),
   completeSession: (sessionId) => slateApi.post(`/slate/sessions/${sessionId}/complete`),

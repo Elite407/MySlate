@@ -66,7 +66,7 @@ test.describe('Option B Parent -> Child Slate UI (mocked API)', () => {
       r.fulfill({ status: 201, json: { sessionId: 500, courseId: 12, targetLength: 4, status: 'IN_PROGRESS' } }));
 
     let nextCalls = 0;
-    await page.route('**/api/slate/sessions/500/next', (r) => {
+    await page.route('**/api/slate/sessions/500/questions', (r) => {
       nextCalls += 1;
       if (nextCalls === 1) {
         return r.fulfill({ json: { questionId: 1, questionText: '42 - 17 = ?', scaffold: false, countsTowardLength: false, optionsJson: '["25","35"]' } });

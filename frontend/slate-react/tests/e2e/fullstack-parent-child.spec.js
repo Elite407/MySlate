@@ -55,6 +55,12 @@ test.describe('Option B Full-Stack Parent -> Child E2E (no mocks)', () => {
     await expect(page).toHaveURL(/\/slate$/);
     await expect(page.getByText('Hi, Mia!')).toBeVisible();
 
+    // A new tab shares the parent's sign-in, but the server keeps it locked while the child practises.
+    const newTab = await page.context().newPage();
+    await newTab.goto(`${BASE_URL}/parent`);
+    await expect(newTab.getByRole('heading', { name: 'Grown-up check' })).toBeVisible();
+    await newTab.close();
+
     // 4. Start K-3 Arithmetic Foundations via UI and submit one real careful answer.
     await page.locator('.sl-hub-card', { hasText: 'Maths' }).click();
     await expect(page.locator('.sl-question')).toBeVisible();
@@ -63,6 +69,9 @@ test.describe('Option B Full-Stack Parent -> Child E2E (no mocks)', () => {
     if ((await optionButtons.count()) > 0) {
       await optionButtons.first().click();
     } else {
+      await page.getByLabel('Your answer').fill('idk');
+      await page.getByRole('button', { name: 'Check my answer' }).click();
+      await expect(page.getByRole('alert')).toContainText('Try typing a number');
       await page.getByLabel('Your answer').fill('999');
     }
     await page.getByRole('button', { name: 'Check my answer' }).click();
@@ -92,7 +101,7 @@ test.describe('Option B Full-Stack Parent -> Child E2E (no mocks)', () => {
       const { sessionId } = await startRes.json();
 
       for (let step = 0; step < 14; step += 1) {
-        const nextRes = await request.get(`${BASE_URL}/api/slate/sessions/${sessionId}/next`, { headers: authHeaders });
+        const nextRes = await request.post(`${BASE_URL}/api/slate/sessions/${sessionId}/questions`, { headers: authHeaders });
         if (nextRes.status() === 409) break;
         expect(nextRes.ok()).toBeTruthy();
         const item = await nextRes.json();
