@@ -7,8 +7,7 @@ public class AdaptiveAnswerResponse {
     private String evaluationStatus;
     private BigDecimal awardedMarks;
     private BigDecimal maxMarks;
-    private String correctAnswer;
-    private String feedback;
+    // No answer key here, and no grading note either: both would undo a hint that promises not to give it away.
     private boolean sessionCompleted;
     private String misconceptionTag;
     private String isolatedConcept;
@@ -38,10 +37,6 @@ public class AdaptiveAnswerResponse {
     public void setAwardedMarks(BigDecimal awardedMarks) { this.awardedMarks = awardedMarks; }
     public BigDecimal getMaxMarks() { return maxMarks; }
     public void setMaxMarks(BigDecimal maxMarks) { this.maxMarks = maxMarks; }
-    public String getCorrectAnswer() { return correctAnswer; }
-    public void setCorrectAnswer(String correctAnswer) { this.correctAnswer = correctAnswer; }
-    public String getFeedback() { return feedback; }
-    public void setFeedback(String feedback) { this.feedback = feedback; }
     public boolean isSessionCompleted() { return sessionCompleted; }
     public void setSessionCompleted(boolean sessionCompleted) { this.sessionCompleted = sessionCompleted; }
     public String getMisconceptionTag() { return misconceptionTag; }

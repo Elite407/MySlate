@@ -469,7 +469,7 @@ class AdaptiveQuizServiceTest {
                         if (tag != null) lastTag.put(id, tag);
                     }
                 }
-                out.put(id, new MasteryService.SkillUpdate(id, st[0], (int) st[1], (int) st[2], previous));
+                out.put(id, new MasteryService.SkillUpdate(id, st[0], (int) st[1], (int) st[2], previous, st[0] <= -0.30));
             }
             return out;
         }

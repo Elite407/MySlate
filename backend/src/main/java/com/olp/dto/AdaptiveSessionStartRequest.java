@@ -1,5 +1,6 @@
 package com.olp.dto;
 
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 
@@ -7,6 +8,7 @@ public class AdaptiveSessionStartRequest {
     @NotNull
     private Integer courseId;
     @Min(1)
+    @Max(30)
     private Integer targetLength = 10;
 
     public Integer getCourseId() { return courseId; }

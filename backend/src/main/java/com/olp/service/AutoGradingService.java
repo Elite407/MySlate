@@ -256,7 +256,7 @@ public class AutoGradingService {
 
         BigDecimal studentNum;
         try {
-            studentNum = new BigDecimal(submission.trim());
+            studentNum = parseNumber(submission);
         } catch (Exception ex) {
             return new QuestionEvaluationResult(
                     questionId, QuestionType.NUMERICAL, EvaluationStatus.INVALID_SUBMISSION,
@@ -316,6 +316,20 @@ public class AutoGradingService {
     // =========================================================================
     // HELPER METHODS
     // =========================================================================
+
+    private static final Map<String, Integer> NUMBER_WORDS = new HashMap<>();
+    static {
+        for (int i = 0; i <= 100; i++) NUMBER_WORDS.put(AiGuardrailService.numberInWords(i), i);
+        NUMBER_WORDS.put("hundred", 100);
+    }
+
+    /** "15", "15." and "1,000", or a number up to a hundred in words. Throws when it isn't a number. */
+    static BigDecimal parseNumber(String text) {
+        String clean = text.trim().toLowerCase(Locale.ROOT).replaceAll("[.!]+$", "");
+        Integer word = NUMBER_WORDS.get(clean.replaceAll("[\\s-]+", " "));
+        if (word != null) return BigDecimal.valueOf(word);
+        return new BigDecimal(clean.matches("-?\\d{1,3}(,\\d{3})+") ? clean.replace(",", "") : clean);
+    }
 
     private BigDecimal resolveTolerance(BigDecimal questionTolerance, GradingPolicy policy) {
         if (policy != null && policy.getCustomTolerance() != null && policy.getCustomTolerance().compareTo(BigDecimal.ZERO) > 0) {

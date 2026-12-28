@@ -1,5 +1,6 @@
 package com.olp.controller;
 
+import com.olp.service.PilotMetricsService;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -27,7 +28,7 @@ class PilotTelemetryControllerTest {
                 "total_resp", 0L,
                 "ok_resp", 0L));
 
-        Map<String, Object> out = new PilotTelemetryController(jdbc).summary();
+        Map<String, Object> out = new PilotTelemetryController(new PilotMetricsService(jdbc)).summary();
 
         assertEquals(0L, out.get("activeChildren"));
         assertNull(out.get("sessionCompletionRate"));

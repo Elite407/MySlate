@@ -290,7 +290,6 @@ CREATE INDEX IF NOT EXISTS idx_ai_synthesis_published ON ai_lecture_syntheses(le
 CREATE INDEX IF NOT EXISTS idx_subtopics_course              ON subtopics(course_id);
 CREATE INDEX IF NOT EXISTS idx_question_subtopics_subtopic   ON question_subtopics(subtopic_id);
 CREATE INDEX IF NOT EXISTS idx_question_subtopics_question   ON question_subtopics(question_id);
-CREATE INDEX IF NOT EXISTS idx_mastery_student_subtopic      ON student_subtopic_mastery(student_id, subtopic_id);
 CREATE INDEX IF NOT EXISTS idx_mastery_student_updated       ON student_subtopic_mastery(student_id, updated_at);
 CREATE INDEX IF NOT EXISTS idx_adaptive_sessions_student     ON adaptive_quiz_sessions(student_id, course_id, status);
 CREATE INDEX IF NOT EXISTS idx_adaptive_served_session_order ON adaptive_served_questions(session_id, order_index);
@@ -300,7 +299,6 @@ CREATE INDEX IF NOT EXISTS idx_adaptive_served_misconception ON adaptive_served_
 CREATE INDEX IF NOT EXISTS idx_child_profiles_parent_active ON child_profiles(parent_id) WHERE is_active;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_family_sub_one_live_per_parent
     ON family_subscriptions(parent_id) WHERE status IN ('TRIALING', 'ACTIVE', 'PAST_DUE');
-CREATE INDEX IF NOT EXISTS idx_mastery_child ON student_subtopic_mastery(child_profile_id) WHERE child_profile_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_adaptive_sessions_child
     ON adaptive_quiz_sessions(child_profile_id, course_id, status) WHERE child_profile_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_child_safety_open

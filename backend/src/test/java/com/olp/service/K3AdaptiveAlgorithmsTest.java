@@ -25,6 +25,18 @@ class K3AdaptiveAlgorithmsTest {
     }
 
     @Test
+    void everyAgeHasAQuestionNearItsTargetFromTheFirstDay() {
+        for (String band : K3TuningProperties.BANDS) {
+            double closest = java.util.stream.Stream.of("EASY", "MEDIUM", "HARD")
+                    .mapToDouble(d -> MasteryService.sigmoid(tuning.initialTheta(band, band) - MasteryService.difficultyPrior(d)))
+                    .map(p -> Math.abs(p - tuning.targetP(band))).min().orElseThrow();
+            assertTrue(closest <= 0.08, band + " is " + closest + " from its target");
+            double easiest = MasteryService.sigmoid(tuning.initialTheta(band, band) - MasteryService.difficultyPrior("EASY"));
+            assertTrue(easiest >= tuning.getConfidenceRestoreMinP(), band + " can be given an easy win");
+        }
+    }
+
+    @Test
     void targetDifficultyIsBandConditioned() {
         assertEquals(0.85, tuning.targetP("4-5"), 1e-9);
         assertEquals(0.80, tuning.targetP("6-7"), 1e-9);

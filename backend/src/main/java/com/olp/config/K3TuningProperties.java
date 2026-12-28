@@ -35,9 +35,16 @@ public class K3TuningProperties {
     private int exitCorrectStreak = 2;
     /** An exit-streak answer must take at least this share of the item's typical time (not a fast guess). */
     private double exitMinSpeedRatio = 0.4;
-    /** Exit band sits above the -0.35 entry band so the session does not oscillate. */
-    private double exitThetaThreshold = -0.20;
-    private double lowMasteryThetaThreshold = -0.35;
+    /*
+     * Borders are distances from where this child started on this skill, because the start depends on the child's
+     * age. One fixed border for everyone called a 4-year-old with two right answers "practising next".
+     */
+    /** This far below the start, a skill needs extra practice; back above it, with a streak, the practice ends. */
+    private double lowMasteryMargin = 0.30;
+    /** This far above the start, a skill is called strong. */
+    private double strongMargin = 0.15;
+    /** Too few answers to call anything strong. */
+    private int strongMinAttempts = 3;
 
     // ---- 3.4 latency-gated updates -------------------------------------------------------------
     private int rapidGuessFloorSeconds = 2;
@@ -61,7 +68,7 @@ public class K3TuningProperties {
     /** Careful misses inside one ladder level before stepping down a level. */
     private int ladderStepDownMisses = 3;
     private int confidenceRestoreAfterMisses = 2;
-    private double confidenceRestoreMinP = 0.85;
+    private double confidenceRestoreMinP = 0.80;
 
     // ---- derived helpers -------------------------------------------------------------------------
 
@@ -69,6 +76,16 @@ public class K3TuningProperties {
     public double initialTheta(String childBand, String skillBand) {
         double offset = bandOffset.getOrDefault(childBand, 0.0);
         return offset - depthPenalty * depthAboveChild(childBand, skillBand);
+    }
+
+    /** At or below this θ the child needs more practice on the skill. */
+    public double lowTheta(String childBand, String skillBand) {
+        return initialTheta(childBand, skillBand) - lowMasteryMargin;
+    }
+
+    /** At or above this θ the skill counts as strong, given enough answers. */
+    public double strongTheta(String childBand, String skillBand) {
+        return initialTheta(childBand, skillBand) + strongMargin;
     }
 
     /** How many bands the skill sits above the child's band (0 if at or below, or either is unknown). */
@@ -120,10 +137,12 @@ public class K3TuningProperties {
     public void setExitCorrectStreak(int exitCorrectStreak) { this.exitCorrectStreak = exitCorrectStreak; }
     public double getExitMinSpeedRatio() { return exitMinSpeedRatio; }
     public void setExitMinSpeedRatio(double exitMinSpeedRatio) { this.exitMinSpeedRatio = exitMinSpeedRatio; }
-    public double getExitThetaThreshold() { return exitThetaThreshold; }
-    public void setExitThetaThreshold(double exitThetaThreshold) { this.exitThetaThreshold = exitThetaThreshold; }
-    public double getLowMasteryThetaThreshold() { return lowMasteryThetaThreshold; }
-    public void setLowMasteryThetaThreshold(double v) { this.lowMasteryThetaThreshold = v; }
+    public double getLowMasteryMargin() { return lowMasteryMargin; }
+    public void setLowMasteryMargin(double lowMasteryMargin) { this.lowMasteryMargin = lowMasteryMargin; }
+    public double getStrongMargin() { return strongMargin; }
+    public void setStrongMargin(double strongMargin) { this.strongMargin = strongMargin; }
+    public int getStrongMinAttempts() { return strongMinAttempts; }
+    public void setStrongMinAttempts(int strongMinAttempts) { this.strongMinAttempts = strongMinAttempts; }
     public int getRapidGuessFloorSeconds() { return rapidGuessFloorSeconds; }
     public void setRapidGuessFloorSeconds(int rapidGuessFloorSeconds) { this.rapidGuessFloorSeconds = rapidGuessFloorSeconds; }
     public double getRapidGuessRatio() { return rapidGuessRatio; }

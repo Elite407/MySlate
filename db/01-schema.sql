@@ -1497,7 +1497,7 @@ CREATE TABLE IF NOT EXISTS ai_lecture_syntheses (
 CREATE TABLE IF NOT EXISTS two_factor_tokens (
     id                       BIGSERIAL PRIMARY KEY,
     user_id                  INTEGER NOT NULL,
-    otp_code                 VARCHAR(6) NOT NULL,
+    otp_code                 VARCHAR(64) NOT NULL, -- keyed hash of the code (V34)
     created_at               TIMESTAMP NOT NULL DEFAULT NOW(),
     expires_at               TIMESTAMP NOT NULL,
     is_used                  BOOLEAN NOT NULL DEFAULT FALSE,
@@ -2274,5 +2274,6 @@ CREATE TABLE IF NOT EXISTS sign_in_sessions (
     previous_hash  VARCHAR(64),
     renewed_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     expires_at     TIMESTAMPTZ NOT NULL,
-    keep_signed_in BOOLEAN     NOT NULL DEFAULT TRUE
+    keep_signed_in BOOLEAN     NOT NULL DEFAULT TRUE,
+    parent_locked  BOOLEAN     NOT NULL DEFAULT FALSE
 );

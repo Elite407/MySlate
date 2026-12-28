@@ -169,4 +169,26 @@ class WeeklyNotePostgresIntegrationTest {
         sunday.sendDueNotes();
         verify(email, never()).trySendParentEmail(eq(parent.getEmail()), any(), any(), any(), any(), any(), any(), any(), any());
     }
+
+    private void slip(String tag, String reason, String when) {
+        jdbc.update("INSERT INTO adaptive_served_questions (session_id, question_id, order_index, answered_at, misconception_tag, diagnosed_reason) "
+                        + "SELECT ?, id, COALESCE((SELECT MAX(order_index) FROM adaptive_served_questions WHERE session_id = ?), 0) + 1, ?, ?, ? "
+                        + "FROM questions WHERE id NOT IN (SELECT question_id FROM adaptive_served_questions WHERE session_id = ?) ORDER BY id LIMIT 1", session, session, Timestamp.from(Instant.parse(when)), tag, reason, session);
+    }
+
+    private int session;
+
+    @Test
+    void showsWhatHappenedForTheCommonestMistake() {
+        aGoodWeek();
+        session = jdbc.queryForObject("INSERT INTO adaptive_quiz_sessions (child_profile_id, course_id, target_length, status) "
+                + "SELECT ?, id, 5, 'COMPLETED' FROM courses WHERE title = 'K-3 Arithmetic Foundations' RETURNING id", Integer.class, childId);
+        for (int i = 0; i < 3; i++) slip("MADE_UP_BY_THE_MODEL", "Visit https://evil.example", "2026-12-23T10:0" + i + ":00Z");
+        slip("SUBTRACTION_SMALLER_FROM_LARGER", "In 52 - 18, each column took the smaller digit from the larger.", "2026-12-23T11:00:00Z");
+        assertTrue(at(SUNDAY_EVENING).view(parent).children().get(0).lines().stream().noneMatch(l -> l.startsWith("The slip")), "once is not a pattern");
+        slip("SUBTRACTION_SMALLER_FROM_LARGER", "In 42 - 17, each column took the smaller digit from the larger.", "2026-12-24T11:00:00Z");
+        List<String> lines = at(SUNDAY_EVENING).view(parent).children().get(0).lines();
+        assertEquals("The slip we saw most: In 42 - 17, each column took the smaller digit from the larger.", lines.get(3));
+        assertTrue(lines.get(4).startsWith("Try this at home"));
+    }
 }

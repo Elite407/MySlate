@@ -274,7 +274,7 @@ class AutoGradingServiceTest {
                 new BigDecimal("2.00"), BigDecimal.ZERO, new BigDecimal("0.5"), null, false);
         q.setId(403);
 
-        QuestionEvaluationResult res = gradingService.evaluateQuestion(q, "one hundred");
+        QuestionEvaluationResult res = gradingService.evaluateQuestion(q, "idk");
         assertEquals(EvaluationStatus.INVALID_SUBMISSION, res.getStatus());
         assertEquals(BigDecimal.ZERO, res.getAwardedMarks());
     }
@@ -379,5 +379,14 @@ class AutoGradingServiceTest {
             assertEquals(baseline.getFeedback(), run.getFeedback());
         }
     }
-}
 
+    @Test
+    void numbersMayBeWrittenInWordsOrWithCommas() {
+        for (String[] pair : new String[][]{{"fifteen", "15"}, {"Twenty-Five", "25"}, {" one hundred ", "100"}, {"1,000", "1000"}, {"7.", "7"}, {"3.5", "3.5"}}) {
+            assertEquals(0, new BigDecimal(pair[1]).compareTo(AutoGradingService.parseNumber(pair[0])), pair[0]);
+        }
+        for (String text : new String[]{"idk", "about 9", "1,2", ""}) {
+            assertThrows(NumberFormatException.class, () -> AutoGradingService.parseNumber(text), text);
+        }
+    }
+}
