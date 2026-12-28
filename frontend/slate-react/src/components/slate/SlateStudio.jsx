@@ -270,8 +270,8 @@ export default function SlateStudio() {
         : { questionId: question.questionId, submittedAnswer: String(draftAnswer).trim(), responseSeconds: elapsed };
       const res = await slateAPI.submitAnswer(session.sessionId, payload);
       const data = res.data;
-      if (data.evaluationStatus === 'INVALID_SUBMISSION') {
-        // Words where a number belongs: nothing was marked, so they can simply try again.
+      if (data.evaluationStatus === 'INVALID_SUBMISSION' && !data.attemptEvidence) {
+        // Words where a number belongs: nothing was marked (no evidence recorded), so they can simply try again.
         setErrorMsg(data.gentleHint);
         if (autoRead) speakText(data.gentleHint, rate);
         return;

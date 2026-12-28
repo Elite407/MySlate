@@ -288,7 +288,12 @@ export const slateAPI = {
   island: () => slateApi.get('/slate/island'),
   startSession: (courseId, targetLength = 6) =>
     slateApi.post('/slate/sessions', { courseId, targetLength }),
-  nextQuestion: (sessionId) => slateApi.post(`/slate/sessions/${sessionId}/questions`),
+  // The site and the server are deployed separately. A server from before December 28 2026 only knows the old address
+  // and answers 404 or 500 to the new one. Remove the fallback once the server is up to date.
+  nextQuestion: (sessionId) => slateApi.post(`/slate/sessions/${sessionId}/questions`)
+    .catch((err) => ([404, 405, 500].includes(err.response?.status)
+      ? slateApi.get(`/slate/sessions/${sessionId}/next`)
+      : Promise.reject(err))),
   submitAnswer: (sessionId, data) => slateApi.post(`/slate/sessions/${sessionId}/answers`, data),
   submitProbe: (sessionId, data) => slateApi.post(`/slate/sessions/${sessionId}/probe`, data),
   completeSession: (sessionId) => slateApi.post(`/slate/sessions/${sessionId}/complete`),
