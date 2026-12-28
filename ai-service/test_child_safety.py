@@ -9,10 +9,12 @@ import json
 import os
 import time
 import unittest
+from unittest import mock
 from unittest.mock import patch
 
 os.environ.setdefault("AI_SERVICE_ALLOW_INSECURE_LOCAL", "1")  # route tests run as local dev (loopback client)
 from app import app  # noqa: E402
+import guardrails
 from guardrails import (  # noqa: E402
     DISTRESS_SAFE_MESSAGE,
     GENERIC_FALLBACK,
@@ -283,6 +285,53 @@ class TestServiceTokenV2(unittest.TestCase):
         self.assertEqual(self._verify("v1.1700000000.deadbeef"), (False, "INVALID_TOKEN"))
         bad_nonce = f"v2.{int(time.time())}.NOT-HEX.{'0' * 64}"
         self.assertEqual(self._verify(bad_nonce), (False, "INVALID_NONCE"))
+
+
+class TestAnswersWrittenAnotherWay(unittest.TestCase):
+    def test_words_and_spelled_out_letters_are_spoilers(self):
+        for text, answer in (("Add 3 to 5 to get eight.", "8"), ("That makes twenty-five!", "25"),
+                             ("The word is c-a-t.", "cat"), ("Say c, a, t.", "cat"), ("The answer is one.", "1")):
+            self.assertTrue(guardrails.answer_leaks(text, answer), text)
+        for text, answer in (("Let's check one small step.", "1"), ("Trade a ten for ones.", "10"),
+                             ("Count eighteen beans.", "8"), ("Let's have a go.", "ago")):
+            self.assertFalse(guardrails.answer_leaks(text, answer), text)
+
+
+class TestSharedReplayProtection(unittest.TestCase):
+    """With Redis, a request one worker has seen is refused by the others too."""
+
+    class _FakeRedis:
+        def __init__(self):
+            self.keys = set()
+
+        def set(self, key, value, nx, ex):
+            if key in self.keys:
+                return None
+            self.keys.add(key)
+            return True
+
+    def _verify(self, token):
+        guardrails._SEEN_NONCES.clear()  # What another worker's memory looks like.
+        return guardrails.verify_service_token(token, "POST", "/x", b"{}", secret="s" * 32)
+
+    def test_replay_is_refused_across_workers(self):
+        token = guardrails.compute_service_token("s" * 32, "POST", "/x", b"{}")
+        with mock.patch.object(guardrails, "_shared_nonce_store", return_value=self._FakeRedis()):
+            self.assertEqual(self._verify(token), (True, "HMAC_VERIFIED"))
+            self.assertEqual(self._verify(token), (False, "REPLAYED_TOKEN"))
+
+    def test_memory_takes_over_when_redis_is_down(self):
+        token = guardrails.compute_service_token("s" * 32, "POST", "/x", b"{}")
+        with mock.patch.object(guardrails, "_shared_nonce_store", side_effect=ConnectionError):
+            self.assertTrue(self._verify(token)[0])
+            self.assertFalse(guardrails.verify_service_token(token, "POST", "/x", b"{}", secret="s" * 32)[0])
+
+
+class TestHealthIsQuiet(unittest.TestCase):
+    def test_no_counters_without_a_token(self):
+        from app import app
+        body = app.test_client().get("/health").get_json()
+        self.assertEqual(set(body), {"status", "service", "engine", "version", "telemetryStore"})
 
 
 if __name__ == "__main__":

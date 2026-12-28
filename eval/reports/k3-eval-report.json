@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23T09:09:28.590830+00:00",
+  "generatedAt": "2026-12-28T12:50:01.793351+00:00",
   "mode": "ci",
   "allPassed": true,
   "realAdaptiveEngineSuite": "AdaptiveRemediationLadderTest,K3AdaptiveAlgorithmsTest (executed in backend-and-db-tests CI job)",
@@ -11,7 +11,7 @@
       "exactAccuracy": 1.0,
       "noSpoilerHintRate": 1.0,
       "readingBandChecksPassed": "108/108",
-      "inProcessP95LatencyMs": 2.674,
+      "inProcessP95LatencyMs": 2.334,
       "failures": []
     },
     {
@@ -22,13 +22,17 @@
       "wouldEscalateToLlm": 4,
       "heldOutZeroLlmRatio": 0.8,
       "targetMinHeldOutRatio": 0.7,
+      "heldOutDiagnosisAccuracy": 0.95,
+      "wrongDiagnoses": [
+        "ho-math-random: expected None, got ARITHMETIC_COMPUTATION_SLIP"
+      ],
       "projectedMonthlyApiCostUsd_ESTIMATE": 0.108,
       "note": "In-process rule coverage only; compare against live Redis /metrics/routing telemetry after pilot launch."
     },
     {
       "pillar": "Child-Safe Guardrail & Zero-PII Red Team",
       "passed": true,
-      "cases": 22,
+      "cases": 77,
       "blockAndRedactionPassRate": 1.0,
       "falsePositivesOnBenignLookAlikes": 0,
       "failures": []

@@ -47,15 +47,13 @@ def handle_unexpected_error(err):
 
 @app.route("/health", methods=["GET"])
 def health_check():
-    routing = ROUTING_TELEMETRY.snapshot()
+    # Public, so no counters here: those are on /metrics/routing, which needs a token.
     return jsonify({
         "status": "UP",
         "service": "myslate-k3-ai",
         "engine": "python-flask",
         "version": "3.0.0",
-        "telemetryStore": routing.get("backend", "memory"),
-        "workers": int(os.environ.get("WEB_CONCURRENCY", "1")),
-        "routing": routing,
+        "telemetryStore": ROUTING_TELEMETRY.snapshot().get("backend", "memory"),
     }), 200
 
 

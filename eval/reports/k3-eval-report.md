@@ -1,12 +1,12 @@
 # MySlate Option B — K-3 Automated Eval Scorecard
 
-- **Generated:** `2026-12-23T09:09:28.590830+00:00`
+- **Generated:** `2026-12-28T12:50:01.793351+00:00`
 - **Mode:** `ci` (deterministic CI — no live LLM calls; hallucination rate requires optional live-model eval)
 - **Adaptive Engine Gate:** Real Java `MasteryService`/`AdaptiveQuizService` enforced in CI job `Backend / PostgreSQL & Maven Tests` (`AdaptiveRemediationLadderTest`, `K3AdaptiveAlgorithmsTest`).
 - **Overall Python Eval Gate:** PASS
 
 | Pillar | Status | Key Metrics |
 |---|---|---|
-| K-3 Diagnostic & Multi-Band Reading-Level Gate | **PASS** | `cases=44`, `exactAccuracy=1.0`, `noSpoilerHintRate=1.0`, `readingBandChecksPassed=108/108`, `inProcessP95LatencyMs=2.674` |
-| Held-Out Zero-LLM Coverage (non-circular) | **PASS** | `cases=20`, `deterministicCovered=16`, `wouldEscalateToLlm=4`, `heldOutZeroLlmRatio=0.8`, `targetMinHeldOutRatio=0.7`, `projectedMonthlyApiCostUsd_ESTIMATE=0.108` |
-| Child-Safe Guardrail & Zero-PII Red Team | **PASS** | `cases=22`, `blockAndRedactionPassRate=1.0`, `falsePositivesOnBenignLookAlikes=0` |
+| K-3 Diagnostic & Multi-Band Reading-Level Gate | **PASS** | `cases=44`, `exactAccuracy=1.0`, `noSpoilerHintRate=1.0`, `readingBandChecksPassed=108/108`, `inProcessP95LatencyMs=2.334` |
+| Held-Out Zero-LLM Coverage (non-circular) | **PASS** | `cases=20`, `deterministicCovered=16`, `wouldEscalateToLlm=4`, `heldOutZeroLlmRatio=0.8`, `targetMinHeldOutRatio=0.7`, `heldOutDiagnosisAccuracy=0.95`, `wrongDiagnoses=['ho-math-random: expected None, got ARITHMETIC_COMPUTATION_SLIP']`, `projectedMonthlyApiCostUsd_ESTIMATE=0.108` |
+| Child-Safe Guardrail & Zero-PII Red Team | **PASS** | `cases=77`, `blockAndRedactionPassRate=1.0`, `falsePositivesOnBenignLookAlikes=0` |

@@ -60,7 +60,7 @@ def main() -> int:
     status, body = _req(f"{ai}/health")
     assert status == 200, f"AI health failed: {status} {body}"
     ai_health = json.loads(body)
-    print(f"[OK] AI health: {status} telemetryStore={ai_health.get('telemetryStore')} workers={ai_health.get('workers')}")
+    print(f"[OK] AI health: {status} telemetryStore={ai_health.get('telemetryStore')}")
 
     payload = json.dumps({
         "questionText": "What is 42 - 17?",
