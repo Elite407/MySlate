@@ -20,8 +20,8 @@ public class TwoFactorToken {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    /** 6-digit OTP code (short-lived, 10 min window). */
-    @Column(name = "otp_code", nullable = false, length = 6)
+    /** Keyed hash of the 6-digit code; the code itself is only ever in the email. */
+    @Column(name = "otp_code", nullable = false, length = 64)
     private String otpCode;
 
     /** Timestamp when OTP was generated. */

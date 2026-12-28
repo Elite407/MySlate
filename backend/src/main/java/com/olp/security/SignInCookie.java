@@ -45,7 +45,9 @@ public class SignInCookie {
         if (signedIn == null || signedIn.getToken() == null) return;
         sessions.end(read(request));
         boolean keep = !"false".equalsIgnoreCase(request.getHeader(KEEP_HEADER));
-        write(sessions.start(signedIn.getUser().getId(), keep), response);
+        SignIn signIn = sessions.start(signedIn.getUser().getId(), keep);
+        signedIn.setToken(jwt.generateToken(signedIn.getUser().getId(), signedIn.getUser().getRole(), signIn.id()));
+        write(signIn, response);
     }
 
     /** A new access token for the browser's cookie, or empty when it has to sign in again. */
@@ -57,7 +59,7 @@ public class SignInCookie {
         }
         write(renewed.get(), response);
         User user = renewed.get().user();
-        return Optional.of(new AuthResponse("Signed in", jwt.generateToken(user.getId(), user.getRole()),
+        return Optional.of(new AuthResponse("Signed in", jwt.generateToken(user.getId(), user.getRole(), renewed.get().id()),
                 new UserResponse(user.getId(), user.getName(), user.getEmail(), user.getRole(), user.getAccountStatus())));
     }
 

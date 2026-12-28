@@ -45,7 +45,9 @@ public class SignInSessionService {
     private final SecureRandom random = new SecureRandom();
 
     /** What to put in the cookie, and who it belongs to. */
-    public record SignIn(User user, String cookie, Instant expiresAt, boolean keepSignedIn) {}
+    public record SignIn(User user, String cookie, Instant expiresAt, boolean keepSignedIn) {
+        public UUID id() { return idOf(cookie); }
+    }
 
     public SignInSessionService(JdbcTemplate jdbc, UserRepository users, @Value("${app.jwt.secret}") String key,
                                 @Value("${app.jwt.expiration-ms}") long lifetimeMs) {

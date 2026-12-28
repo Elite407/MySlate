@@ -29,9 +29,10 @@ public class AuthService {
     private GoogleLoginIdentity googleIdentity;
 
     /** Wrong passwords for one account, whichever address they come from. */
-    private static final AttemptLimiter.Rule PER_ACCOUNT = new AttemptLimiter.Rule("olp:auth:account:", 10, 600_000L);
+    public static final AttemptLimiter.Rule PER_ACCOUNT = new AttemptLimiter.Rule("olp:auth:account:", 10, 600_000L);
 
     private AttemptLimiter attempts;
+    private volatile String nobodysHash;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
@@ -63,8 +64,13 @@ public class AuthService {
         this.attempts = attempts;
     }
 
+    private String nobodysHash() {
+        if (nobodysHash == null) nobodysHash = passwordEncoder.encode(UUID.randomUUID().toString());
+        return nobodysHash;
+    }
+
     /** The address itself never goes to Redis. */
-    private static String accountKey(String email) {
+    public static String accountKey(String email) {
         return DigestUtils.md5DigestAsHex(email.getBytes(StandardCharsets.UTF_8));
     }
 
@@ -135,11 +141,12 @@ public class AuthService {
         }
 
         // 1. Look up user by email
-        User user = userRepository.findByEmail(cleanEmail)
-                .orElseThrow(() -> new InvalidCredentialsException("Invalid email or password"));
+        User user = userRepository.findByEmail(cleanEmail).orElse(null);
 
-        // 2. Compare passwords
-        if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
+        // 2. Compare passwords. An unknown address is checked against a password nobody has, so it takes as long
+        // to refuse and the time does not reveal who has an account.
+        boolean matches = passwordEncoder.matches(request.getPassword(), user != null ? user.getPasswordHash() : nobodysHash());
+        if (user == null || !matches) {
             throw new InvalidCredentialsException("Invalid email or password");
         }
 

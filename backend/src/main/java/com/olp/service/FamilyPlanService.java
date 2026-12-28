@@ -11,6 +11,7 @@ import com.olp.repository.FamilySubscriptionRepository;
 import com.olp.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -24,7 +25,7 @@ import java.util.UUID;
  * The family plan, with a simulated checkout: subscribe, renew, fail, cancel and keep, without any money moving.
  *
  * <p>Parents pick a named test method. There is deliberately nowhere to enter a real card or UPI ID. Paying
- * unlocks nothing, because the pilot is free for everyone. Renewals are settled when the plan is next read.</p>
+ * unlocks nothing, because the pilot is free for everyone. Renewals are settled every hour, and before any change.</p>
  */
 @Service
 public class FamilyPlanService {
@@ -60,10 +61,21 @@ public class FamilyPlanService {
         this.checkoutEnabled = checkoutEnabled;
     }
 
-    @Transactional
+    /** Only looks: opening the page must never renew or charge anything. */
+    @Transactional(readOnly = true)
     public FamilySubscriptionResponse view(User parent) {
-        lock(parent);
-        return respond(parent, current(parent));
+        return respond(parent, subscriptions.findLiveByParentId(parent.getId()).orElse(null));
+    }
+
+    /** Runs soon after each start as well, because a free server may have slept through the hour a plan ended. */
+    @Scheduled(initialDelay = 15_000, fixedDelay = 3_600_000)
+    @Transactional
+    public void settleDuePlans() {
+        LocalDateTime now = LocalDateTime.now();
+        for (Integer parentId : subscriptions.findParentIdsDue(now)) {
+            users.lockForPhoneVerification(parentId);
+            subscriptions.findLiveByParentId(parentId).ifPresent(plan -> settle(plan, now));
+        }
     }
 
     /** A declined payment is a normal result, not an error: the plan is unchanged and the attempt is on the receipts. */

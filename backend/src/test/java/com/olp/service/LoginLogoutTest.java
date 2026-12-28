@@ -132,4 +132,14 @@ class LoginLogoutTest {
 
         assertTrue(tokenBlacklistService.isTokenBlacklisted("token123"));
     }
+
+    @Test
+    void anUnknownAddressIsCheckedAgainstAPasswordToo() {
+        when(userRepository.findByEmail("nobody@olp.com")).thenReturn(Optional.empty());
+        LoginRequest request = new LoginRequest();
+        request.setEmail("nobody@olp.com");
+        request.setPassword("whatever-1");
+        assertThrows(InvalidCredentialsException.class, () -> authService.login(request));
+        verify(passwordEncoder).matches(eq("whatever-1"), any());
+    }
 }

@@ -9,9 +9,11 @@ import com.olp.entity.ChildProfile;
 import com.olp.entity.User;
 import com.olp.exception.ResourceNotFoundException;
 import com.olp.repository.ChildProfileRepository;
+import com.olp.repository.UserRepository;
 import com.olp.security.ChildPrincipal;
 import com.olp.security.JwtUtil;
 import com.olp.security.UserRoles;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
@@ -51,6 +53,7 @@ public class ChildProfileService {
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
     private final Duration sessionTtl;
+    private UserRepository users;
 
     public ChildProfileService(ChildProfileRepository childProfileRepository,
                                PasswordEncoder passwordEncoder,
@@ -60,6 +63,11 @@ public class ChildProfileService {
         this.passwordEncoder = passwordEncoder;
         this.jwtUtil = jwtUtil;
         this.sessionTtl = Duration.ofMinutes(Math.max(5, Math.min(sessionTtlMinutes, 240)));
+    }
+
+    @Autowired(required = false)
+    public void setUsers(UserRepository users) {
+        this.users = users;
     }
 
     @Transactional(readOnly = true)
@@ -74,6 +82,8 @@ public class ChildProfileService {
         if (request == null) {
             throw new IllegalArgumentException("Child profile details are required");
         }
+        // Two requests at once would both count three, so a family's additions take turns.
+        if (users != null) users.lockForPhoneVerification(parent.getId());
         if (childProfileRepository.countActiveByParentId(parent.getId()) >= MAX_ACTIVE_CHILDREN) {
             throw new IllegalStateException("A family can have up to " + MAX_ACTIVE_CHILDREN + " child profiles");
         }

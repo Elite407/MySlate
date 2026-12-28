@@ -12,14 +12,21 @@ import jakarta.persistence.EntityManagerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.util.HexFormat;
 import java.util.function.Supplier;
 
 /**
@@ -53,6 +60,7 @@ public class OtpAuthService {
     private TransactionTemplate transactions;
     private EntityManagerFactory entityManagerFactory;
     private final SecureRandom secureRandom = new SecureRandom();
+    private byte[] codeKey = secureRandom.generateSeed(32);
 
     @Autowired
     public OtpAuthService(TwoFactorTokenRepository tokenRepository,
@@ -80,6 +88,25 @@ public class OtpAuthService {
     @Autowired(required = false)
     public void setTransactionManager(PlatformTransactionManager manager) {
         this.transactions = new TransactionTemplate(manager);
+    }
+
+    @Value("${app.jwt.secret}")
+    public void setCodeKey(String secret) {
+        this.codeKey = secret.getBytes(StandardCharsets.UTF_8);
+    }
+
+    /**
+     * With only a million codes, a plain hash could be reversed by trying them all. Without the server's key this one
+     * cannot, and it is tied to the account, so equal codes look different.
+     */
+    String hashOf(User user, String code) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(codeKey, "HmacSHA256"));
+            return HexFormat.of().formatHex(mac.doFinal(("reset-code:" + user.getId() + ":" + code).getBytes(StandardCharsets.UTF_8)));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @Autowired(required = false)
@@ -147,7 +174,7 @@ public class OtpAuthService {
 
         String otpCode = String.format("%06d", secureRandom.nextInt(1_000_000));
         LocalDateTime now = LocalDateTime.now();
-        tokenRepository.save(new TwoFactorToken(user, otpCode, now, now.plusMinutes(OTP_EXPIRY_MINUTES), PURPOSE_PASSWORD_RESET));
+        tokenRepository.save(new TwoFactorToken(user, hashOf(user, otpCode), now, now.plusMinutes(OTP_EXPIRY_MINUTES), PURPOSE_PASSWORD_RESET));
         return new ResetCode(user, otpCode);
     }
 
@@ -200,7 +227,8 @@ public class OtpAuthService {
         }
 
         token.incrementAttempt();
-        if (!token.getOtpCode().equals(otpCode.trim())) {
+        if (!MessageDigest.isEqual(token.getOtpCode().getBytes(StandardCharsets.UTF_8),
+                hashOf(user, otpCode.trim()).getBytes(StandardCharsets.UTF_8))) {
             tokenRepository.save(token);
             int remaining = MAX_ATTEMPTS - token.getAttemptCount();
             throw new OtpInvalidException("That code isn’t right. " + (remaining == 1 ? "1 try left." : remaining + " tries left."));

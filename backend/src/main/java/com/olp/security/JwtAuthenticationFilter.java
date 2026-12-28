@@ -47,6 +47,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     /** Option B: resolves child learning-session tokens. Without it, child tokens are rejected. */
     private ChildProfileRepository childProfileRepository;
 
+    /** Without it (in tests), parents are never locked out. */
+    private ParentLock parentLock;
+
+    @Autowired(required = false)
+    public void setParentLock(ParentLock parentLock) {
+        this.parentLock = parentLock;
+    }
+
     /** The only path prefix a child learning-session token may reach. */
     static final String CHILD_PATH_PREFIX = "/api/slate/";
 
@@ -175,6 +183,20 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
+        // 4c. While a child practises on this sign-in, the parent area stays shut until the grown-up check.
+        java.util.UUID signInId = jwtUtil.getSignInIdFromToken(token);
+        ParentLock.SignInId signIn = signInId == null ? null : new ParentLock.SignInId(signInId);
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        if (signIn != null && parentLock != null && !ParentLock.allowedWhileLocked(path)) {
+            ParentLock.State state = parentLock.stateOf(signIn);
+            if (state != ParentLock.State.OPEN) {
+                SecurityContextHolder.clearContext();
+                if (state == ParentLock.State.ENDED) writeUnauthorized(response, "This sign-in has ended. Please sign in again");
+                else write(response, HttpStatus.LOCKED, "A grown-up needs to unlock the family dashboard");
+                return;
+            }
+        }
+
         // 5. Set the authentication in Spring Security's context.
         // The "ROLE_" prefix is a Spring Security convention.
         // ADM-027 (FR-A04): Attach granular PERM_* authorities for admin / sub_admin users
@@ -209,6 +231,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 user,
                 null,
                 authorities);
+        authentication.setDetails(signIn);
         SecurityContextHolder.getContext().setAuthentication(authentication);
         // 6. Continue the filter chain
         filterChain.doFilter(request, response);
@@ -300,16 +323,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
      * AccountStatusException.
      */
     private void writeForbidden(HttpServletResponse response, String message) throws IOException {
-        response.setStatus(HttpStatus.FORBIDDEN.value());
-        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        response.setCharacterEncoding("UTF-8");
-        objectMapper.writeValue(response.getWriter(), new ErrorResponse(403, message));
+        write(response, HttpStatus.FORBIDDEN, message);
     }
 
     private void writeUnauthorized(HttpServletResponse response, String message) throws IOException {
-        response.setStatus(HttpStatus.UNAUTHORIZED.value());
+        write(response, HttpStatus.UNAUTHORIZED, message);
+    }
+
+    private void write(HttpServletResponse response, HttpStatus status, String message) throws IOException {
+        response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding("UTF-8");
-        objectMapper.writeValue(response.getWriter(), new ErrorResponse(401, message));
+        objectMapper.writeValue(response.getWriter(), new ErrorResponse(status.value(), message));
     }
 }

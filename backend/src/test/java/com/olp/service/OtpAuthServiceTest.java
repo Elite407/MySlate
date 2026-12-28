@@ -56,7 +56,7 @@ class OtpAuthServiceTest {
         private TwoFactorToken token(User u, String code, String purpose, int attempts, boolean expired) {
                 LocalDateTime now = LocalDateTime.now();
                 TwoFactorToken t = new TwoFactorToken(
-                                u, code, now.minusMinutes(5), expired ? now.minusMinutes(1) : now.plusMinutes(10),
+                                u, otpAuthService.hashOf(u, code), now.minusMinutes(5), expired ? now.minusMinutes(1) : now.plusMinutes(10),
                                 purpose);
                 t.setAttemptCount(attempts);
                 return t;
@@ -66,7 +66,7 @@ class OtpAuthServiceTest {
                         LocalDateTime after) {
                 assertSame(owner, t.getUser());
                 assertEquals(purpose, t.getPurpose());
-                assertTrue(t.getOtpCode().matches("\\d{6}"), "OTP must be 6 digits but was " + t.getOtpCode());
+                assertTrue(t.getOtpCode().matches("[0-9a-f]{64}"), "only a hash is stored");
                 assertFalse(t.isUsed());
                 assertEquals(0, t.getAttemptCount());
                 assertFalse(t.getExpiresAt().isBefore(before.plusMinutes(10)));
@@ -147,8 +147,11 @@ class OtpAuthServiceTest {
                 ArgumentCaptor<TwoFactorToken> captor = ArgumentCaptor.forClass(TwoFactorToken.class);
                 verify(tokenRepository).save(captor.capture());
                 assertFreshToken(captor.getValue(), active, "PASSWORD_RESET", before, after);
-                verify(emailService).sendOtpEmail("acct@example.com", "Test User",
-                                captor.getValue().getOtpCode(), "Password Reset", 10);
+                ArgumentCaptor<String> code = ArgumentCaptor.forClass(String.class);
+                verify(emailService).sendOtpEmail(org.mockito.ArgumentMatchers.eq("acct@example.com"), org.mockito.ArgumentMatchers.eq("Test User"),
+                                code.capture(), org.mockito.ArgumentMatchers.eq("Password Reset"), org.mockito.ArgumentMatchers.eq(10));
+                assertTrue(code.getValue().matches("\\d{6}"));
+                assertEquals(otpAuthService.hashOf(active, code.getValue()), captor.getValue().getOtpCode());
                 assertEquals("If your account is eligible, you will receive a reset code valid for 10 minutes.",
                                 response.getMessage());
                 assertEquals("ac***@example.com", response.getMaskedEmail());
