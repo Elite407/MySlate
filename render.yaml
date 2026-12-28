@@ -3,7 +3,7 @@ services:
   # Backend: Spring Boot 3.3 REST API Web Service
   # ------------------------------------------------------------
   - type: web
-    name: olp-backend
+    name: myslate-backend
     runtime: docker
     rootDir: backend
     dockerfilePath: ./Dockerfile
@@ -26,7 +26,7 @@ services:
         # Example: https://olp-frontend.onrender.com (no trailing slash; used for CORS & email links)
         sync: false
       - key: PUBLIC_API_URL
-        # Example: https://olp-backend.onrender.com
+        # Example: https://myslate-backend.onrender.com
         sync: false
       - key: GOOGLE_CLIENT_ID
         sync: false
@@ -69,20 +69,24 @@ services:
         # Shows the labelled test checkout under Family plan. No money moves. Set to
         # "false" to hide it before real families join.
         value: "true"
+      - key: AUTH_REDIS_URL
+        # Internal URL of the myslate-redis Key Value instance. Without it, sign-in limits
+        # are counted in this server's memory and forgotten after a restart.
+        sync: false
       - key: MANAGEMENT_HEALTH_MAIL_ENABLED
         value: "false"
       - key: MANAGEMENT_HEALTH_REDIS_ENABLED
         value: "false"
       - key: APP_AI_SERVICE_URL
-        # Public base URL of olp-ai-service below, without /synthesize,
-        # e.g. https://olp-ai-service.onrender.com
+        # Public base URL of myslate-ai below, without /synthesize,
+        # e.g. https://myslate-ai.onrender.com
         sync: false
       - key: AI_SERVICE_SECRET
-        # HMAC key for X-AI-Service-Token. Generated once on olp-ai-service and
+        # HMAC key for X-AI-Service-Token. Generated once on myslate-ai and
         # read from there, so the two services can never hold different values.
         fromService:
           type: web
-          name: olp-ai-service
+          name: myslate-ai
           envVarKey: AI_SERVICE_SECRET
       - key: PORT
         value: "8080"
@@ -93,7 +97,7 @@ services:
   # uptime monitor on /health (UptimeRobot, 5-minute interval).
   # ------------------------------------------------------------
   - type: web
-    name: olp-ai-service
+    name: myslate-ai
     runtime: docker
     rootDir: ai-service
     dockerfilePath: ./Dockerfile
@@ -103,7 +107,7 @@ services:
     healthCheckPath: /health
     envVars:
       - key: AI_SERVICE_SECRET
-        # Shared with olp-backend via fromService. The service refuses to
+        # Shared with myslate-backend via fromService. The service refuses to
         # start without it (gunicorn.conf.py -> assert_secure_startup).
         generateValue: true
       - key: GEMINI_API_KEYS
@@ -131,13 +135,13 @@ services:
       # Sign-in goes through the site's own address, so its cookie belongs to the site. Use your backend's address.
       - type: rewrite
         source: /api/auth/*
-        destination: https://olp-backend.onrender.com/api/auth/*
+        destination: https://myslate-backend.onrender.com/api/auth/*
       - type: rewrite
         source: /*
         destination: /index.html
     envVars:
       - key: VITE_API_BASE_URL
-        # Must include /api suffix, e.g. https://olp-backend.onrender.com/api
+        # Must include /api suffix, e.g. https://myslate-backend.onrender.com/api
         sync: false
       - key: VITE_GOOGLE_CLIENT_ID
         # Optional: the site also reads the client ID from the backend's GOOGLE_CLIENT_ID.

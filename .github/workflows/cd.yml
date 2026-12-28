@@ -27,6 +27,7 @@ jobs:
     outputs:
       frontend: ${{ steps.filter.outputs.frontend }}
       backend: ${{ steps.filter.outputs.backend }}
+      ai_service: ${{ steps.filter.outputs.ai_service }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -43,6 +44,10 @@ jobs:
             backend:
               - 'backend/**'
               - 'db/**'
+              - 'docker-compose*.yml'
+              - '.github/workflows/cd.yml'
+            ai_service:
+              - 'ai-service/**'
               - 'docker-compose*.yml'
               - '.github/workflows/cd.yml'
 
@@ -139,13 +144,59 @@ jobs:
           cache-to: type=gha,mode=max,scope=backend-cd
 
   # ============================================================================
+  # 2b. Build and Publish AI Service Container to GHCR
+  # ============================================================================
+  publish-ai-service:
+    name: Publish / AI Service Container
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: detect-changes
+    if: ${{ needs.detect-changes.outputs.ai_service == 'true' || github.event_name == 'workflow_dispatch' }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata for AI Service Docker
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}/ai-service
+          tags: |
+            type=raw,value=latest
+            type=sha,format=short,prefix=sha-
+
+      - name: Build and push AI Service container to GHCR
+        uses: docker/build-push-action@v6
+        with:
+          context: ./ai-service
+          file: ./ai-service/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=ai-service-cd
+          cache-to: type=gha,mode=max,scope=ai-service-cd
+
+  # ============================================================================
   # 3. Cloud Deployment Dispatch (Pluggable Hooks)
   # ============================================================================
   deploy:
     name: Deploy / Cloud Rollout Dispatch
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [detect-changes, publish-frontend, publish-backend]
+    needs: [detect-changes, publish-frontend, publish-backend, publish-ai-service]
     if: |
       always() &&
       !contains(needs.*.result, 'failure') &&
@@ -190,3 +241,4 @@ jobs:
           echo "- **Commit:** \`${{ github.sha }}\`" >> $GITHUB_STEP_SUMMARY
           echo "- **Backend Container:** \`ghcr.io/${{ github.repository }}/backend:latest\`" >> $GITHUB_STEP_SUMMARY
           echo "- **Frontend Container:** \`ghcr.io/${{ github.repository }}/frontend:latest\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **AI Service Container:** \`ghcr.io/${{ github.repository }}/ai-service:latest\`" >> $GITHUB_STEP_SUMMARY

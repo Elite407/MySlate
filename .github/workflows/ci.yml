@@ -81,13 +81,12 @@ jobs:
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        continue-on-error: true
 
   # ============================================================================
-  # 1. Frontend Quality, Typecheck & Vite Build Verification
+  # 1. Frontend Unit Tests, Vite Build & Dependency Audit
   # ============================================================================
   frontend-check:
-    name: Frontend / Typecheck & Vite Build
+    name: Frontend / Unit Tests, Build & Audit
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: detect-changes
@@ -116,7 +115,7 @@ jobs:
         run: npm run build
 
       - name: High/Critical dependency audit
-        run: npm audit --audit-level=high || true
+        run: npm audit --audit-level=high
 
   # ============================================================================
   # 2. Backend & PostgreSQL Schema Verification

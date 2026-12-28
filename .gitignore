@@ -51,6 +51,9 @@ Documentation/architecture/role-based-functionality-matrix.md
 Documentation/architecture/theoretical-foundations.md
 Documentation/architecture/why-spring-boot-for-ai-rag.md
 
+# Files saved by a locally running backend
+backend/uploads/
+
 # Personal Notes (Local Only - Never Commit)
 Notes - personal/
 
