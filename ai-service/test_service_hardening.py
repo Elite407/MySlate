@@ -239,5 +239,33 @@ class TestGeminiBudget(unittest.TestCase):
         self.assertEqual(usage["model"], "gemini-2.5-flash")
 
 
+class TestPostDeploySmoke(unittest.TestCase):
+    """Runs ops/post_deploy_smoke.py against this service, as after a deploy."""
+
+    def test_its_signed_request_is_accepted(self):
+        import importlib.util
+        from pathlib import Path
+
+        path = Path(__file__).resolve().parents[1] / "ops" / "post_deploy_smoke.py"
+        spec = importlib.util.spec_from_file_location("post_deploy_smoke", path)
+        smoke = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(smoke)
+        client = app.test_client()
+
+        def request(url, method="GET", body=None, headers=None, timeout=30):
+            if url.startswith("http://backend"):
+                return 200, '{"status":"UP"}'
+            reply = client.open(url.removeprefix("http://ai"), method=method, data=body, headers=headers or {})
+            return reply.status_code, reply.get_data(as_text=True)
+
+        patcher = _auth_env(AI_SERVICE_SECRET="smoke-secret-0123456789")
+        try:
+            with patch.object(smoke, "_req", request), patch("sys.argv", [
+                    "smoke", "--backend", "http://backend", "--ai", "http://ai", "--secret", "smoke-secret-0123456789"]):
+                self.assertEqual(smoke.main(), 0)
+        finally:
+            patcher.stop()
+
+
 if __name__ == "__main__":
     unittest.main()

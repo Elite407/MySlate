@@ -15,23 +15,15 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import hashlib
-import hmac
 import json
-import secrets
 import sys
-import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
-
-def _sign_v2(secret: str, method: str, path: str, body: bytes) -> str:
-    ts = str(int(time.time()))
-    nonce = secrets.token_hex(16)
-    body_hash = hashlib.sha256(body).hexdigest()
-    msg = f"v2.{ts}.{nonce}.{method.upper()}.{path}.{body_hash}".encode("utf-8")
-    sig = hmac.new(secret.encode("utf-8"), msg, hashlib.sha256).hexdigest()
-    return f"v2.{ts}.{nonce}.{sig}"
+# The service's own signing code: a copy here once drifted, and every signed check failed.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ai-service"))
+from guardrails import compute_service_token  # noqa: E402
 
 
 def _req(url: str, method: str = "GET", body: bytes | None = None, headers: dict | None = None, timeout: int = 30):
@@ -79,7 +71,7 @@ def main() -> int:
     assert unauth_status == 401, f"Expected 401 without token, got {unauth_status}"
     print("[OK] AI auth fails closed (401 without token)")
 
-    token = _sign_v2(args.secret, "POST", "/adaptive/diagnose-mistake", payload)
+    token = compute_service_token(args.secret, "POST", "/adaptive/diagnose-mistake", payload)
     diag_status, diag_body = _req(
         f"{ai}/adaptive/diagnose-mistake",
         method="POST",
