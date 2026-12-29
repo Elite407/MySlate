@@ -59,6 +59,10 @@ public class FamilySubscription {
     @Column(name = "payment_method", length = 30)
     private String paymentMethod;
 
+    /** The day of the month it was bought on, so a short month does not move every later renewal. */
+    @Column(name = "billing_day")
+    private Short billingDay;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -82,6 +86,15 @@ public class FamilySubscription {
 
     public boolean isLive() {
         return STATUS_TRIALING.equals(status) || STATUS_ACTIVE.equals(status) || STATUS_PAST_DUE.equals(status);
+    }
+
+    public void setBillingDay(int billingDay) { this.billingDay = (short) billingDay; }
+
+    /** When the month starting at {@code start} ends: on the billing day, or on the last day of a shorter month. */
+    public LocalDateTime endOfMonthFrom(LocalDateTime start) {
+        LocalDateTime end = start.plusMonths(1);
+        int day = billingDay != null ? billingDay : start.getDayOfMonth();
+        return end.withDayOfMonth(Math.min(day, end.toLocalDate().lengthOfMonth()));
     }
 
     public Integer getId() { return id; }

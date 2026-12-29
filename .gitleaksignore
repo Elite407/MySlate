@@ -1,0 +1,3 @@
+# Not secrets: a made-up key in a test, since replaced by a random one. The scan also reads the earlier commit.
+30b0f3b8d613001c0b3f517516b70a3293c00db7:ai-service/test_service_hardening.py:generic-api-key:261
+30b0f3b8d613001c0b3f517516b70a3293c00db7:ai-service/test_service_hardening.py:generic-api-key:264

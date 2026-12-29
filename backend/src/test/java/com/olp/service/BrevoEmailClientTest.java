@@ -160,4 +160,13 @@ class BrevoEmailClientTest {
                 "a provider failure is reported, not thrown");
         server.verify();
     }
+
+    @Test
+    void aRefusalKeepsItsCauseAndNamesItWithoutTheAddress() {
+        server.expect(requestTo("https://api.brevo.com/v3/smtp/email")).andRespond(withStatus(HttpStatus.UNAUTHORIZED)
+                .contentType(MediaType.APPLICATION_JSON).body("{\"message\":\"pat@example.com: Key not found\",\"code\":\"unauthorized\"}"));
+        MailDeliveryException refused = assertThrows(MailDeliveryException.class,
+                () -> client.sendHtml("pat@example.com", "Pat", "Hello", "<p>Hi</p>"));
+        assertEquals("HTTP 401 unauthorized", BrevoEmailClient.reasonFor((RestClientException) refused.getCause()));
+    }
 }

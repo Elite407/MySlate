@@ -120,4 +120,30 @@ class AuthRateFilterTest {
         localFilter.doFilter(blockedReq, blockedRes, localChain);
         assertEquals(429, blockedRes.getStatus());
     }
+
+    /** Tries that get through out of {@code tries}, on Render, with a different made-up family address each time if null. */
+    private int allowed(AuthRateFilter onRender, int tries, String caller, String family) throws Exception {
+        int passed = 0;
+        for (int i = 0; i < tries; i++) {
+            MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/auth/login");
+            request.setRemoteAddr("172.64.0." + i % 250); // Cloudflare's side of the connection changes all the time.
+            request.addHeader("CF-Connecting-IP", caller);
+            if (!"none".equals(family)) request.addHeader("X-Vercel-Forwarded-For", family != null ? family : "198.51.100." + i % 250 + ":" + i);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            onRender.doFilterInternal(request, response, mock(FilterChain.class));
+            if (response.getStatus() == 200) passed++;
+        }
+        return passed;
+    }
+
+    @Test
+    void familiesOnTheWebsiteHaveTheirOwnLimitButFakingOneIsStillLimited() throws Exception {
+        AuthRateFilter onRender = new AuthRateFilter(new AttemptLimiter(null));
+        ReflectionTestUtils.setField(onRender, "onRender", true);
+
+        assertEquals(30, allowed(onRender, 40, "76.76.21.1", "49.36.1.2"), "one family through the website");
+        assertEquals(20, allowed(onRender, 20, "76.76.21.1", "49.36.9.9"), "another family is not held back by the first");
+        assertEquals(30, allowed(onRender, 40, "203.0.113.50", "none"), "someone calling the server directly");
+        assertEquals(300, allowed(onRender, 400, "203.0.113.51", null), "a new made-up family each time does not help for long");
+    }
 }

@@ -26,6 +26,11 @@ public class MailDeliveryException extends RuntimeException {
         this.smtpConfigured = true;
     }
 
+    public MailDeliveryException(String message, boolean smtpConfigured, Throwable cause) {
+        super(message, cause);
+        this.smtpConfigured = smtpConfigured;
+    }
+
     public boolean isSmtpConfigured() {
         return smtpConfigured;
     }

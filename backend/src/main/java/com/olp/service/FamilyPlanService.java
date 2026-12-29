@@ -98,8 +98,9 @@ public class FamilyPlanService {
             }
             plan.setStatus(FamilySubscription.STATUS_ACTIVE);
             plan.setPaymentMethod(method.name());
+            plan.setBillingDay(now.getDayOfMonth());
             plan.setCurrentPeriodStart(now);
-            plan.setCurrentPeriodEnd(now.plusMonths(1));
+            plan.setCurrentPeriodEnd(plan.endOfMonthFrom(now));
             plan = subscriptions.save(plan);
         }
         record(owner, plan, method, method.approves(false), now);
@@ -177,7 +178,7 @@ public class FamilyPlanService {
                 record(plan.getParent(), plan, method, paid, due);
                 if (paid) {
                     plan.setCurrentPeriodStart(due);
-                    plan.setCurrentPeriodEnd(due.plusMonths(1));
+                    plan.setCurrentPeriodEnd(plan.endOfMonthFrom(due));
                 } else {
                     plan.setStatus(FamilySubscription.STATUS_PAST_DUE);
                 }
@@ -188,7 +189,8 @@ public class FamilyPlanService {
 
     private void record(User parent, FamilySubscription plan, TestMethod method, boolean succeeded, LocalDateTime from) {
         payments.save(new FamilyPayment(parent, plan, reference(), method.name(), succeeded,
-                plan == null ? PRICE : plan.getPriceAmount(), "INR", from, from.plusMonths(1)));
+                plan == null ? PRICE : plan.getPriceAmount(), "INR", from,
+                plan == null ? from.plusMonths(1) : plan.endOfMonthFrom(from)));
     }
 
     private static String reference() {

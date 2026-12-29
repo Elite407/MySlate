@@ -203,6 +203,10 @@ export default function SlateStudio() {
 
   const showSummary = useCallback(async (sessionId) => {
     const done = await slateAPI.completeSession(sessionId);
+    if (done.data?.status === 'PAUSED') {
+      setView('paused'); // It stopped for the child's wellbeing, and that reply was the one that got lost.
+      return;
+    }
     setSummary(done.data);
     const before = stickerCount(rewards);
     const [latest] = await Promise.all([loadRewards(), loadIsland(), loadLesson()]);
@@ -294,7 +298,13 @@ export default function SlateStudio() {
       if (data.sessionCompleted && !data.followUpProbe) {
         await showSummary(session.sessionId);
       }
-    } catch {
+    } catch (err) {
+      if (err.response?.status === 409) {
+        // The first tap was saved but its reply got lost, so the answer counts and practice moves on.
+        if (question.countsTowardLength !== false) setCountedDone((c) => c + 1);
+        await fetchNext(session.sessionId);
+        return;
+      }
       setErrorMsg('That didn’t go through. Let’s try tapping once more!');
     } finally {
       setBusy(false);
@@ -315,6 +325,8 @@ export default function SlateStudio() {
         setView('paused');
       }
     } catch {
+      // Without this question the Next button comes back.
+      setFeedback((f) => ({ ...f, followUpProbe: null }));
       setErrorMsg('Let’s skip to the next star question!');
     } finally {
       setBusy(false);
