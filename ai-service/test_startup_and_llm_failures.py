@@ -1,6 +1,7 @@
 """A fast start (the Gemini SDK loads later) and honest handling of Gemini failures."""
 
 import os
+import runpy
 import subprocess
 import sys
 import threading
@@ -48,6 +49,47 @@ class StartupTests(unittest.TestCase):
                     GeminiKeyRotator(api_keys=["k"], timeout_ms=500).generate_content("hi")
         finally:
             release.set()
+
+
+class DelayedSdkTests(unittest.TestCase):
+    """Imports are counted, not run: the real one takes seconds."""
+
+    def setUp(self):
+        self.loads = []
+        self.loaded = threading.Event()
+
+        def load():
+            self.loads.append(1)
+            self.loaded.set()
+
+        for name, value in (("_sdk_loading", None), ("_load_sdk", load)):
+            patcher = patch.object(gemini_rotator, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_the_import_waits_for_its_delay(self):
+        timer = gemini_rotator.load_sdk_later(0.4)
+        self.assertFalse(self.loaded.wait(0.15), "too early")
+        self.assertTrue(self.loaded.wait(5))
+        timer.join()
+        self.assertEqual(len(self.loads), 1)
+
+    def test_a_request_that_needs_gemini_does_not_wait_and_it_loads_once(self):
+        timer = gemini_rotator.load_sdk_later(0.4)
+        with patch.object(GeminiKeyRotator, "_client_for", side_effect=RuntimeError("no network in tests")):
+            with self.assertRaises(Exception):
+                GeminiKeyRotator(api_keys=["k"], timeout_ms=1000, retry_delay_s=0).generate_content("hi")
+        self.assertEqual(len(self.loads), 1, "started by the request, before the timer")
+        timer.join()
+        self.assertEqual(len(self.loads), 1, "the timer adds nothing")
+
+    def test_workers_take_turns_and_no_control_socket_is_opened(self):
+        conf = runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "gunicorn.conf.py"))
+        workers = conf["workers"]
+        delays = [conf["sdk_delay"](age) for age in range(1, workers + 1)]
+        self.assertEqual(delays, [20 * n for n in range(1, workers + 1)])
+        self.assertEqual(conf["sdk_delay"](workers + 1), 20, "a replacement worker does not wait ever longer")
+        self.assertTrue(conf["control_socket_disable"])
 
 
 class LlmFailureTests(unittest.TestCase):
