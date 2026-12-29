@@ -8,7 +8,7 @@ deadline, so the whole call (all keys, all models, all retries) finishes within
 + 4000 ms read, so the default budget here is 3500 ms.
 
 Importing google-genai is most of this service's start-up work, and most answers never need it. So the
-service starts without it: `load_sdk_in_background` fetches it once a worker is already answering.
+service starts without it: `load_sdk_later` fetches it once the first answers are out, or a request that needs it does.
 """
 
 import itertools
@@ -48,6 +48,14 @@ def load_sdk_in_background() -> threading.Thread:
             _sdk_loading = threading.Thread(target=_load_sdk, name="load-gemini-sdk", daemon=True)
             _sdk_loading.start()
         return _sdk_loading
+
+
+def load_sdk_later(seconds: float) -> threading.Timer:
+    """The same import after a wait. If a request needs the SDK first, that starts it and this does nothing more."""
+    timer = threading.Timer(seconds, load_sdk_in_background)
+    timer.daemon = True
+    timer.start()
+    return timer
 
 
 def resolve_configured_models(explicit_models: Optional[List[str]] = None) -> List[str]:

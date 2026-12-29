@@ -28,12 +28,24 @@ accesslog = "-"
 errorlog = "-"
 
 
+# Nothing here uses gunicorn's control interface, and its socket would need a home folder the user does not have.
+control_socket_disable = True
+
+# On a small share of one CPU, importing the Gemini SDK would slow the very answers that woke the service.
+SDK_DELAY_SECONDS = 20
+
+
+def sdk_delay(worker_age):
+    """Seconds before this worker fetches the SDK. Workers take turns, so one is always free to answer."""
+    return SDK_DELAY_SECONDS * (1 + (worker_age - 1) % max(1, workers))
+
+
 def post_worker_init(worker):
-    """The worker can answer now; fetch the slow Gemini SDK behind it, ready for the first mistake that needs it."""
-    from gemini_rotator import GeminiKeyRotator, load_sdk_in_background
+    """Answer first, then fetch the slow Gemini SDK. A mistake that needs it sooner starts it at once."""
+    from gemini_rotator import GeminiKeyRotator, load_sdk_later
 
     if GeminiKeyRotator().is_configured():
-        load_sdk_in_background()
+        load_sdk_later(sdk_delay(worker.age))
 
 
 def on_starting(server):
