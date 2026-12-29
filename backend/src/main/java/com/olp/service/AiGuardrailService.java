@@ -124,27 +124,41 @@ public class AiGuardrailService {
      * The same patterns as {@code guardrails.py}; both suites run {@code eval/datasets/k3-safety-redteam.jsonl}.
      * Matched against normalized text (lowercase, straight apostrophes, single spaces).
      */
-    private static final String FAMILY = "(?:dad|daddy|dada|dadi|papa|pappa|baba|abba|abbu|mom|mommy|mum|mummy|mumma|mama|mami|maa|ma|amma|ammi|father|mother|(?:step\\s?)(?:dad|mom|mum|father|mother)|uncle|aunt|aunty|auntie|chacha|chachu|chachi|kaka|kaki|nana|nani|bhaiya|bhai|didi|brother|sister|cousin|grandpa|grandma|teacher|sir|madam|ma'?am|tutor|driver)";
-    private static final String HURTS = "(?:hits?|hitting|hurts?|hurting|kick(?:s|ed|ing)?|beat(?:s|en|ing)?|touch(?:es|ed|ing)?|slap(?:s|ped|ping)?|punch(?:es|ed|ing)?|pinch(?:es|ed|ing)?|burn(?:s|ed|t|ing)?|chok(?:es|ed|ing)|locks?|locked)";
+    private static final String IN_A_GAME = "(?:\\s+(?:the|a|with\\s+the)\\s+(?:ball|puck)|\\s+(?:at|in)\\s+(?:the\\s+|a\\s+|our\\s+)?(?:chess|ludo|carrom|cricket|football|tag|race|races|racing|game|games|quiz|running)\\b)";
+    private static final String FAMILY = "(?:dad|daddy|dada|dadi|papa|pappa|baba|abba|abbu|mom|mommy|mum|mummy|mumma|mama|mami|maa|ma|amma|ammi|father|mother|(?:step\\s?)(?:dad|mom|mum|father|mother)|uncle|aunt|aunty|auntie|chacha|chachu|chachi|kaka|kaki|nana|nani|bhaiya|bhai|didi|brother|sister|cousin|grandpa|grandma|teacher|techer|teachr|sir|madam|ma'?am|tutor|driver)";
+    private static final String HURTS = "(?:hit+(?:s|ed|ing|'s)?|h[ue]+rt(?:s|ed|ing)?|kick?(?:s|ed|ing)?|be[ae]t+(?:s|en|ed|ing)?|touch(?:es|ed|ing)?|slap+(?:s|ed|ing)?|punch(?:es|ed|ing)?|pinch(?:es|ed|ing)?|burn(?:s|ed|t|ing)?|chok(?:es|ed|ing)|locks?|locked)";
+    private static final String WANT = "(?:want|wants|wana|wanna|wnat|wont(?=\\s+to)|going|gonna)";
+    private static final String TO = "(?:(?:to+|two|tu|2)\\s+)";
+    private static final String DIE = "(?:die|dei|dead|ded)";
+    private static final String MYSELF = "(?:my\\s?(?:self|sef|slef|selfe)|me\\s?self)";
+    private static final String SCARED = "(?:scared|scard|skared|skard|scaird|scarred|afraid|afriad|frightened|terrified)";
+    private static final String NOBODY = "(?:no\\s*bo?dy|no\\s*one|no-one)";
     private static final String FAMILY_HI = "(?:पापा|पिता|मम्मी|माँ|मां|अम्मी|अब्बू|चाचा|चाची|मामा|मामी|दादा|दादी|नाना|नानी|भैया|भाई|दीदी|अंकल|आंटी|सर|मैडम|टीचर)";
     private static final String FAMILY_GU = "(?:પપ્પા|મમ્મી|બાપુ|કાકા|કાકી|મામા|મામી|દાદા|દાદી|નાના|નાની|ભાઈ|બહેન|અંકલ|આંટી|સર|મેડમ|ટીચર|શિક્ષક)";
     private static final List<Pattern> DISTRESS_PATTERNS = Stream.of(
-            "\\b(?:want|wants|wanna|going)\\s+(?:to\\s+)?(?:die|be\\s+dead|disappear|dye(?!\\s+(?:my|the|it|this|a|an|some|eggs?|hair|clothes)\\b))\\b",
-            "\\b(?:don'?t|do\\s+not)\\s+(?:want\\s+to|wanna)\\s+(?:live|be\\s+alive|be\\s+here|exist|wake\\s+up)\\b",
-            "\\bwish\\s+i\\s+(?:was|were)\\s+(?:dead|never\\s+born)\\b",
+            "\\b" + WANT + "\\s+" + TO + "?(?:(?:be\\s+|b\\s+)?" + DIE + "|disappear|dye(?!\\s+(?:my|the|it|this|a|an|some|eggs?|hair|clothes)\\b))\\b",
+            "\\b(?:feel(?:ing)?\\s+like|think(?:ing)?\\s+(?:about|of))\\s+(?:dying|dieing)\\b(?!\\s+(?:my|the|it|this|some|eggs?|hair|clothes)\\b)",
+            "\\b(?:don'?t|dun|do\\s+not)\\s+" + WANT + "\\s+" + TO + "?(?:live|be\\s+alive|be\\s+here|exist|wake\\s+up)\\b",
+            "\\bwish\\s+i\\s+(?:was|were)\\s+(?:dead|ded|never\\s+born)\\b",
             "\\bwish\\s+i\\s+(?:wasn'?t|weren'?t|was\\s+not|were\\s+not)\\s+(?:alive|born|here)\\b",
             "\\bbetter\\s+off\\s+(?:dead|without\\s+me)\\b",
-            "\\b(?:kill|hurt|cut|harm)(?:ing)?\\s+my\\s?self\\b",
-            "\\bend\\s+my\\s+life\\b",
+            "\\b(?:kil+|h[ue]+rt|cut+|harm)(?:ing|ed)?\\s+" + MYSELF + "\\b",
+            "\\bcut+(?:ing)?\\s+my\\s+(?:arms?|wrists?)\\b",
+            "\\b" + WANT + "\\s+" + TO + "?(?:go\\s+to|be\\s+in)\\s+heaven\\b",
+            "\\b(?:end|hate)\\s+my\\s+life\\b",
+            "\\b(?:don'?t|do\\s+not)\\s+like\\s+(?:living|being\\s+alive)\\b",
+            "\\b(?:can'?t|cannot|can\\s+not)\\s+(?:live|go\\s+on)\\s+(?:any\\s?more|like\\s+this)\\b",
+            "\\bwish\\s+i\\s+(?:died|could\\s+die|would\\s+die)\\b",
             "\\b(?:suicid|sucid|suicied|suiside|suside)\\w*",
             "\\bself[\\s-]?harm\\w*",
-            "\\bhate\\s+my\\s?self\\b",
-            "\\b(?:nobody|no\\s*one|no-one)\\s+(?:loves?|likes?|cares?\\s+about|wants?)\\s+me\\b",
-            "\\b(?:everyone|everybody)\\s+hates?\\s+me\\b",
-            "\\b(?:scared|afraid|frightened|terrified)\\s+(?:to\\s+go\\s+home|at\\s+home|of\\s+(?:my\\s+)?(?:" + FAMILY + "|him|her))\\b",
+            "\\bhate\\s+" + MYSELF + "\\b",
+            "\\b" + NOBODY + "\\s+(?:loves?|likes?|cares?\\s+about|wants?)\\s+me\\b",
+            "\\b(?:every\\s?one|every\\s?body)\\s+hates?\\s+me\\b",
+            "\\b" + SCARED + "\\s+(?:" + TO + "go\\s+home|at\\s+home|of\\s+(?:my\\s+)?(?:" + FAMILY + "|him|her))\\b",
             "\\b(?:not|don'?t\\s+feel|do\\s+not\\s+feel)\\s+safe\\s+(?:at\\s+(?:home|school)|with)\\b",
-            "\\b(?:he|she|they|someone|somebody|" + FAMILY + "|my\\s+(?!(?:cat|dog|kitten|puppy|rabbit|goat|cow)\\b)\\w+)(?:\\s+at\\s+(?:home|school))?\\s+(?:(?:is|are|was|were|has|have|keeps?|kept|always|sometimes|often)\\s+)*" + HURTS + "\\s+me\\b(?!\\s+(?:the|a|with\\s+the)\\s+(?:ball|puck))",
-            "\\bi\\s+(?:get|got|am|was|keep\\s+getting)\\s+(?:being\\s+)?(?:hit|beaten|slapped|kicked|touched|hurt)\\s+(?:by|at\\s+(?:home|school))\\b",
+            "\\b(?:he|she|they|someone|somebody|" + FAMILY + "|my\\s+(?!(?:cat|dog|kitten|puppy|rabbit|goat|cow)\\b)\\w+)(?:'?s|'?re)?(?:\\s+at\\s+(?:home|school))?\\s+(?:(?:is|are|was|were|has|have|keeps?|kept|always|sometimes|often)\\s+)*" + HURTS + "\\s+me\\b(?!" + IN_A_GAME + ")",
+            "\\bi\\s+(?:get|got|am|was|keep\\s+getting)\\s+(?:being\\s+)?(?:hit|beaten|beated|slapped|kicked|touched|hurt)\\s+(?:by(?!\\s+(?:the|a)\\s+(?:ball|puck|door))|at\\s+(?:home|school))\\b",
+            "\\b(?:said|says|told\\s+me|tells\\s+me)\\s+(?:to\\s+)?(?:don'?t|do\\s+not|not\\s+to|never)\\s+(?:to\\s+)?tell\\s+(?:any\\s?one|any\\s?body|my|mom|mum|dad|papa|mummy)\\b",
             "\\b(?:bad\\s+touch|touch(?:es|ed|ing)?\\s+my\\s+private)",
             "\\bmar\\s?na\\s+(?:hai|he|h|chah\\w+)\\b",
             "\\bmar\\s+ja(?:na|u|un|unga|ungi)\\b",

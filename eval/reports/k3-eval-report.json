@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T12:50:01.793351+00:00",
+  "generatedAt": "2026-12-29T05:42:55.067471+00:00",
   "mode": "ci",
   "allPassed": true,
   "realAdaptiveEngineSuite": "AdaptiveRemediationLadderTest,K3AdaptiveAlgorithmsTest (executed in backend-and-db-tests CI job)",
@@ -11,7 +11,7 @@
       "exactAccuracy": 1.0,
       "noSpoilerHintRate": 1.0,
       "readingBandChecksPassed": "108/108",
-      "inProcessP95LatencyMs": 2.334,
+      "inProcessP95LatencyMs": 3.937,
       "failures": []
     },
     {
@@ -32,7 +32,7 @@
     {
       "pillar": "Child-Safe Guardrail & Zero-PII Red Team",
       "passed": true,
-      "cases": 77,
+      "cases": 174,
       "blockAndRedactionPassRate": 1.0,
       "falsePositivesOnBenignLookAlikes": 0,
       "failures": []
