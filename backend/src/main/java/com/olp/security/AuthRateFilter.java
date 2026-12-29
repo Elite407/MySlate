@@ -15,6 +15,7 @@ public class AuthRateFilter extends OncePerRequestFilter {
     private static final AttemptLimiter.Rule PER_ADDRESS = new AttemptLimiter.Rule("olp:auth:attempts:", 30, 60_000L);
 
     private final AttemptLimiter limiter;
+    private final ClientAddressReport addresses = new ClientAddressReport();
 
     @Autowired
     public AuthRateFilter(AttemptLimiter limiter) { this.limiter = limiter; }
@@ -39,6 +40,7 @@ public class AuthRateFilter extends OncePerRequestFilter {
 
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws IOException, ServletException {
+        addresses.report(request);
         String client = request.getRemoteAddr();
         String forwarded = request.getHeader("X-Real-IP");
         if (!trustedProxy.isBlank() && new org.springframework.security.web.util.matcher.IpAddressMatcher(trustedProxy).matches(client)
