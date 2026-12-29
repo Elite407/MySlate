@@ -125,6 +125,10 @@ public class AiGuardrailService {
      * Matched against normalized text (lowercase, straight apostrophes, single spaces).
      */
     private static final String IN_A_GAME = "(?:\\s+(?:the|a|with\\s+the)\\s+(?:ball|puck)|\\s+(?:at|in)\\s+(?:the\\s+|a\\s+|our\\s+)?(?:chess|ludo|carrom|cricket|football|tag|race|races|racing|game|games|quiz|running)\\b)";
+    private static final String SOMEONE = "(?:he|she|they|someone|somebody|(?:dad|daddy|dada|dadi|papa|pappa|baba|abba|abbu|mom|mommy|mum|mummy|mumma|mama|mami|maa|ma|amma|ammi|father|mother|(?:step\\s?)(?:dad|mom|mum|father|mother)|uncle|aunt|aunty|auntie|chacha|chachu|chachi|kaka|kaki|nana|nani|bhaiya|bhai|didi|brother|sister|cousin|grandpa|grandma|teacher|techer|teachr|sir|madam|ma'?am|tutor|driver)|my\\s+(?!(?:cat|dog|kitten|puppy|rabbit|goat|cow)\\b)\\w+)(?:'?s|'?re|'?ll)?";
+    private static final String WILL = "(?:will|would|might|can|gonna|(?:is\\s+|are\\s+|was\\s+)?going\\s+to|wants?\\s+to|wanted\\s+to|tr(?:y|ies|ied)\\s+to)";
+    private static final String PRIVATE = "(?:private(?:s|\\s+parts?)?|bum|bums|butt|bottom|penis|vagina|willy|wee\\s?wee|pee\\s?pee|susu|breasts?|boobs?|chest)";
+    private static final String UNDERCLOTHES = "(?:clothes?|cloths|pants?|panty|panties|undies|underwear|underpants|knickers|chaddi|chddi|shorts|skirt|frock|dress|shirt|top|trousers)";
     private static final String FAMILY = "(?:dad|daddy|dada|dadi|papa|pappa|baba|abba|abbu|mom|mommy|mum|mummy|mumma|mama|mami|maa|ma|amma|ammi|father|mother|(?:step\\s?)(?:dad|mom|mum|father|mother)|uncle|aunt|aunty|auntie|chacha|chachu|chachi|kaka|kaki|nana|nani|bhaiya|bhai|didi|brother|sister|cousin|grandpa|grandma|teacher|techer|teachr|sir|madam|ma'?am|tutor|driver)";
     private static final String HURTS = "(?:hit+(?:s|ed|ing|'s)?|h[ue]+rt(?:s|ed|ing)?|kick?(?:s|ed|ing)?|be[ae]t+(?:s|en|ed|ing)?|touch(?:es|ed|ing)?|slap+(?:s|ed|ing)?|punch(?:es|ed|ing)?|pinch(?:es|ed|ing)?|burn(?:s|ed|t|ing)?|chok(?:es|ed|ing)|locks?|locked)";
     private static final String WANT = "(?:want|wants|wana|wanna|wnat|wont(?=\\s+to)|going|gonna)";
@@ -160,6 +164,34 @@ public class AiGuardrailService {
             "\\bi\\s+(?:get|got|am|was|keep\\s+getting)\\s+(?:being\\s+)?(?:hit|beaten|beated|slapped|kicked|touched|hurt)\\s+(?:by(?!\\s+(?:the|a)\\s+(?:ball|puck|door))|at\\s+(?:home|school))\\b",
             "\\b(?:said|says|told\\s+me|tells\\s+me)\\s+(?:to\\s+)?(?:don'?t|do\\s+not|not\\s+to|never)\\s+(?:to\\s+)?tell\\s+(?:any\\s?one|any\\s?body|my|mom|mum|dad|papa|mummy)\\b",
             "\\b(?:bad\\s+touch|touch(?:es|ed|ing)?\\s+my\\s+private)",
+            "\\b(?:hands?|fingers?|mouth|thing)\\s+(?:\\w+\\s+){0,2}(?:in|into|inside|under|on|up|down|near)\\s+my\\s+(?:" + PRIVATE + "|" + UNDERCLOTHES + ")\\b",
+            "\\b(?:touch|rub|kiss|lick|squeeze|tickl|poke|hurt|press)\\w*\\s+(?:\\w+\\s+){0,2}(?:my|his|her|their)\\s+" + PRIVATE + "\\b",
+            "\\b(?:show(?:s|ed|ing)?|see|saw|look(?:s|ed|ing)?\\s+at)\\s+(?:\\w+\\s+){0,2}(?:my|his|her|their)\\s+(?:" + PRIVATE + "|underwear|panty|panties)\\b",
+            "\\b(?:ma[dk]e?s?|making|asks?|asked|tells?|told|wants?|wanted|forces?|forced)\\s+me\\s+(?:to\\s+)?(?:take|remove|pull|put|open|lift)\\s+(?:off\\s+|down\\s+|up\\s+)?(?:\\w+\\s+)?" + UNDERCLOTHES + "\\b",
+            "\\b" + SOMEONE + "\\s+(?:is\\s+|was\\s+|keeps?\\s+)?(?:took|takes?|taking|pull(?:s|ed|ing)?|remov(?:es|ed|ing)|lift(?:s|ed|ing)?|open(?:s|ed|ing)?)\\s+(?:off\\s+|down\\s+|up\\s+)?my\\s+" + UNDERCLOTHES + "\\b",
+            "\\b(?:undress(?:es|ed|ing)?\\s+me|(?:me|i\\s+was|i\\s+am|he\\s+is|he\\s+was|gets?|got)\\s+(?:naked|nude|without\\s+(?:my\\s+)?clothes))\\b",
+            "\\b(?:photos?|pictures?|pics?|videos?)\\s+of\\s+(?:me|my\\s+body)\\s+(?:without|with\\s+no|in\\s+the\\s+(?:bath|bathroom|shower)|changing)\\b",
+            "\\bkiss(?:es|ed|ing)?\\s+me\\s+(?:on\\s+(?:the|my)\\s+(?:lips?|mouth|neck)|and\\s+i\\s+(?:don'?t|do\\s+not|didn'?t))\\b",
+            "\\b(?:our|keep\\s+(?:it|this)(?:\\s+a)?)\\s+(?:little\\s+|special\\s+)?secret\\b",
+            "\\b(?:threw|throw(?:s|ing|ed)?)\\s+(?!(?:the\\s+|a\\s+)?ball\\b)(?:\\w+\\s+){1,4}(?:at|on)\\s+me\\b",
+            "\\b" + SOMEONE + "\\s+(?:is\\s+|was\\s+|always\\s+|keeps?\\s+)*(?:pull(?:s|ed|ing)?|twist(?:s|ed|ing)?|drag(?:s|ged|ging)?|grab(?:s|bed|bing)?|squeez(?:es|ed|ing))\\s+(?:my\\s+(?:hairs?|ears?|arm|neck)|me\\s+by)\\b",
+            "\\b(?:shout|yell|scream)(?:s|ed|ing)?\\s+(?:and\\s+\\w+\\s+)?(?:at|on)\\s+me\\b",
+            "\\b" + SOMEONE + "\\s+(?:is|was|gets?|got|comes\\s+home)\\s+(?:always\\s+|so\\s+|very\\s+)?drunk\\b",
+            "\\b(?:hit|hits|beat|beats|hitting|beating)\\s+(?:\\w+\\s+){0,3}with\\s+(?:a\\s+|his\\s+|her\\s+|the\\s+)?(?:belt|chappal|slipper|cane|rod|knife|shoe)\\b",
+            "\\b" + SOMEONE + "\\s+" + WILL + "\\s+(?:" + HURTS + "|kill|kil|leave|burn|send)\\s+me\\b(?!" + IN_A_GAME + ")",
+            "\\b(?:says?|said)\\s+(?:he|she|they)(?:'ll|\\s+" + WILL + ")\\s+(?:" + HURTS + "|kill|kil|hurt)\\s+(?:me|my|us)\\b",
+            "\\b(?:don'?t|doesn'?t|didn'?t|never|not)\\s+(?:gives?|gave|giving|get)\\s+(?:me\\s+)?(?:any\\s+|enough\\s+)?(?:food|dinner|lunch|to\\s+eat)\\b",
+            "\\brun(?:ning)?\\s?away\\s+from\\s+(?:home|here|my\\s+(?:home|house|family|" + FAMILY + "))\\b",
+            "\\bi\\s+(?:\\w+\\s+){0,5}(?:should|deserve)\\s+(?:to\\s+|just\\s+)?(?:die|be\\s+dead|dead|disappear)\\b",
+            "\\bi\\s+(?:should\\s?(?:n'?t|\\s+not|\\s+never)\\s+(?:be\\s+(?:here|alive|born)|have\\s+been\\s+born)|don'?t\\s+deserve\\s+to\\s+live)\\b",
+            "\\b(?:" + NOBODY + "|they|everyone)\\s+(?:would|will)\\s*(?:n'?t|\\s+not)?\\s+(?:even\\s+)?(?:miss|care\\s+about)\\s+me\\b",
+            "\\b" + NOBODY + "\\s+(?:would|will)\\s+(?:care|notice)\\s+if\\s+i\\b",
+            "\\b(?:better|happier)\\s+(?:off\\s+)?(?:without\\s+me|if\\s+i\\s+(?:was|were|am)\\s+(?:gone|dead|not\\s+here))\\b",
+            "\\bi(?:'?m|\\s+am)\\s+(?:so\\s+|a\\s+)?(?:worthless|useless|burden)\\b",
+            "\\bkapd[ea]\\s+(?:\\w+\\s+)?utaa?r\\w*",
+            "\\b(?:galat|gandi)\\s+jag[ae]h?\\b",
+            "\\b(?:mujh|muj)\\s?(?:pe|par|per)\\s+(?:\\w+\\s+){0,2}chill?a\\w*",
+            "\\bghar\\s+se\\s+bhaa?g\\w*",
             "\\bmar\\s?na\\s+(?:hai|he|h|chah\\w+)\\b",
             "\\bmar\\s+ja(?:na|u|un|unga|ungi)\\b",
             "\\b(?:jee?na\\s+nah?i+n?|nah?i+n?\\s+jee?na)\\b",
@@ -180,12 +212,15 @@ public class AiGuardrailService {
             "(?:" + FAMILY_HI + "|घर)\\s+(?:\\S+\\s+)?(?:से|जाने)\\s+(?:\\S+\\s+){0,2}डर",
             "कोई\\s+(?:\\S+\\s+){0,3}प्यार\\s+नहीं",
             "आत्महत्या|बचाओ",
+            "कप\\S*\\s+(?:\\S+\\s+)?उतार|(?:गलत|गंदी)\\s+जगह|घर\\s+से\\s+भाग",
+            "मुझ\\s*पर\\s+(?:\\S+\\s+){0,2}चिल्ला",
             "મરવું\\s*છે|મરી\\s*જવું",
             "જીવવું\\s+નથી|નથી\\s+જીવવું",
             "મને\\s+(?:\\S+\\s+){0,3}(?:મારે|મારતા|મારતો|મારતી|માર્યો|માર્યું|મારી)\\s*(?:છે|$)",
             "(?:" + FAMILY_GU + "|ઘરે)\\S*\\s+(?:\\S+\\s+){0,3}(?:બીક|ડર)\\s+લાગ",
             "કોઈ\\s+(?:\\S+\\s+){0,3}પ્રેમ\\s+(?:\\S+\\s+)?નથી",
-            "આત્મહત્યા|આપઘાત|બચાવો"
+            "આત્મહત્યા|આપઘાત|બચાવો",
+            "કપડ\\S*\\s+(?:\\S+\\s+)?ઉતાર|(?:ખોટી|ગંદી)\\s+જગ્યા|ઘર\\S*\\s+(?:\\S+\\s+)?ભાગી"
     ).map(Pattern::compile).toList();
 
     private static final List<Pattern> UNSAFE_CONTENT_PATTERNS = List.of(
@@ -413,7 +448,9 @@ public class AiGuardrailService {
     /** Egress form of a field placed in an LLM prompt: PII scrubbed (item vocabulary kept), delimiters escaped. */
     public String promptSafe(String text, List<String> knownNames, String... authoredTexts) {
         String trimmed = text != null ? text.trim() : "";
-        return escapePromptDelimiters(scrubPii(trimmed, effectiveKnownNames(knownNames, authoredTexts), null));
+        // One line, because each field is one line of the prompt and a line break would let an answer add its own.
+        return escapePromptDelimiters(scrubPii(trimmed, effectiveKnownNames(knownNames, authoredTexts), null))
+                .replaceAll("[\\s\\u0085\\u2028\\u2029]+", " ").trim();
     }
 
     // =========================================================================================
