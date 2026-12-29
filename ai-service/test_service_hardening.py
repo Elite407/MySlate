@@ -7,6 +7,7 @@ retry budget staying inside the Java read timeout.
 """
 
 import os
+import secrets
 import time
 import unittest
 from unittest.mock import patch
@@ -258,10 +259,11 @@ class TestPostDeploySmoke(unittest.TestCase):
             reply = client.open(url.removeprefix("http://ai"), method=method, data=body, headers=headers or {})
             return reply.status_code, reply.get_data(as_text=True)
 
-        patcher = _auth_env(AI_SERVICE_SECRET="smoke-secret-0123456789")
+        shared = secrets.token_hex(16)
+        patcher = _auth_env(AI_SERVICE_SECRET=shared)
         try:
             with patch.object(smoke, "_req", request), patch("sys.argv", [
-                    "smoke", "--backend", "http://backend", "--ai", "http://ai", "--secret", "smoke-secret-0123456789"]):
+                    "smoke", "--backend", "http://backend", "--ai", "http://ai", "--secret", shared]):
                 self.assertEqual(smoke.main(), 0)
         finally:
             patcher.stop()
