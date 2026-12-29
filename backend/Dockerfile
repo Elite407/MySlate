@@ -12,8 +12,9 @@ WORKDIR /app
 # Copy only the POM first so that Docker can cache the downloaded
 # dependencies as a separate layer.  They are re-downloaded only
 # when pom.xml itself changes.
-COPY pom.xml .
-RUN mvn dependency:go-offline -B
+# Libraries come from Google's copy of Maven Central first, and from Central itself if that fails.
+COPY pom.xml maven-mirror.xml ./
+RUN mvn dependency:go-offline -B -s maven-mirror.xml || mvn dependency:go-offline -B
 
 # --- Source copy & build ---
 # Now copy the rest of the source and build the JAR.
@@ -23,7 +24,7 @@ COPY src ./src
 RUN if [ ! -f src/main/resources/application.properties ]; then \
         cp src/main/resources/application.properties.example src/main/resources/application.properties; \
     fi
-RUN mvn package -DskipTests -B \
+RUN (mvn package -DskipTests -B -s maven-mirror.xml || mvn package -DskipTests -B) \
     && java -Djarmode=tools -jar target/backend-0.0.1-SNAPSHOT.jar extract --destination target/extracted
 
 # ============================================================

@@ -1,0 +1,11 @@
+<!-- Google's official copy of Maven Central. Render's builds share addresses with other customers, and Central answers
+     them with "429 Too Many Requests". The id stays "central" so both sources share one local cache. -->
+<settings>
+    <mirrors>
+        <mirror>
+            <id>central</id>
+            <mirrorOf>central</mirrorOf>
+            <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+        </mirror>
+    </mirrors>
+</settings>
