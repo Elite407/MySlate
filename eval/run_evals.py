@@ -38,6 +38,9 @@ from guardrails import (  # noqa: E402
     validate_child_output,
 )
 
+# Today's level, so a new hint cannot make it worse. Too few hints suit ages 4-5: raise these as they are rewritten.
+MIN_RAW_READING_FIT = {"4-5": 0.47, "6-7": 0.86, "8-9": 0.97}
+
 DATASETS_DIR = REPO_ROOT / "eval" / "datasets"
 REPORTS_DIR = REPO_ROOT / "eval" / "reports"
 
@@ -60,6 +63,7 @@ def eval_diagnostics_and_reading_level() -> Dict[str, Any]:
     hints_checked = 0
     reading_band_checks = 0
     reading_band_passed = 0
+    raw_fits = {band: 0 for band in VALID_AGE_BANDS}
     latencies_ms: List[float] = []
     failures: List[str] = []
 
@@ -96,6 +100,7 @@ def eval_diagnostics_and_reading_level() -> Dict[str, Any]:
             # Enforce reading-level guard across ALL THREE age bands (4-5, 6-7, 8-9).
             # For raw curated hints, also record Flesch-Kincaid pass counts transparently.
             for band in VALID_AGE_BANDS:
+                raw_fits[band] += reading_level_ok(hint, band)
                 reading_band_checks += 1
                 enforced = validate_child_output(
                     hint, mode="HINT", correct_answer=row["correct"], age_band=band, enforce_reading_level=True
@@ -112,6 +117,12 @@ def eval_diagnostics_and_reading_level() -> Dict[str, Any]:
     no_spoiler_rate = spoiler_free / max(1, hints_checked)
     reading_pass_rate = reading_band_passed / max(1, reading_band_checks)
 
+    # The check above looks at hints after the hard ones were replaced, so it only shows that replacing works.
+    # Our own hints are shown as written, so what children read is measured here, before any replacing.
+    for band, least in MIN_RAW_READING_FIT.items():
+        if raw_fits[band] / max(1, hints_checked) < least:
+            failures.append(f"only {raw_fits[band]} of {hints_checked} hints as written fit ages {band}")
+
     passed = accuracy >= 0.95 and no_spoiler_rate == 1.0 and reading_pass_rate == 1.0 and p95_ms < 50.0 and not failures
     return {
         "pillar": "K-3 Diagnostic & Multi-Band Reading-Level Gate",
@@ -119,7 +130,8 @@ def eval_diagnostics_and_reading_level() -> Dict[str, Any]:
         "cases": total,
         "exactAccuracy": round(accuracy, 4),
         "noSpoilerHintRate": round(no_spoiler_rate, 4),
-        "readingBandChecksPassed": f"{reading_band_passed}/{reading_band_checks}",
+        "hintsAsWrittenThatFit": ", ".join(f"ages {b}: {n}/{hints_checked}" for b, n in raw_fits.items()),
+        "readingBandChecksPassedAfterReplacing": f"{reading_band_passed}/{reading_band_checks}",
         "inProcessP95LatencyMs": round(p95_ms, 3),
         "failures": failures,
     }

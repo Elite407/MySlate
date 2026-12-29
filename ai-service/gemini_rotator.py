@@ -26,6 +26,18 @@ DEFAULT_GEMINI_MODELS = [
 
 DEFAULT_BUDGET_MS = 3500
 
+# Low, so the same mistake gets much the same hint.
+TEMPERATURE = 0.2
+# Far above a hint's size. It also covers the model's own thinking, which counts towards it.
+MAX_OUTPUT_TOKENS = 2048
+# What every answer must look like. The service makes one kind of request: diagnose a mistake.
+DIAGNOSIS_SCHEMA = {
+    "type": "OBJECT",
+    "properties": {name: {"type": "STRING"} for name in
+                   ("misconceptionTag", "whyItHappened", "isolatedMicroSkill", "gentleHint")},
+    "required": ["misconceptionTag", "whyItHappened", "isolatedMicroSkill", "gentleHint"],
+}
+
 # An attempt with less than this left cannot realistically complete a Gemini round trip,
 # so it is skipped rather than started (starting it would overrun the deadline).
 MIN_ATTEMPT_MS = 800
@@ -112,6 +124,10 @@ class GeminiKeyRotator:
     def _request_config(remaining_ms: int):
         from google.genai import types
         return types.GenerateContentConfig(
+            temperature=TEMPERATURE,
+            max_output_tokens=MAX_OUTPUT_TOKENS,
+            response_mime_type="application/json",
+            response_schema=DIAGNOSIS_SCHEMA,
             http_options=types.HttpOptions(
                 timeout=remaining_ms,
                 retry_options=types.HttpRetryOptions(attempts=1),

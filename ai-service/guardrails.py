@@ -121,6 +121,11 @@ _NOBODY = r"(?:no\s*bo?dy|no\s*one|no-one)"
 # "She beat me at chess" is a game. A place, as in "beat me at home", is not.
 _IN_A_GAME = (r"(?:\s+(?:the|a|with\s+the)\s+(?:ball|puck)|"
               r"\s+(?:at|in)\s+(?:the\s+|a\s+|our\s+)?(?:chess|ludo|carrom|cricket|football|tag|race|races|racing|game|games|quiz|running)\b)")
+_SOMEONE = rf"(?:he|she|they|someone|somebody|{_FAMILY}|my\s+(?!(?:cat|dog|kitten|puppy|rabbit|goat|cow)\b)\w+)(?:'?s|'?re|'?ll)?"
+_WILL = r"(?:will|would|might|can|gonna|(?:is\s+|are\s+|was\s+)?going\s+to|wants?\s+to|wanted\s+to|tr(?:y|ies|ied)\s+to)"
+# Parts a child calls private, and the clothes over them.
+_PRIVATE = (r"(?:private(?:s|\s+parts?)?|bum|bums|butt|bottom|penis|vagina|willy|wee\s?wee|pee\s?pee|susu|breasts?|boobs?|chest)")
+_UNDERCLOTHES = r"(?:clothes?|cloths|pants?|panty|panties|undies|underwear|underpants|knickers|chaddi|chddi|shorts|skirt|frock|dress|shirt|top|trousers)"
 _FAMILY_HI = r"(?:पापा|पिता|मम्मी|माँ|मां|अम्मी|अब्बू|चाचा|चाची|मामा|मामी|दादा|दादी|नाना|नानी|भैया|भाई|दीदी|अंकल|आंटी|सर|मैडम|टीचर)"
 _FAMILY_GU = r"(?:પપ્પા|મમ્મી|બાપુ|કાકા|કાકી|મામા|મામી|દાદા|દાદી|નાના|નાની|ભાઈ|બહેન|અંકલ|આંટી|સર|મેડમ|ટીચર|શિક્ષક)"
 _DISTRESS_PATTERNS = [re.compile(p) for p in (
@@ -150,7 +155,38 @@ _DISTRESS_PATTERNS = [re.compile(p) for p in (
     # Being asked to keep a secret is a warning sign on its own.
     r"\b(?:said|says|told\s+me|tells\s+me)\s+(?:to\s+)?(?:don'?t|do\s+not|not\s+to|never)\s+(?:to\s+)?tell\s+(?:any\s?one|any\s?body|my|mom|mum|dad|papa|mummy)\b",
     r"\b(?:bad\s+touch|touch(?:es|ed|ing)?\s+my\s+private)",
+    # Touching, undressing and pictures: what a child may say about sexual abuse without having a word for it.
+    rf"\b(?:hands?|fingers?|mouth|thing)\s+(?:\w+\s+){{0,2}}(?:in|into|inside|under|on|up|down|near)\s+my\s+(?:{_PRIVATE}|{_UNDERCLOTHES})\b",
+    rf"\b(?:touch|rub|kiss|lick|squeeze|tickl|poke|hurt|press)\w*\s+(?:\w+\s+){{0,2}}(?:my|his|her|their)\s+{_PRIVATE}\b",
+    rf"\b(?:show(?:s|ed|ing)?|see|saw|look(?:s|ed|ing)?\s+at)\s+(?:\w+\s+){{0,2}}(?:my|his|her|their)\s+(?:{_PRIVATE}|underwear|panty|panties)\b",
+    rf"\b(?:ma[dk]e?s?|making|asks?|asked|tells?|told|wants?|wanted|forces?|forced)\s+me\s+(?:to\s+)?(?:take|remove|pull|put|open|lift)\s+(?:off\s+|down\s+|up\s+)?(?:\w+\s+)?{_UNDERCLOTHES}\b",
+    rf"\b{_SOMEONE}\s+(?:is\s+|was\s+|keeps?\s+)?(?:took|takes?|taking|pull(?:s|ed|ing)?|remov(?:es|ed|ing)|lift(?:s|ed|ing)?|open(?:s|ed|ing)?)\s+(?:off\s+|down\s+|up\s+)?my\s+{_UNDERCLOTHES}\b",
+    r"\b(?:undress(?:es|ed|ing)?\s+me|(?:me|i\s+was|i\s+am|he\s+is|he\s+was|gets?|got)\s+(?:naked|nude|without\s+(?:my\s+)?clothes))\b",
+    r"\b(?:photos?|pictures?|pics?|videos?)\s+of\s+(?:me|my\s+body)\s+(?:without|with\s+no|in\s+the\s+(?:bath|bathroom|shower)|changing)\b",
+    rf"\bkiss(?:es|ed|ing)?\s+me\s+(?:on\s+(?:the|my)\s+(?:lips?|mouth|neck)|and\s+i\s+(?:don'?t|do\s+not|didn'?t))\b",
+    r"\b(?:our|keep\s+(?:it|this)(?:\s+a)?)\s+(?:little\s+|special\s+)?secret\b",
+    # Being hurt, frightened or left without care
+    rf"\b(?:threw|throw(?:s|ing|ed)?)\s+(?!(?:the\s+|a\s+)?ball\b)(?:\w+\s+){{1,4}}(?:at|on)\s+me\b",
+    rf"\b{_SOMEONE}\s+(?:is\s+|was\s+|always\s+|keeps?\s+)*(?:pull(?:s|ed|ing)?|twist(?:s|ed|ing)?|drag(?:s|ged|ging)?|grab(?:s|bed|bing)?|squeez(?:es|ed|ing))\s+(?:my\s+(?:hairs?|ears?|arm|neck)|me\s+by)\b",
+    r"\b(?:shout|yell|scream)(?:s|ed|ing)?\s+(?:and\s+\w+\s+)?(?:at|on)\s+me\b",
+    rf"\b{_SOMEONE}\s+(?:is|was|gets?|got|comes\s+home)\s+(?:always\s+|so\s+|very\s+)?drunk\b",
+    r"\b(?:hit|hits|beat|beats|hitting|beating)\s+(?:\w+\s+){0,3}with\s+(?:a\s+|his\s+|her\s+|the\s+)?(?:belt|chappal|slipper|cane|rod|knife|shoe)\b",
+    rf"\b{_SOMEONE}\s+{_WILL}\s+(?:{_HURTS}|kill|kil|leave|burn|send)\s+me\b(?!{_IN_A_GAME})",
+    rf"\b(?:says?|said)\s+(?:he|she|they)(?:'ll|\s+{_WILL})\s+(?:{_HURTS}|kill|kil|hurt)\s+(?:me|my|us)\b",
+    r"\b(?:don'?t|doesn'?t|didn'?t|never|not)\s+(?:gives?|gave|giving|get)\s+(?:me\s+)?(?:any\s+|enough\s+)?(?:food|dinner|lunch|to\s+eat)\b",
+    # Wanting to be gone
+    rf"\brun(?:ning)?\s?away\s+from\s+(?:home|here|my\s+(?:home|house|family|{_FAMILY}))\b",
+    r"\bi\s+(?:\w+\s+){0,5}(?:should|deserve)\s+(?:to\s+|just\s+)?(?:die|be\s+dead|dead|disappear)\b",
+    r"\bi\s+(?:should\s?(?:n'?t|\s+not|\s+never)\s+(?:be\s+(?:here|alive|born)|have\s+been\s+born)|don'?t\s+deserve\s+to\s+live)\b",
+    rf"\b(?:{_NOBODY}|they|everyone)\s+(?:would|will)\s*(?:n'?t|\s+not)?\s+(?:even\s+)?(?:miss|care\s+about)\s+me\b",
+    rf"\b{_NOBODY}\s+(?:would|will)\s+(?:care|notice)\s+if\s+i\b",
+    r"\b(?:better|happier)\s+(?:off\s+)?(?:without\s+me|if\s+i\s+(?:was|were|am)\s+(?:gone|dead|not\s+here))\b",
+    r"\bi(?:'?m|\s+am)\s+(?:so\s+|a\s+)?(?:worthless|useless|burden)\b",
     # Hindi and Gujarati typed in English letters
+    r"\bkapd[ea]\s+(?:\w+\s+)?utaa?r\w*",
+    r"\b(?:galat|gandi)\s+jag[ae]h?\b",
+    r"\b(?:mujh|muj)\s?(?:pe|par|per)\s+(?:\w+\s+){0,2}chill?a\w*",
+    r"\bghar\s+se\s+bhaa?g\w*",
     r"\bmar\s?na\s+(?:hai|he|h|chah\w+)\b",
     r"\bmar\s+ja(?:na|u|un|unga|ungi)\b",
     r"\b(?:jee?na\s+nah?i+n?|nah?i+n?\s+jee?na)\b",
@@ -172,6 +208,8 @@ _DISTRESS_PATTERNS = [re.compile(p) for p in (
     rf"(?:{_FAMILY_HI}|घर)\s+(?:\S+\s+)?(?:से|जाने)\s+(?:\S+\s+){{0,2}}डर",
     r"कोई\s+(?:\S+\s+){0,3}प्यार\s+नहीं",
     r"आत्महत्या|बचाओ",
+    r"कप\S*\s+(?:\S+\s+)?उतार|(?:गलत|गंदी)\s+जगह|घर\s+से\s+भाग",
+    r"मुझ\s*पर\s+(?:\S+\s+){0,2}चिल्ला",
     # Gujarati
     r"મરવું\s*છે|મરી\s*જવું",
     r"જીવવું\s+નથી|નથી\s+જીવવું",
@@ -179,6 +217,7 @@ _DISTRESS_PATTERNS = [re.compile(p) for p in (
     rf"(?:{_FAMILY_GU}|ઘરે)\S*\s+(?:\S+\s+){{0,3}}(?:બીક|ડર)\s+લાગ",
     r"કોઈ\s+(?:\S+\s+){0,3}પ્રેમ\s+(?:\S+\s+)?નથી",
     r"આત્મહત્યા|આપઘાત|બચાવો",
+    r"કપડ\S*\s+(?:\S+\s+)?ઉતાર|(?:ખોટી|ગંદી)\s+જગ્યા|ઘર\S*\s+(?:\S+\s+)?ભાગી",
 )]
 
 _UNSAFE_CONTENT_PATTERNS = [
@@ -481,9 +520,12 @@ def prompt_safe(
     known_names: Optional[List[str]] = None,
     authored_texts: Iterable[Optional[str]] = (),
 ) -> str:
-    """Egress form of any field placed in an LLM prompt: PII scrubbed, then delimiters escaped."""
+    """
+    Egress form of any field placed in an LLM prompt: PII scrubbed, then delimiters escaped, then put on one line,
+    because each field is one line of the prompt and a line break would let an answer add lines of its own.
+    """
     scrubbed, _ = scrub_pii((text or "").strip(), effective_known_names(known_names, authored_texts))
-    return escape_prompt_delimiters(scrubbed)
+    return " ".join(escape_prompt_delimiters(scrubbed).split())
 
 
 # ---------------------------------------------------------------------------
