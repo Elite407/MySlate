@@ -151,12 +151,15 @@ api.interceptors.response.use(
   }
 );
 
+// These wait for the server to hand an email to its provider, which it allows 15 seconds.
+const EMAIL_TIMEOUT = 25000;
+
 // ─── Auth API ───────────────────────────────────────────────────────────────
 export const authAPI = {
   register: (data) => api.post('/auth/register', data, signingIn(true)),
   login: (data, remember = true) => api.post('/auth/login', data, signingIn(remember)),
   loginWithGoogle: (data) => api.post('/auth/google', data, signingIn(true)),
-  sendPasswordResetOtp: (data) => api.post('/auth/password-reset/send-otp', data),
+  sendPasswordResetOtp: (data) => api.post('/auth/password-reset/send-otp', data, { timeout: EMAIL_TIMEOUT }),
   resetPasswordWithOtp: (data) => api.post('/auth/password-reset/reset', data),
   logout: () => api.post('/auth/logout', null, sameSite),
   me: () => api.get('/auth/me'),
@@ -220,7 +223,7 @@ export const parentAPI = {
   verifyParentExit: (password, googleIdToken = null) =>
     api.post('/parent/verify-exit', googleIdToken ? { googleIdToken } : { password }),
   getConsent: () => api.get('/parent/privacy/consent'),
-  giveConsent: (policyVersion) => api.post('/parent/privacy/consent', { accepted: true, policyVersion }),
+  giveConsent: (policyVersion) => api.post('/parent/privacy/consent', { accepted: true, policyVersion }, { timeout: EMAIL_TIMEOUT }),
   listStoredChildren: () => api.get('/parent/privacy/children'),
   exportChild: (childId) => api.get(`/parent/privacy/children/${childId}/export`),
   deleteChildData: (childId, confirm) => api.post(`/parent/privacy/children/${childId}/delete`, { confirm }),
