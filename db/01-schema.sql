@@ -1577,7 +1577,9 @@ CREATE TABLE IF NOT EXISTS family_subscriptions (
     CONSTRAINT chk_family_sub_status   CHECK (status IN ('TRIALING', 'ACTIVE', 'PAST_DUE', 'CANCELLED', 'EXPIRED')),
     CONSTRAINT chk_family_sub_provider CHECK (provider IN ('SIMULATED', 'RAZORPAY', 'STRIPE')),
     CONSTRAINT chk_family_sub_price    CHECK (price_amount >= 0),
-    CONSTRAINT chk_family_sub_period   CHECK (current_period_end > current_period_start)
+    billing_day              SMALLINT,
+    CONSTRAINT chk_family_sub_period   CHECK (current_period_end > current_period_start),
+    CONSTRAINT chk_family_sub_billing_day CHECK (billing_day BETWEEN 1 AND 31)
 );
 
 -- Adaptive AI Quiz Schema & Indexes

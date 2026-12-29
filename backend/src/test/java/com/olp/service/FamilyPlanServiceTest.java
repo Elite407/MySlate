@@ -166,4 +166,16 @@ class FamilyPlanServiceTest {
         assertThrows(ResponseStatusException.class, () -> off.pay(parent, "TEST_UPI"));
         assertEquals(1, receipts.size());
     }
+
+    @Test
+    void aShortMonthDoesNotMoveLaterRenewals() {
+        plans.pay(parent, "TEST_UPI");
+        row.setBillingDay(31);
+        row.setCurrentPeriodStart(LocalDateTime.of(2029, 1, 31, 9, 0));
+        row.setCurrentPeriodEnd(LocalDateTime.of(2029, 2, 28, 9, 0));
+        assertEquals(LocalDateTime.of(2029, 3, 31, 9, 0), plans.skipAhead(parent).currentPeriodEnd());
+        assertEquals(LocalDateTime.of(2029, 4, 30, 9, 0), plans.skipAhead(parent).currentPeriodEnd());
+        assertEquals(LocalDateTime.of(2029, 5, 31, 9, 0), plans.skipAhead(parent).currentPeriodEnd());
+        assertEquals(LocalDateTime.of(2029, 5, 31, 9, 0), receipts.get(0).getPeriodEnd(), "the receipt says the same");
+    }
 }

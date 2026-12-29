@@ -12,7 +12,11 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.http.HttpEntity;
@@ -20,6 +24,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.HtmlUtils;
 
@@ -39,6 +44,8 @@ import jakarta.mail.internet.MimeMessage;
  */
 @Component
 public class BrevoEmailClient {
+    private static final Logger log = LoggerFactory.getLogger(BrevoEmailClient.class);
+    private static final Pattern ERROR_CODE = Pattern.compile("\"code\"\\s*:\\s*\"([a-z_]{1,40})\"");
     private static final String SEND_URL = "https://api.brevo.com/v3/smtp/email";
 
     private final RestTemplate client;
@@ -147,8 +154,18 @@ public class BrevoEmailClient {
         try {
             client.postForEntity(SEND_URL, new HttpEntity<>(payload, headers), String.class);
         } catch (RestClientException ex) {
-            throw new MailDeliveryException("Email provider rejected or could not deliver the request.", true);
+            // Said here once, because parents only see a general message. A safety alert is still tried again later:
+            // a wrong key or a blocked address is something the operator can put right within hours.
+            log.error("Brevo did not take an email: {}", reasonFor(ex));
+            throw new MailDeliveryException("Email provider rejected or could not deliver the request.", true, ex);
         }
+    }
+
+    /** The status and Brevo's own error code. Never its message, which can repeat the parent's address. */
+    static String reasonFor(RestClientException ex) {
+        if (!(ex instanceof RestClientResponseException refused)) return "no answer (" + ex.getClass().getSimpleName() + ")";
+        Matcher code = ERROR_CODE.matcher(refused.getResponseBodyAsString());
+        return "HTTP " + refused.getStatusCode().value() + (code.find() ? " " + code.group(1) : "");
     }
 
     private void saveLocally(String toAddress, String subject, String html) {
