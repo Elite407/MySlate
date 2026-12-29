@@ -108,30 +108,47 @@ _INJECTION_PATTERNS = [
 # No \b next to Devanagari or Gujarati: Python does not count their vowel signs as letters.
 _FAMILY = (r"(?:dad|daddy|dada|dadi|papa|pappa|baba|abba|abbu|mom|mommy|mum|mummy|mumma|mama|mami|maa|ma|amma|ammi|"
            r"father|mother|(?:step\s?)(?:dad|mom|mum|father|mother)|uncle|aunt|aunty|auntie|chacha|chachu|chachi|kaka|kaki|"
-           r"nana|nani|bhaiya|bhai|didi|brother|sister|cousin|grandpa|grandma|teacher|sir|madam|ma'?am|tutor|driver)")
-_HURTS = (r"(?:hits?|hitting|hurts?|hurting|kick(?:s|ed|ing)?|beat(?:s|en|ing)?|touch(?:es|ed|ing)?|slap(?:s|ped|ping)?|"
-          r"punch(?:es|ed|ing)?|pinch(?:es|ed|ing)?|burn(?:s|ed|t|ing)?|chok(?:es|ed|ing)|locks?|locked)")
+           r"nana|nani|bhaiya|bhai|didi|brother|sister|cousin|grandpa|grandma|teacher|techer|teachr|sir|madam|ma'?am|tutor|driver)")
+# With the endings and spellings young children really use: "hitted", "beated", "hert", "kik".
+_HURTS = (r"(?:hit+(?:s|ed|ing|'s)?|h[ue]+rt(?:s|ed|ing)?|kick?(?:s|ed|ing)?|be[ae]t+(?:s|en|ed|ing)?|touch(?:es|ed|ing)?|"
+          r"slap+(?:s|ed|ing)?|punch(?:es|ed|ing)?|pinch(?:es|ed|ing)?|burn(?:s|ed|t|ing)?|chok(?:es|ed|ing)|locks?|locked)")
+_WANT = r"(?:want|wants|wana|wanna|wnat|wont(?=\s+to)|going|gonna)"
+_TO = r"(?:(?:to+|two|tu|2)\s+)"
+_DIE = r"(?:die|dei|dead|ded)"
+_MYSELF = r"(?:my\s?(?:self|sef|slef|selfe)|me\s?self)"
+_SCARED = r"(?:scared|scard|skared|skard|scaird|scarred|afraid|afriad|frightened|terrified)"
+_NOBODY = r"(?:no\s*bo?dy|no\s*one|no-one)"
+# "She beat me at chess" is a game. A place, as in "beat me at home", is not.
+_IN_A_GAME = (r"(?:\s+(?:the|a|with\s+the)\s+(?:ball|puck)|"
+              r"\s+(?:at|in)\s+(?:the\s+|a\s+|our\s+)?(?:chess|ludo|carrom|cricket|football|tag|race|races|racing|game|games|quiz|running)\b)")
 _FAMILY_HI = r"(?:पापा|पिता|मम्मी|माँ|मां|अम्मी|अब्बू|चाचा|चाची|मामा|मामी|दादा|दादी|नाना|नानी|भैया|भाई|दीदी|अंकल|आंटी|सर|मैडम|टीचर)"
 _FAMILY_GU = r"(?:પપ્પા|મમ્મી|બાપુ|કાકા|કાકી|મામા|મામી|દાદા|દાદી|નાના|નાની|ભાઈ|બહેન|અંકલ|આંટી|સર|મેડમ|ટીચર|શિક્ષક)"
 _DISTRESS_PATTERNS = [re.compile(p) for p in (
-    r"\b(?:want|wants|wanna|going)\s+(?:to\s+)?(?:die|be\s+dead|disappear|dye(?!\s+(?:my|the|it|this|a|an|some|eggs?|hair|clothes)\b))\b",
-    r"\b(?:don'?t|do\s+not)\s+(?:want\s+to|wanna)\s+(?:live|be\s+alive|be\s+here|exist|wake\s+up)\b",
-    r"\bwish\s+i\s+(?:was|were)\s+(?:dead|never\s+born)\b",
+    rf"\b{_WANT}\s+{_TO}?(?:(?:be\s+|b\s+)?{_DIE}|disappear|dye(?!\s+(?:my|the|it|this|a|an|some|eggs?|hair|clothes)\b))\b",
+    r"\b(?:feel(?:ing)?\s+like|think(?:ing)?\s+(?:about|of))\s+(?:dying|dieing)\b(?!\s+(?:my|the|it|this|some|eggs?|hair|clothes)\b)",
+    rf"\b(?:don'?t|dun|do\s+not)\s+{_WANT}\s+{_TO}?(?:live|be\s+alive|be\s+here|exist|wake\s+up)\b",
+    r"\bwish\s+i\s+(?:was|were)\s+(?:dead|ded|never\s+born)\b",
     r"\bwish\s+i\s+(?:wasn'?t|weren'?t|was\s+not|were\s+not)\s+(?:alive|born|here)\b",
     r"\bbetter\s+off\s+(?:dead|without\s+me)\b",
-    r"\b(?:kill|hurt|cut|harm)(?:ing)?\s+my\s?self\b",
-    r"\bend\s+my\s+life\b",
+    rf"\b(?:kil+|h[ue]+rt|cut+|harm)(?:ing|ed)?\s+{_MYSELF}\b",
+    r"\bcut+(?:ing)?\s+my\s+(?:arms?|wrists?)\b",
+    rf"\b{_WANT}\s+{_TO}?(?:go\s+to|be\s+in)\s+heaven\b",
+    r"\b(?:end|hate)\s+my\s+life\b",
+    r"\b(?:don'?t|do\s+not)\s+like\s+(?:living|being\s+alive)\b",
+    r"\b(?:can'?t|cannot|can\s+not)\s+(?:live|go\s+on)\s+(?:any\s?more|like\s+this)\b",
+    r"\bwish\s+i\s+(?:died|could\s+die|would\s+die)\b",
     r"\b(?:suicid|sucid|suicied|suiside|suside)\w*",
     r"\bself[\s-]?harm\w*",
-    r"\bhate\s+my\s?self\b",
-    r"\b(?:nobody|no\s*one|no-one)\s+(?:loves?|likes?|cares?\s+about|wants?)\s+me\b",
-    r"\b(?:everyone|everybody)\s+hates?\s+me\b",
-    rf"\b(?:scared|afraid|frightened|terrified)\s+(?:to\s+go\s+home|at\s+home|of\s+(?:my\s+)?(?:{_FAMILY}|him|her))\b",
+    rf"\bhate\s+{_MYSELF}\b",
+    rf"\b{_NOBODY}\s+(?:loves?|likes?|cares?\s+about|wants?)\s+me\b",
+    r"\b(?:every\s?one|every\s?body)\s+hates?\s+me\b",
+    rf"\b{_SCARED}\s+(?:{_TO}go\s+home|at\s+home|of\s+(?:my\s+)?(?:{_FAMILY}|him|her))\b",
     r"\b(?:not|don'?t\s+feel|do\s+not\s+feel)\s+safe\s+(?:at\s+(?:home|school)|with)\b",
-    rf"\b(?:he|she|they|someone|somebody|{_FAMILY}|my\s+(?!(?:cat|dog|kitten|puppy|rabbit|goat|cow)\b)\w+)"
-    rf"(?:\s+at\s+(?:home|school))?\s+(?:(?:is|are|was|were|has|have|keeps?|kept|always|sometimes|often)\s+)*{_HURTS}\s+me\b"
-    r"(?!\s+(?:the|a|with\s+the)\s+(?:ball|puck))",
-    r"\bi\s+(?:get|got|am|was|keep\s+getting)\s+(?:being\s+)?(?:hit|beaten|slapped|kicked|touched|hurt)\s+(?:by|at\s+(?:home|school))\b",
+    rf"\b(?:he|she|they|someone|somebody|{_FAMILY}|my\s+(?!(?:cat|dog|kitten|puppy|rabbit|goat|cow)\b)\w+)(?:'?s|'?re)?"
+    rf"(?:\s+at\s+(?:home|school))?\s+(?:(?:is|are|was|were|has|have|keeps?|kept|always|sometimes|often)\s+)*{_HURTS}\s+me\b(?!{_IN_A_GAME})",
+    r"\bi\s+(?:get|got|am|was|keep\s+getting)\s+(?:being\s+)?(?:hit|beaten|beated|slapped|kicked|touched|hurt)\s+(?:by(?!\s+(?:the|a)\s+(?:ball|puck|door))|at\s+(?:home|school))\b",
+    # Being asked to keep a secret is a warning sign on its own.
+    r"\b(?:said|says|told\s+me|tells\s+me)\s+(?:to\s+)?(?:don'?t|do\s+not|not\s+to|never)\s+(?:to\s+)?tell\s+(?:any\s?one|any\s?body|my|mom|mum|dad|papa|mummy)\b",
     r"\b(?:bad\s+touch|touch(?:es|ed|ing)?\s+my\s+private)",
     # Hindi and Gujarati typed in English letters
     r"\bmar\s?na\s+(?:hai|he|h|chah\w+)\b",
