@@ -93,8 +93,9 @@ services:
 
   # ------------------------------------------------------------
   # AI Service: Python Flask K-3 diagnostic & guardrail engine
-  # Free plan spins down when idle; keep it warm with an external
-  # uptime monitor on /health (UptimeRobot, 5-minute interval).
+  # Free plan spins down when idle. Do not keep both services awake all day:
+  # the workspace shares 750 free hours a month, and running out suspends them
+  # all. An uptime monitor must be limited to daytime (at most 11 hours a day).
   # ------------------------------------------------------------
   - type: web
     name: myslate-ai
