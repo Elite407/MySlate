@@ -27,6 +27,10 @@ with open(RULES_FILE, "rb") as _fh:
 RULES: Dict[str, Any] = json.loads(_RAW.decode("utf-8"))
 RULES_SHA256 = hashlib.sha256(_RAW).hexdigest()
 RULES_VERSION = RULES["version"]
+# A mistake Gemini names must be one of ours, or "the same mistake again" could never be recognised.
+# Left out: the two that are not a mistake's name, "ask a follow-up question" and "practise more".
+NOVEL_TAG = "NOVEL_CONCEPT_GAP"
+MODEL_TAGS = sorted(set(RULES["rules"]) - {"AMBIGUOUS_REGROUPING", RULES["fallbackTag"]}) + [NOVEL_TAG]
 
 _LEXICON = frozenset(RULES["lexicon"])
 _DIGRAPHS = tuple(RULES["consonantDigraphs"])

@@ -149,7 +149,7 @@ class RoutingTelemetry:
 # Bump PROMPT_VERSION whenever the Tier-1 prompt or output guardrails change. The rule table's version
 # and checksum are part of the key too, so editing k3-misconception-rules.v1.json can never leave hints
 # from an older revision being served for the life of the process.
-PROMPT_VERSION = "k3-prompt-v3"
+PROMPT_VERSION = "k3-prompt-v4"
 RULES_VERSION = f"{k3_rules.RULES_VERSION}+{k3_rules.RULES_SHA256[:12]}+{PROMPT_VERSION}"
 
 _CACHE_LOCK = Lock()
@@ -326,7 +326,8 @@ def diagnose_k3_mistake(
             f"You are a warm, patient 1-on-1 tutor for a child aged {age_band}.\n"
             "Analyze the child's mistake and give ONE short, encouraging hint WITHOUT revealing the final answer.\n"
             "Use short sentences and simple words a young child can read.\n"
-            'Return ONLY JSON: {"misconceptionTag":"SHORT_CODE","whyItHappened":"1 sentence for parent","isolatedMicroSkill":"skill","gentleHint":"1-2 short sentences for child"}\n\n'
+            f"misconceptionTag must be one of: {', '.join(k3_rules.MODEL_TAGS)}. If none fits, use {k3_rules.NOVEL_TAG}.\n"
+            'Return ONLY JSON: {"misconceptionTag":"ONE_OF_THE_LIST","whyItHappened":"1 sentence for parent","isolatedMicroSkill":"skill","gentleHint":"1-2 short sentences for child"}\n\n'
             f"Skill: {prompt_skill}\n"
             f"Question: {prompt_q}\n"
             f"Child Answer: {prompt_sub}\n"
@@ -353,9 +354,10 @@ def diagnose_k3_mistake(
                 micro_skill = str(parsed.get("isolatedMicroSkill") or safe_skill or "Core Skill")[:120]
                 if answer_leaks(micro_skill, safe_corr):
                     micro_skill = safe_skill or "Core Skill"  # shown to the child: must not carry the answer
+                tag = str(parsed.get("misconceptionTag") or "").strip().upper()
                 result = {
                     "status": "OK",
-                    "misconceptionTag": str(parsed.get("misconceptionTag") or "NOVEL_CONCEPT_GAP")[:80],
+                    "misconceptionTag": tag if tag in k3_rules.MODEL_TAGS else k3_rules.NOVEL_TAG,
                     "whyItHappened": str(parsed.get("whyItHappened") or "Needs guided practice on this concept."),
                     "isolatedMicroSkill": micro_skill,
                     "gentleHint": checked_hint["text"],

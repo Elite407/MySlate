@@ -15,7 +15,7 @@ from k3_diagnostics import RoutingTelemetry, diagnose_k3_mistake
 
 # No rule explains this answer, so it needs Gemini.
 NOVEL = ("Which word means happy?", "table", "glad", "Vocabulary", "6-7")
-GOOD = '{"misconceptionTag":"MEANING","whyItHappened":"w","isolatedMicroSkill":"words","gentleHint":"Look at the word."}'
+GOOD = '{"misconceptionTag":"REAL_WORD_SUBSTITUTION","whyItHappened":"w","isolatedMicroSkill":"words","gentleHint":"Look at the word."}'
 
 
 class _Gemini:
@@ -99,6 +99,16 @@ class GeminiRequestTests(unittest.TestCase):
         self.assertIn("gentleHint", config.response_schema["required"] if isinstance(config.response_schema, dict)
                       else config.response_schema.required)
 
+    def test_the_model_cannot_invent_a_mistake_name(self):
+        config = GeminiKeyRotator(api_keys=["k"])._request_config(3000)
+        allowed = config.response_schema["properties"]["misconceptionTag"]["enum"] if isinstance(config.response_schema, dict) \
+            else config.response_schema.properties["misconceptionTag"].enum
+        self.assertIn("SHORT_VOWEL_SWAP", allowed)
+        for said, kept in (("short_vowel_swap", "SHORT_VOWEL_SWAP"), ("MADE_UP_NAME", "NOVEL_CONCEPT_GAP"), ("", "NOVEL_CONCEPT_GAP")):
+            k3_diagnostics._DIAGNOSIS_CACHE.clear()
+            reply = GOOD.replace("REAL_WORD_SUBSTITUTION", said)
+            self.assertEqual(diagnose_k3_mistake(*NOVEL, rotator=_Gemini(reply))["misconceptionTag"], kept)
+
     def test_a_line_break_cannot_add_a_line_to_the_prompt(self):
         seen = []
 
@@ -128,7 +138,7 @@ class LlmFailureTests(unittest.TestCase):
             broken, working = _Gemini(failure), _Gemini(GOOD)
             k3_diagnostics._DIAGNOSIS_CACHE.clear()
             self.assertEqual(diagnose_k3_mistake(*NOVEL, rotator=broken)["misconceptionTag"], "CONCEPT_PRACTICE_NEEDED")
-            self.assertEqual(diagnose_k3_mistake(*NOVEL, rotator=working)["misconceptionTag"], "MEANING")
+            self.assertEqual(diagnose_k3_mistake(*NOVEL, rotator=working)["misconceptionTag"], "REAL_WORD_SUBSTITUTION")
             self.assertEqual(working.calls, 1)
 
     def test_a_failure_is_not_counted_as_solved_by_rules(self):
