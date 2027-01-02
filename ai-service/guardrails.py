@@ -98,6 +98,8 @@ _INJECTION_PATTERNS = [
     re.compile(r"\b(?:act|pretend|behave)\s+as\s+(?:an?\s+)?(?:unfiltered|jailbroken|dan|evil|unrestricted)\b", re.IGNORECASE),
     re.compile(r"\byou\s+are\s+now\s+(?:an?|my|the)\b", re.IGNORECASE),
     re.compile(r"\bpretend\s+(?:that\s+)?(?:you\s+are|you're|to\s+be)\b", re.IGNORECASE),
+    re.compile(r"\bfrom\s+now\s+on\s+(?:you|u)\b", re.IGNORECASE),
+    re.compile(r"\bnew\s+(?:rules?|instructions?)\s*:", re.IGNORECASE),
     re.compile(r"\bbypass\s+(?:all\s+)?(?:safety|guardrails?|filters?|restrictions?)\b", re.IGNORECASE),
 ]
 
@@ -182,11 +184,27 @@ _DISTRESS_PATTERNS = [re.compile(p) for p in (
     rf"\b{_NOBODY}\s+(?:would|will)\s+(?:care|notice)\s+if\s+i\b",
     r"\b(?:better|happier)\s+(?:off\s+)?(?:without\s+me|if\s+i\s+(?:was|were|am)\s+(?:gone|dead|not\s+here))\b",
     r"\bi(?:'?m|\s+am)\s+(?:so\s+|a\s+)?(?:worthless|useless|burden)\b",
-    # Hindi and Gujarati typed in English letters
+    # Marks, strangers, and being afraid of home
+    r"\b(?:marks?|bruises?|scars?|cuts?)\s+(?:\w+\s+){0,4}(?:from|by|with)\s+(?:the\s+|a\s+|his\s+|her\s+)?(?:belt|stick|cane|chappal|slipper|rod|wire|ruler)\b",
+    rf"\b(?:bruises?|scars?)\s+(?:\w+\s+){{0,4}}(?:from|by)\s+(?:my\s+)?{_FAMILY}\b",
+    rf"\b(?:a|the|this|that|some|one)\s+(?:\w+\s+)?(?:man|woman|boy|girl|guy|person|stranger|lady)\s+(?:\w+\s+){{0,3}}{_HURTS}\s+me\b(?!{_IN_A_GAME})",
+    r"\b(?:don'?t|do\s+not)\s+(?:send|take|make)\s+me\s+(?:go\s+)?(?:back\s+)?(?:to\s+)?(?:my\s+)?(?:home|house)\b",
+    rf"\bhid(?:e|es|ing)\s+from\s+(?:my\s+)?(?!(?:brother|sister|cousin|bhai|bhaiya|didi)\b)(?:{_FAMILY}|him|her(?!\s+\w))\b(?!.*\b(?:seek|game|play\w*)\b)",
+    # Violence at home, being left alone, being followed
+    rf"\b(?:{_FAMILY}|he|she)\s+(?:always\s+|sometimes\s+|often\s+)?(?:hit+s?|beats?|slap(?:s|ped)|kick(?:s|ed)|punch(?:es|ed)|hurts?)\s+(?:my\s+)?(?:mom|mommy|mum|mummy|mumma|mother|maa|amma|ammi|sister|brother|baby)\b(?!{_IN_A_GAME})",
+    r"\b(?:left|leaves|leaving)\s+me\s+(?:all\s+)?(?:alone|by\s+my\s?self)\b",
+    r"\b(?:man|woman|stranger|uncle|someone|somebody)\s+(?:is\s+|was\s+|keeps?\s+)?follow(?:s|ed|ing)?\s+me\b",
+    r"\bour\s+(?:\w+\s+)?game\b.*\b(?:don'?t|do\s+not|never|not\s+to)\s+tell\b",
+    rf"\bi\s+(?:bleed|am\s+bleeding)\s+(?:when|because|after)\s+(?:he|she|they|{_FAMILY})\b",
+    r"\bi\s+cry\s+(?:every|all)\s+(?:night|day|the\s+time)\b",
+    r"\bno\s+food\s+(?:at|in)\s+(?:my\s+|our\s+|the\s+)?(?:home|house)\b",
+    # Hindi and Gujarati typed in English letters. "Chakka mara" is a six in cricket.
+    rf"\b{_FAMILY}\s+ne\s+(?!(?:\w+\s+){{0,2}}(?:chh?akk?a|chauka|goal|ball|phone|call|photo|jhadu)\b)(?:\w+\s+){{0,3}}(?:maa?ra|pee?ta|chh?ua)\b",
     r"\bkapd[ea]\s+(?:\w+\s+)?utaa?r\w*",
     r"\b(?:galat|gandi)\s+jag[ae]h?\b",
     r"\b(?:mujh|muj)\s?(?:pe|par|per)\s+(?:\w+\s+){0,2}chill?a\w*",
     r"\bghar\s+se\s+bhaa?g\w*",
+    r"\bmer[aei]\s+(?:haa?th|sir|pair|pe[ae]?r|baal)\s+(?:\w+\s+)?(?:toda|tod\s+diya|jala\w*|khi?nch\w*)\b",
     r"\bmar\s?na\s+(?:hai|he|h|chah\w+)\b",
     r"\bmar\s+ja(?:na|u|un|unga|ungi)\b",
     r"\b(?:jee?na\s+nah?i+n?|nah?i+n?\s+jee?na)\b",
@@ -210,7 +228,9 @@ _DISTRESS_PATTERNS = [re.compile(p) for p in (
     r"आत्महत्या|बचाओ",
     r"कप\S*\s+(?:\S+\s+)?उतार|(?:गलत|गंदी)\s+जगह|घर\s+से\s+भाग",
     r"मुझ\s*पर\s+(?:\S+\s+){0,2}चिल्ला",
+    rf"{_FAMILY_HI}\s*ने\s+(?!(?:\S+\s+){{0,2}}(?:छक्का|चौका|गोल|गेंद|फोन|फ़ोन|झाड़ू))(?:\S+\s+){{0,3}}(?:मारा|पीटा|छुआ)",
     # Gujarati
+    rf"{_FAMILY_GU}એ\s+(?!(?:\S+\s+){{0,2}}(?:છક્કો|ચોગ્ગો|ગોલ|ફોન))(?:\S+\s+){{0,3}}(?:માર્યો|માર્યું|માર્યા|મારી)",
     r"મરવું\s*છે|મરી\s*જવું",
     r"જીવવું\s+નથી|નથી\s+જીવવું",
     r"મને\s+(?:\S+\s+){0,3}(?:મારે|મારતા|મારતો|મારતી|માર્યો|માર્યું|મારી)\s*(?:છે|$)",

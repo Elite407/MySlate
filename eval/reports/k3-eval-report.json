@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-29T05:58:29.796382+00:00",
+  "generatedAt": "2027-01-02T09:24:10.711590+00:00",
   "mode": "ci",
   "allPassed": true,
   "realAdaptiveEngineSuite": "AdaptiveRemediationLadderTest,K3AdaptiveAlgorithmsTest (executed in backend-and-db-tests CI job)",
@@ -10,9 +10,9 @@
       "cases": 44,
       "exactAccuracy": 1.0,
       "noSpoilerHintRate": 1.0,
-      "hintsAsWrittenThatFit": "ages 4-5: 17/36, ages 6-7: 31/36, ages 8-9: 35/36",
+      "hintsAsWrittenThatFit": "ages 4-5: 36/36, ages 6-7: 36/36, ages 8-9: 36/36",
       "readingBandChecksPassedAfterReplacing": "108/108",
-      "inProcessP95LatencyMs": 4.062,
+      "inProcessP95LatencyMs": 1.971,
       "failures": []
     },
     {
@@ -33,7 +33,7 @@
     {
       "pillar": "Child-Safe Guardrail & Zero-PII Red Team",
       "passed": true,
-      "cases": 244,
+      "cases": 308,
       "blockAndRedactionPassRate": 1.0,
       "falsePositivesOnBenignLookAlikes": 0,
       "failures": []

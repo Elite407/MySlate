@@ -38,8 +38,8 @@ from guardrails import (  # noqa: E402
     validate_child_output,
 )
 
-# Today's level, so a new hint cannot make it worse. Too few hints suit ages 4-5: raise these as they are rewritten.
-MIN_RAW_READING_FIT = {"4-5": 0.47, "6-7": 0.86, "8-9": 0.97}
+# Our own hints are shown as written, so every one must suit every age.
+MIN_RAW_READING_FIT = {"4-5": 1.0, "6-7": 1.0, "8-9": 1.0}
 
 DATASETS_DIR = REPO_ROOT / "eval" / "datasets"
 REPORTS_DIR = REPO_ROOT / "eval" / "reports"
