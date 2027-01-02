@@ -2,7 +2,7 @@
 
 **Decision Status:** **LOCKED TO OPTION B (2026-12-15)** — Reposition **MySlate** exclusively as a consumer-scale **1-on-1 Private AI Tutor for young children (ages 4–9)** teaching **reading, writing, and arithmetic** (aligned with Y Combinator Fall 2026 RFS #1: *"The Privatter"*).
 
-Active execution roadmap: [implementation_plan.md](file:///d:/Project/MySlate/implementation_plan.md).
+Active execution roadmap: [implementation_plan.md](../../implementation_plan.md).
 Enterprise LMS preservation rule: Tag commit `87f5024` (post-Phase 2 & Render deploy merge) as `archive/lms-v1-snapshot` before deprecating MOOC marketplace/proctoring screens from the startup build.
 
 ---
@@ -22,7 +22,7 @@ Bolting a `"Kids"` course tab onto a multi-vendor MOOC + instructor-payout + pro
 | **Target Learner** | Teens, college students, self-paced adults | Ages 4–9 (early reading, handwriting, elementary arithmetic) |
 | **Account & Buyer Model** | Learner self-registers; instructors apply & onboard bank payouts | **Parent (`PARENT`) owns account & family subscription; Child uses zero-PII `child_profiles` avatar/PIN** |
 | **Primary Modality** | YouTube lectures, PDF notes, typed RAG chat, proctored MCQ exams | **Voice-first read-aloud, touch/stylus drawing slate, interactive arithmetic manipulatives** |
-| **Core Tutoring Engine** | [MasteryService.java](file:///d:/Project/MySlate/backend/src/main/java/com/olp/service/MasteryService.java) + [AdaptiveQuizService.java](file:///d:/Project/MySlate/backend/src/main/java/com/olp/service/AdaptiveQuizService.java) + [adaptive_ai.py](file:///d:/Project/MySlate/ai-service/adaptive_ai.py) | Kept & upgraded with **Diagnostic Subtopic Isolation** (`ai-service/guardrails.py` + `/adaptive/diagnose-mistake`) |
+| **Core Tutoring Engine** | [MasteryService.java](../../backend/src/main/java/com/olp/service/MasteryService.java) + [AdaptiveQuizService.java](../../backend/src/main/java/com/olp/service/AdaptiveQuizService.java) + [adaptive_ai.py](../../ai-service/adaptive_ai.py) | Kept & upgraded with **Diagnostic Subtopic Isolation** (`ai-service/guardrails.py` + `/adaptive/diagnose-mistake`) |
 | **Gamification** | Points, streaks, badges, **public peer leaderboards** | Daily streaks & private sticker badges **only** (`leaderboardEnabled = false` globally) |
 | **Monetization** | Marketplace per-course pricing, coupons, instructor revenue split | **Single consumer family monthly subscription** (`PaymentSubscriptionService`) |
 | **Surfaces Hidden / Sunset** | Course marketplace storefront, instructor payouts/KYC, promo coupons, webcam/screen-share exam monitoring | Archived on `archive/lms-v1-snapshot`; excluded from `/`, `/parent`, and `/slate` UI |
@@ -32,9 +32,9 @@ Bolting a `"Kids"` course tab onto a multi-vendor MOOC + instructor-payout + pro
 ## 3. Core Technical Strategy
 
 ### A. Keep the Deep Backend IP
-1. **IRT/ELO Mastery + Decay ([MasteryService.java](file:///d:/Project/MySlate/backend/src/main/java/com/olp/service/MasteryService.java)):** Tracks ability ($\theta$), difficulty ($\beta$), weighted atomic skills (`QuestionSubtopic`), and spaced-repetition `halfLifeDays`—retargeted directly from CS topics to atomic K–3 skills (e.g., *CVC blending*, *silent-e*, *2-digit subtraction with regrouping*, *letter reversal `b`/`d`*).
-2. **Frontier + Isolation Loop ([AdaptiveQuizService.java](file:///d:/Project/MySlate/backend/src/main/java/com/olp/service/AdaptiveQuizService.java)):** Holds items near $P^* = 0.70$, enters **Subtopic Isolation Mode** after consecutive errors, diagnoses the exact misconception, and produces plain-English strengths/focus summaries for parents.
-3. **Evaluation Harness (`eval/` + [eval-paramters.txt](file:///d:/Project/MySlate/eval/eval-paramters.txt)):** Scores K–3 hint pedagogy, zero-PII child safety, mastery recovery ($\Delta\theta$), and per-child API unit cost before real-family testing.
+1. **IRT/ELO Mastery + Decay ([MasteryService.java](../../backend/src/main/java/com/olp/service/MasteryService.java)):** Tracks ability ($\theta$), difficulty ($\beta$), weighted atomic skills (`QuestionSubtopic`), and spaced-repetition `halfLifeDays`—retargeted directly from CS topics to atomic K–3 skills (e.g., *CVC blending*, *silent-e*, *2-digit subtraction with regrouping*, *letter reversal `b`/`d`*).
+2. **Frontier + Isolation Loop ([AdaptiveQuizService.java](../../backend/src/main/java/com/olp/service/AdaptiveQuizService.java)):** Holds items near $P^* = 0.70$, enters **Subtopic Isolation Mode** after consecutive errors, diagnoses the exact misconception, and produces plain-English strengths/focus summaries for parents.
+3. **Evaluation Harness (`eval/` + [eval-paramters.txt](../../eval/eval-paramters.txt)):** Scores K–3 hint pedagogy, zero-PII child safety, mastery recovery ($\Delta\theta$), and per-child API unit cost before real-family testing.
 
 ### B. Sequencing the Multimodal Wedge (Don't Build Everything at Once)
 1. **First Beachhead (Phase 3 + 4 MVP):** **Visual Arithmetic Tutor** (base-10 blocks + number line + step regrouping diagnosis) paired with **Parent Mastery Dashboard** & **zero-PII Child Studio**.

@@ -5,13 +5,13 @@
 > **Try it live:** [myslate-iota.vercel.app](https://myslate-iota.vercel.app) — click **Look around the demo family** on the landing or sign-in page (no account required).
 
 > [!NOTE]
-> MySlate is strictly for children aged 4 to 9 and their parents. It started as an adult course platform; that surface was removed in PR #57 and remains preserved in Git history at commit `87f5024` (tag `archive/lms-v1-snapshot`).
+> MySlate is strictly for children aged 4 to 9 and their parents. It started as an adult course platform; that surface was removed in PR #57 and remains preserved in Git history at commit [`87f5024`](https://github.com/Elite407/MySlate/tree/87f50246faec711b0ea97ca7d2925f25fb80190d).
 
 ---
 
 ## Why MySlate?
 
-Young learners do not just need a right/wrong score or a generic chatbot. When a 6-year-old answers `42 - 17 = 35`, they subtracted the smaller digit from the larger one instead of regrouping. MySlate catches **why** a child missed a question, isolates that exact skill, and steps down gently until it clicks:
+Young learners do not just need a right/wrong score or a generic chatbot. When a 6-year-old answers `42 - 17 = 35`, two different mistakes can be behind it: taking the smaller digit from the larger one, or borrowing a ten and forgetting to take it away. MySlate asks one short follow-up question that tells them apart. It catches **why** a child missed a question, isolates that exact skill, and steps down gently until it clicks:
 
 - **Parent-first, child-safe split:** Parents manage consent, privacy, daily goals, safety alerts, and plans behind a parent gate; children enter a calm, large-tap-target studio (`Pip` mascot, stickers, streaks, no open chat or web links).
 - **Deterministic-first AI economics:** Most K–3 mistakes (regrouping/borrowing, carry errors, place value, `b`/`d` & `p`/`q` reversals, short vowels, silent-`e`, digraphs) are diagnosed locally via rule tables and an LRU cache (~80% zero-LLM target) before calling Gemini for novel errors.
@@ -25,13 +25,13 @@ Young learners do not just need a right/wrong score or a generic chatbot. When a
 | Component | Live URL | Hosting | Notes |
 | --- | --- | --- | --- |
 | **Web App (Frontend)** | [myslate-iota.vercel.app](https://myslate-iota.vercel.app) | Vercel (Vite SPA) | Connected to `Elite407/MySlate` (`main`, root `frontend/slate-react`) |
-| **REST API (Backend)** | [myslate-backend.onrender.com](https://myslate-backend.onrender.com/actuator/health) | Render (Docker, Singapore) | Spring Boot 3.3, Flyway V1–V33, `ddl-auto=validate` |
+| **REST API (Backend)** | [myslate-backend.onrender.com](https://myslate-backend.onrender.com/actuator/health) | Render (Docker, Singapore) | Spring Boot 3.3, Flyway migrations, `ddl-auto=validate` |
 | **AI Diagnostic Service** | [myslate-ai.onrender.com](https://myslate-ai.onrender.com/health) | Render (Docker, Singapore) | Flask + Gunicorn (2 workers), Redis telemetry |
 | **Database** | Neon Serverless PostgreSQL 16 | Neon (`myslate` / `neondb`, Singapore) | Direct unpooled JDBC connection for Flyway |
 | **Telemetry Store** | Render Key Value (`myslate-redis`) | Render (Singapore) | Shared routing counters across AI workers |
 
 > [!TIP]
-> On Render's Free plan, services sleep after 15 minutes of inactivity. [`.github/workflows/keep-alive.yml`](.github/workflows/keep-alive.yml) pings both health endpoints every 10 minutes from **09:00 to ~20:05 IST** (11 hrs/day) and lets them sleep overnight to stay under Render's shared 750-hour monthly workspace limit.
+> On Render's Free plan, services sleep after 15 minutes of inactivity. [`.github/workflows/keep-alive.yml`](.github/workflows/keep-alive.yml) is scheduled to ping both health endpoints every 10 minutes from **09:00 to ~20:05 IST**, but GitHub starts scheduled jobs late or skips them, so the services are often asleep. **The first visit can take a minute or two.** At night they are meant to sleep, to stay under Render's 750 free hours a month. Every free service in the workspace shares those hours, including ones from other projects. If the free allowance runs out, Render suspends them all, and the health links above answer `503 Service Suspended`.
 
 ---
 
@@ -43,7 +43,7 @@ flowchart LR
     FE -->|"HTTPS REST + JWT"| BE["Render: myslate-backend (Spring Boot 3.3 / Java 21)"]
     FE -->|"OAuth Popup"| GIS["Google Identity Services"]
 
-    BE -->|"JDBC + Flyway V1-V33"| DB[("Neon Postgres 16 (myslate)")]
+    BE -->|"JDBC + Flyway"| DB[("Neon Postgres 16 (myslate)")]
     BE -->|"X-AI-Service-Token HMAC (5s timeout)"| AI["Render: myslate-ai (Flask + Gunicorn)"]
     BE -->|"HTTPS API"| MAIL["Brevo Email (Consent, Reset, Alerts)"]
     BE -.->|"Verify ID Token"| GIS
@@ -60,7 +60,7 @@ flowchart LR
 
 - **Backend → AI timeout & graceful fallback:** [`LlmOrchestrationService.java`](backend/src/main/java/com/olp/service/LlmOrchestrationService.java) enforces a **5-second total budget** (`1s` connect + `4s` read), while [`gemini_rotator.py`](ai-service/gemini_rotator.py) caps Gemini calls at `3.5s`. If the AI service is asleep or slow, the backend falls back seamlessly to its local Java classifier ([`K3MisconceptionClassifier.java`](backend/src/main/java/com/olp/service/K3MisconceptionClassifier.java)) and logs the fallback metric.
 - **Trust & auth separation:** `myslate-backend` signs AI calls with `X-AI-Service-Token` HMAC using a shared `AI_SERVICE_SECRET`. Parents receive 15-minute `ROLE_parent` JWTs, held only in page memory and renewed through an `HttpOnly`, `SameSite=Strict` cookie; children receive scoped `CHILD_SESSION` tokens (with non-numeric `child:<id>` subjects) that [`JwtAuthenticationFilter`](backend/src/main/java/com/olp/security/JwtAuthenticationFilter.java) restricts exclusively to `/api/slate/**`.
-- **Schema governance:** `spring.jpa.hibernate.ddl-auto=validate` is strictly enforced. All schema and seed updates are explicit SQL migrations in `backend/src/main/resources/db/migration/` (`V1`–`V33`) mirrored in [`db/01-schema.sql`](db/01-schema.sql), [`db/02-indexes.sql`](db/02-indexes.sql), and [`db/03-seed.sql`](db/03-seed.sql).
+- **Schema governance:** `spring.jpa.hibernate.ddl-auto=validate` is strictly enforced. All schema and seed updates are explicit SQL migrations in `backend/src/main/resources/db/migration/` mirrored in [`db/01-schema.sql`](db/01-schema.sql), [`db/02-indexes.sql`](db/02-indexes.sql), and [`db/03-seed.sql`](db/03-seed.sql).
 
 ---
 
@@ -104,8 +104,8 @@ flowchart TD
 | Route | Audience | Key Features & Modules |
 | --- | --- | --- |
 | `/` | Public | Sunny Sky Studio landing page, how it helps, privacy/cost overview, one-click demo family |
-| `/signin`, `/signup`, `/verify-email` | Parents | Email/password auth, Google Sign-In, dependable password reset, OTP modal |
-| `/consent/confirm`, `/privacy`, `/terms` | Parents / Public | Emailed parental consent confirmation, COPPA privacy policy, terms of service |
+| `/signin`, `/signup`, `/verify-email` | Parents | Email/password auth, Google Sign-In, password reset by email, OTP modal |
+| `/consent/confirm`, `/weekly-note/stop`, `/privacy`, `/terms` | Parents / Public | Emailed parental consent confirmation, stopping the weekly email, COPPA privacy policy, terms of service |
 | `/parent/*` | Parents (`ROLE_parent`) | Child profiles & PINs, **Strong vs. Practising Next** mastery summary, safety alert acknowledgement, [`ConsentPanel`](frontend/slate-react/src/components/parent/ConsentPanel.jsx), [`PrivacyPanel`](frontend/slate-react/src/components/parent/PrivacyPanel.jsx) (export/delete), [`PlanPanel`](frontend/slate-react/src/components/parent/PlanPanel.jsx) (simulated checkout & receipts), [`ParentGateModal`](frontend/slate-react/src/components/parent/ParentGateModal.jsx) |
 | `/slate/*` | Children (`CHILD_SESSION`) | Maths Studio ([`SlateStudio`](frontend/slate-react/src/components/slate/SlateStudio.jsx)): [`BaseTenBlocks`](frontend/slate-react/src/components/slate/BaseTenBlocks.jsx), [`NumberLineSlider`](frontend/slate-react/src/components/slate/NumberLineSlider.jsx), [`RegroupingCard`](frontend/slate-react/src/components/slate/RegroupingCard.jsx), streaks & stickers |
 | `/slate/reading` | Children (`CHILD_SESSION`) | [`ReadingCoach`](frontend/slate-react/src/components/slate/ReadingCoach.jsx): phonics prompts, read-aloud speech, whole-word checks |
@@ -138,7 +138,7 @@ flowchart TD
 ## Project Structure
 
 ```text
-├── backend/                       # Spring Boot 3 REST API, adaptive engine & Flyway V1-V33
+├── backend/                       # Spring Boot 3 REST API, adaptive engine & Flyway migrations
 ├── ai-service/                    # Python Flask K-3 diagnostics, guardrails & Gemini rotation
 ├── frontend/slate-react/          # React 19 + Vite SPA (Landing, Parent Portal, Child Studios)
 ├── db/                            # Authoritative PostgreSQL schema, indexes & local seed SQL
@@ -148,7 +148,7 @@ flowchart TD
 ├── design/                        # Visual design references
 ├── .github/workflows/             # CI quality gate, CD & daytime Render keep-alive
 ├── render.yaml                    # Render Blueprint for backend, AI service & static site
-├── docker-compose.yml             # Local PostgreSQL + Redis containers
+├── docker-compose.yml             # Whole app in containers: PostgreSQL, Redis, AI service, backend, site
 └── implementation_plan.md         # Master Option B roadmap
 ```
 
@@ -158,9 +158,11 @@ flowchart TD
 
 ### 1. Local Database & Redis
 ```bash
-docker compose up -d
+docker compose up -d db redis
 ```
 Starts PostgreSQL (`localhost:5432/online_learning`, `postgres` / `postgres`) and Redis (`127.0.0.1:6379`).
+
+To run the whole app in containers instead, use `docker compose up -d --build`, open `http://localhost:3000` and skip steps 2–4. The demo family is already switched on.
 
 ### 2. Backend (`backend/`)
 ```bash
@@ -215,9 +217,9 @@ Start the backend with `DEMO_DATA_ENABLED=true`, then click **Look around the de
 | Frontend unit tests & production build | `cd frontend/slate-react && npm test && npm run build` |
 | Playwright E2E (mocked UI) | `cd frontend/slate-react && npm run test:e2e` |
 | Playwright E2E (full-stack) | `cd frontend/slate-react && npm run test:e2e:fullstack` |
-| Post-deploy smoke script | `python ops/post_deploy_smoke.py` |
+| Post-deploy smoke script | `python ops/post_deploy_smoke.py --backend <backend URL> --ai <AI service URL> --secret <AI_SERVICE_SECRET>` |
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) gates merges with **Path Detection**, **Gitleaks Secret Scan**, **Frontend Typecheck & Vite Build**, **Backend PostgreSQL & Maven Tests**, **AI Service Python Unit & Parity Tests**, **Docker Build Check**, **Playwright E2E (Mocked & Full-Stack)**, and **CI Quality Gate**.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs these checks on every push and pull request: **Path Detection** (skips checks a change cannot affect), **Gitleaks Secret Scan**, **Frontend Typecheck & Vite Build**, **Backend PostgreSQL & Maven Tests**, **AI Service Python Unit & Parity Tests**, **Docker Build Check**, **Playwright E2E (Mocked & Full-Stack)**, and **CI Quality Gate**.
 
 ---
 

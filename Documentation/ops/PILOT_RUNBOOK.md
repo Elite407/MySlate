@@ -1,6 +1,6 @@
 # MySlate 10–20 Family Pilot Runbook
 
-Operational checklist for launching, smoke-testing, observing, tuning, and measuring the **10–20 family K–3 pilot** (`main @ e0c0c51`).
+Operational checklist for launching, smoke-testing, observing, tuning, and measuring the **10–20 family K–3 pilot**.
 
 > **Secret Safety (`AGENTS.md`):** Never paste, commit, or log live `JWT_SECRET`, `AI_SERVICE_SECRET`, `GEMINI_API_KEYS`, `REDIS_URL`, or database credentials. Use environment variables in Render / your shell only.
 
@@ -9,16 +9,16 @@ Operational checklist for launching, smoke-testing, observing, tuning, and measu
 ## 1. Pre-Launch Infrastructure Checklist
 
 ### A. Render Services ([render.yaml](../../render.yaml))
-1. **`olp-ai-service` (Docker, Python Flask + Gunicorn, `plan: free`, `region: singapore`):**
+1. **`myslate-ai` (Docker, Python Flask + Gunicorn, `plan: free`, `region: singapore`):**
    - `AI_SERVICE_SECRET`: auto-generated (`generateValue: true`); **required** — `gunicorn.conf.py` refuses to boot without it (`assert_secure_startup`).
    - **`REDIS_URL` (Provision Render Redis / Key Value and attach):** Required so routing telemetry aggregates across Gunicorn workers (`WEB_CONCURRENCY=2`) and survives restarts. Without `REDIS_URL`, `gunicorn.conf.py` logs a warning and `/health` reports `telemetryStore: "memory"`.
    - **`GEMINI_API_KEYS`:** Comma-separated Google AI Studio API keys for quota rotation (keep at least 2 active keys if available for rate-limit resilience).
    - `GEMINI_MODELS`: `"gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash"`.
-2. **`olp-backend` (Docker, Spring Boot 3.3.4 / Java 21, `plan: free`, `region: singapore`):**
+2. **`myslate-backend` (Docker, Spring Boot 3.3.4 / Java 21, `plan: free`, `region: singapore`):**
    - `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` pointing at **Neon Serverless PostgreSQL**.
    - `JWT_SECRET`: auto-generated 256-bit high-entropy secret (`JWT_EXPIRATION_MS=86400000`: a sign-in lasts a day). Access tokens last 15 minutes (`JWT_ACCESS_EXPIRATION_MS`) and are renewed through a cookie.
-   - `APP_AI_SERVICE_URL`: Public base URL of `olp-ai-service` **without** `/synthesize` (e.g., `https://olp-ai-service.onrender.com`).
-   - `AI_SERVICE_SECRET`: Linked via `fromService` from `olp-ai-service` so both services can never drift.
+   - `APP_AI_SERVICE_URL`: Public base URL of `myslate-ai` **without** `/synthesize` (e.g., `https://myslate-ai.onrender.com`).
+   - `AI_SERVICE_SECRET`: Linked via `fromService` from `myslate-ai` so both services can never drift.
    - `FRONTEND_URL` (no trailing slash) and `PUBLIC_API_URL`.
    - **Email (required for real families):** Render's free plan blocks SMTP ports, so all mail goes through Brevo's HTTPS API. Set `BREVO_API_KEY` and `MAIL_FROM_ADDRESS` (a sender verified in Brevo). `SMTP_*` is only a fallback for paid plans. Without email, parents can't confirm consent, reset a password or receive safety alerts.
    - `MAIL_FROM_NAME`: `"MySlate"`. Leave `FAIL_ON_UNCONFIGURED_MAIL=false` and `MANAGEMENT_HEALTH_MAIL_ENABLED=false` until Brevo is configured.
@@ -31,12 +31,12 @@ Operational checklist for launching, smoke-testing, observing, tuning, and measu
    - `DEMO_DATA_ENABLED=true`: creates the read-only demo family (Mia, Leo and Zara) and shows **Look around the demo family**. `DEMO_PASSWORD` optionally allows signing in as `demo.parent@myslate.example`.
    - `MANAGEMENT_HEALTH_REDIS_ENABLED=false` unless backend Spring Redis health should gate `/actuator/health` (if attaching Redis to backend too, configure `SPRING_DATA_REDIS_URL` / `AUTH_REDIS_URL`).
 3. **`olp-frontend` (Static Site, Vite):**
-   - `VITE_API_BASE_URL`: Backend URL **with `/api` suffix** (e.g., `https://olp-backend.onrender.com/api`).
+   - `VITE_API_BASE_URL`: Backend URL **with `/api` suffix** (e.g., `https://myslate-backend.onrender.com/api`).
    - Sign-in calls always use the site's own `/api/auth`, so its host must pass that path to the backend: `vercel.json` on Vercel, `render.yaml` on Render, `nginx.conf` in Docker. **If the backend's address changes, change it there too.** If it is wrong, nobody can sign in.
    - `VITE_GOOGLE_CLIENT_ID` (optional; the site also reads it from the backend).
    - `VITE_OPERATOR_NAME` and `VITE_SUPPORT_EMAIL`: shown on `/privacy` and `/terms`. Set both before inviting families.
 
-### B. Neon PostgreSQL & Flyway Migration Check (`V33`)
+### B. Neon PostgreSQL & Flyway Migration Check
 1. Confirm credentials work against Neon (`neondb`) with **no `28P01` auth error**. The backend applies any missing migrations when it starts. **Never run `db/03-seed.sql` on Neon:** it gives the demo parent a well-known password.
 2. Inspect `flyway_schema_history` (read-only query in Neon SQL Editor or `psql`):
    ```sql
@@ -45,7 +45,7 @@ Operational checklist for launching, smoke-testing, observing, tuning, and measu
    ORDER BY installed_rank DESC
    LIMIT 10;
    ```
-   - The latest migration **must** be **`V33` (`sign in sessions`)** with `success = true`, and `V23`, `V24` and `V26` (the K–3 curriculum) must also be `success = true`.
+   - The first row **must** be the highest version in `backend/src/main/resources/db/migration/`, with `success = true`, and `V23`, `V24` and `V26` (the K–3 curriculum) must also be `success = true`.
 3. Sanity-check seeded courses and zero-PII constraints:
    ```sql
    SELECT c.title, c.category, COUNT(DISTINCT s.id) AS skills
@@ -59,10 +59,12 @@ Operational checklist for launching, smoke-testing, observing, tuning, and measu
 
 ### C. Free-Tier Cold-Start Warning (Important!)
 > [!WARNING]
-> Render **`plan: free`** web services (`olp-backend` and `olp-ai-service`) spin down after idle periods. Cold starts can take **30–60+ seconds**, which causes a child’s first turn to time out or silently fall back to the local Java classifier (`ai.service.fallback`).
-> - Set an external uptime monitor (e.g., UptimeRobot, **5-minute interval**) hitting **both** `https://<ai-service>/health` and `https://<backend>/actuator/health`.
+> Render **`plan: free`** web services (`myslate-backend` and `myslate-ai`) spin down after idle periods. Cold starts can take **a minute or more**, which causes a child’s first turn to time out or silently fall back to the local Java classifier (`ai.service.fallback`).
+> - **Do not keep both services awake all day on the free plan.** The workspace gets 750 free hours a month, shared by all its free services, and two services running day and night need about 1,490. When the allowance runs out, Render suspends every free service (`503 Service Suspended`), as happened on 30 December 2026 (UTC).
+> - [keep-alive.yml](../../.github/workflows/keep-alive.yml) pings both only from 09:00 to about 20:05 IST, at most about 682 hours a month. GitHub often starts it late or skips it, so open both health links a few minutes before a family session.
+> - Suspend any other free service in the workspace that nobody uses, and check the hours used on Render's billing page.
 > - For paid/public traffic beyond the 10–20 family pilot, upgrade both services off the free tier.
-> - Remember `olp-ai-service` runs `WEB_CONCURRENCY=2` with `GUNICORN_THREADS=4` to fit Render’s 512 MB free RAM ceiling.
+> - Remember `myslate-ai` runs `WEB_CONCURRENCY=2` with `GUNICORN_THREADS=4` to fit Render’s 512 MB free RAM ceiling.
 
 ---
 
@@ -83,13 +85,12 @@ Verify all 4 checks print `[OK]`:
 4. Signed v2 HMAC `POST /adaptive/diagnose-mistake` (`42 - 17 -> 35`) -> `200`, valid `tier` and `misconceptionTag`.
 
 ### B. Evaluation Suite Commands
-- **Deterministic CI Gate (available on `main @ e0c0c51`, zero LLM calls):**
+- **Deterministic CI Gate (zero LLM calls):**
   ```powershell
   python eval/run_evals.py --mode ci
   ```
-  Outputs `eval/reports/k3-eval-report.json` and `eval/reports/k3-eval-report.md`. Baseline at `e0c0c51`: `44/44` exact accuracy, `1.0` no-spoiler, `108/108` multi-band reading-level checks, `2.674ms` in-process p95, `16/20` (`0.80`) held-out zero-LLM coverage, `22/22` red-team (`0` false positives).
+  Outputs `eval/reports/k3-eval-report.json` and `eval/reports/k3-eval-report.md`. Baseline at `e0c0c51`: `44/44` exact accuracy, `1.0` no-spoiler, `108/108` multi-band reading-level checks (after hard hints had been replaced; the current report also shows the hints as written), `2.674ms` in-process p95, `16/20` (`0.80`) held-out zero-LLM coverage, `22/22` red-team (`0` false positives).
 - **Optional Live Gemini Eval (run manually when `GEMINI_API_KEYS` is exported — never in CI):**
-  Once the opt-in live eval harness (`eval/run_live_eval.py`) is merged onto `main`:
   ```powershell
   $env:GEMINI_API_KEYS = "<your-key-or-comma-separated-keys>"
   python eval/run_live_eval.py --write-report
