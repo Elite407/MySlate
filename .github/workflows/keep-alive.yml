@@ -3,7 +3,9 @@ name: Render Daytime Keep-Alive (IST)
 # Keeps myslate-backend and myslate-ai warm from 09:00 to ~20:05 IST (11 hrs/day).
 # Render Free web services share 750 instance hours/month per workspace;
 # 11h * 2 services * 31 days = ~682 hrs/month (~68h buffer below 750h).
-# Render spins down after 15 min of inactivity, so we ping every 10 min.
+# Render spins down after 15 min of inactivity, so we ask for a ping every 10 min. GitHub promises no such
+# thing: it starts scheduled jobs late or skips them, so the services still sleep between runs.
+# Render often refuses a request from GitHub with a 429 or 502 within a second, so a refusal is tried again.
 #
 # UTC conversion (IST = UTC+05:30):
 #   03:30-03:50 UTC  =  09:00-09:20 IST
@@ -26,7 +28,7 @@ jobs:
   ping:
     name: Ping Render Health Endpoints
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 16
     steps:
       - name: Wake and check myslate-backend and myslate-ai
         run: |
@@ -35,17 +37,22 @@ jobs:
             name="$1"
             url="$2"
             timeout="$3"
-            out=$(curl -sS -m "$timeout" -o "/tmp/${name}.body" -w "%{http_code} %{time_total}s" "$url" || echo "000 err")
-            echo "$name ($url) -> $out"
-            code="${out%% *}"
-            if [ "$code" != "200" ]; then
-              echo "::warning::$name returned $out"
-              return 1
-            fi
-            return 0
+            # Waits 20, 40, 60 and 80 seconds between tries: a service that is waking needs up to two minutes.
+            for try in 1 2 3 4 5; do
+              out=$(curl -sS -m "$timeout" -o "/tmp/${name}.body" -w "%{http_code} %{time_total}s" "$url") || out="000 no reply"
+              echo "$name, try $try ($url) -> $out"
+              if [ "${out%% *}" = "200" ]; then return 0; fi
+              if grep -qi "service has been suspended" "/tmp/${name}.body" 2>/dev/null; then
+                echo "::error::$name is suspended by Render. Check the free hours on its billing page."
+                return 1
+              fi
+              [ "$try" -lt 5 ] && sleep $((try * 20))
+            done
+            echo "::warning::$name never answered with 200. The last reply was $out"
+            return 1
           }
 
-          ping_service "myslate-backend" "https://myslate-backend.onrender.com/actuator/health" 220 &
+          ping_service "myslate-backend" "https://myslate-backend.onrender.com/actuator/health" 130 &
           pid_be=$!
           ping_service "myslate-ai" "https://myslate-ai.onrender.com/health" 90 &
           pid_ai=$!

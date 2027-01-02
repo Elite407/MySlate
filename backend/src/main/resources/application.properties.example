@@ -32,6 +32,11 @@ app.jwt.access-expiration-ms=${JWT_ACCESS_EXPIRATION_MS:900000}
 # Browsers only keep the sign-in cookie over HTTPS (localhost is fine). Set to false only for a plain-HTTP test server.
 app.auth.cookie-secure=${AUTH_COOKIE_SECURE:true}
 
+# Public: /actuator/health, and /actuator/info with the running commit (Render sets RENDER_GIT_COMMIT)
+management.endpoints.web.exposure.include=health,info
+management.info.env.enabled=true
+info.commit=${RENDER_GIT_COMMIT:unknown}
+
 # Server Port
 server.port=${PORT:8080}
 

@@ -195,28 +195,69 @@ jobs:
   deploy:
     name: Deploy / Cloud Rollout Dispatch
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      actions: read
+    env:
+      BACKEND_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+      AI_HOOK: ${{ secrets.RENDER_AI_DEPLOY_HOOK }}
     needs: [detect-changes, publish-frontend, publish-backend, publish-ai-service]
     if: |
       always() &&
       !contains(needs.*.result, 'failure') &&
       !contains(needs.*.result, 'cancelled')
     steps:
-      - name: Trigger Render Backend Deployment
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # CI and CD start together, so a red test would not stop a deploy without this.
+      - name: Wait for the Quality Gate
+        if: ${{ env.BACKEND_HOOK != '' || env.AI_HOOK != '' }}
         env:
-          RENDER_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -n "$RENDER_HOOK" ]; then
-            echo "Dispatching deployment hook to Render..."
-            response=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$RENDER_HOOK")
-            if [ "$response" -ge 200 ] && [ "$response" -lt 300 ]; then
-              echo "✅ Successfully dispatched Render deployment (HTTP $response)."
-            else
-              echo "⚠️ Render hook responded with HTTP $response. Please check secret RENDER_DEPLOY_HOOK."
-            fi
-          else
-            echo "ℹ️ RENDER_DEPLOY_HOOK secret not configured. Skipping Render trigger."
-          fi
+          for _ in $(seq 1 60); do
+            result=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --event push --limit 1 --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')
+            case "$result" in
+              "completed success") echo "CI passed."; exit 0 ;;
+              completed*) echo "::error::CI ended with: $result. Nothing was deployed."; exit 1 ;;
+            esac
+            sleep 20
+          done
+          echo "::error::CI did not finish in 20 minutes. Nothing was deployed."
+          exit 1
+
+      - name: Deploy the changed Render services
+        env:
+          BACKEND_CHANGED: ${{ needs.detect-changes.outputs.backend == 'true' || github.event_name == 'workflow_dispatch' }}
+          AI_CHANGED: ${{ needs.detect-changes.outputs.ai_service == 'true' || github.event_name == 'workflow_dispatch' }}
+        run: |
+          deploy() {
+            name="$1"; changed="$2"; hook="$3"; secret="$4"
+            if [ "$changed" != "true" ]; then echo "$name did not change."; return 0; fi
+            if [ -z "$hook" ]; then echo "::warning::$name changed but was NOT deployed: the secret $secret is not set."; return 0; fi
+            code=$(curl -sS -o /dev/null -w "%{http_code}" -X POST "$hook") || code="000"
+            case "$code" in
+              2*) echo "$name: deploy started." ;;
+              *) echo "::error::Render refused the $name deploy (HTTP $code). Check the secret $secret."; return 1 ;;
+            esac
+          }
+          rc=0
+          deploy "myslate-backend" "$BACKEND_CHANGED" "$BACKEND_HOOK" RENDER_DEPLOY_HOOK || rc=1
+          deploy "myslate-ai" "$AI_CHANGED" "$AI_HOOK" RENDER_AI_DEPLOY_HOOK || rc=1
+          exit "$rc"
+
+      - name: Check the live services
+        if: ${{ env.BACKEND_HOOK != '' && env.AI_HOOK != '' }}
+        env:
+          AI_SERVICE_SECRET: ${{ secrets.AI_SERVICE_SECRET }}
+          BACKEND_COMMIT: ${{ needs.detect-changes.outputs.backend == 'true' && github.sha || '' }}
+          AI_COMMIT: ${{ needs.detect-changes.outputs.ai_service == 'true' && github.sha || '' }}
+        run: |
+          python ops/post_deploy_smoke.py \
+            --backend https://myslate-backend.onrender.com --ai https://myslate-ai.onrender.com \
+            --backend-commit "$BACKEND_COMMIT" --ai-commit "$AI_COMMIT"
 
       - name: Trigger Vercel Frontend Deployment
         env:
