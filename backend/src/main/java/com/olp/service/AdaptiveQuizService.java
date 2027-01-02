@@ -299,7 +299,14 @@ public class AdaptiveQuizService {
     }
 
     private Marked mark(AdaptiveQuizSession session, AdaptiveAnswerRequest req) {
-        OpenItem item = openItem(session, req.getQuestionId());
+        OpenItem item;
+        try {
+            item = openItem(session, req.getQuestionId());
+        } catch (IllegalStateException refused) {
+            AdaptiveAnswerResponse saved = savedReply(session, req);
+            if (saved == null) throw refused;
+            return new Marked(saved, null);
+        }
         Question question = item.question();
         List<String> knownNames = knownNamesFor(session);
 
@@ -320,6 +327,45 @@ public class AdaptiveQuizService {
         }
         return new Marked(null, new Mistake(screen, eval, question.getQuestionText(),
                 QuestionSkills.getDominantSubtopicName(question), Learner.of(session).ageBand(), knownNames));
+    }
+
+    /**
+     * The reply to an answer that is already saved, for a child whose first reply got lost on the way. Built from
+     * what was saved, so nothing is counted or diagnosed again. Null when this is not the same answer sent again;
+     * a paused session is never replayed, because its calm screen must come first.
+     */
+    private AdaptiveAnswerResponse savedReply(AdaptiveQuizSession session, AdaptiveAnswerRequest req) {
+        if (STATUS_PAUSED.equals(session.getStatus())) return null;
+        List<AdaptiveServedQuestion> history = historyOf(session);
+        AdaptiveServedQuestion served = findServedRecord(history, req.getQuestionId());
+        if (served == null || served.getAnsweredAt() == null || served.getOutcomeFraction() == null) return null;
+        Question question = served.getQuestion();
+        AiGuardrailService.GuardrailCheckResult screen = guardrail().guardAndScrubInput(req.getSubmittedAnswer(),
+                knownNamesFor(session), true, true, question.getQuestionText(), question.getCorrectAnswer());
+        if (screen.blocked() || !Objects.equals(screen.sanitizedText(), served.getSubmittedAnswer())) return null;
+
+        QuestionEvaluationResult eval = autoGradingService.evaluateQuestion(question, req.getSubmittedAnswer());
+        AdaptiveAnswerResponse res = new AdaptiveAnswerResponse();
+        res.setQuestionId(question.getId());
+        res.setEvaluationStatus(eval.getStatus().name());
+        res.setAwardedMarks(awardedOf(eval));
+        res.setMaxMarks(maxMarksOf(eval));
+        res.setAttemptEvidence(served.getAttemptEvidence());
+        res.setMisconceptionTag(served.getMisconceptionTag());
+        res.setIsolatedConcept(served.getMisconceptionTag() != null ? served.getIsolatedConcept() : session.getIsolatedConcept());
+        res.setGentleHint(served.getGentleHint());
+        if (served.getProbeJson() != null) {
+            Map<String, Object> probe = readProbeState(served.getProbeJson());
+            if (!Boolean.TRUE.equals(probe.get("answered"))) res.setFollowUpProbe((String) probe.get("questionText"));
+        }
+        boolean done = STATUS_COMPLETED.equals(session.getStatus());
+        if (done && trailingFatigue(history) >= tuning.getFatigueStreakToRest()) {
+            res.setRestSuggested(true);
+            res.setGentleHint(REST_MESSAGE);
+        }
+        res.setSessionCompleted(done);
+        PracticeResponses.fillLadderState(res, session);
+        return res;
     }
 
     /** "idk" to a sum is not a wrong answer: nothing is graded or saved, and the question stays open. */

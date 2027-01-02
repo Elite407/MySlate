@@ -193,10 +193,12 @@ class AdaptiveQuizServiceTest {
         assertEquals("CAREFUL", ansResp.getAttemptEvidence());
         assertEquals(0, ansResp.getRemediationLevel());
 
-        // 3.7: the same answer cannot be submitted twice
-        session.setStatus("IN_PROGRESS");
-        assertThrows(IllegalStateException.class, () -> adaptiveQuizService.submitAnswerForChild(kid, 55, ansReq));
-        session.setStatus("COMPLETED");
+        // 3.7: the same answer sent again gets its saved reply, and is not counted again
+        AdaptiveAnswerResponse repeated = adaptiveQuizService.submitAnswerForChild(kid, 55, ansReq);
+        assertTrue(repeated.isSessionCompleted());
+        assertEquals("CORRECT", repeated.getEvaluationStatus());
+        assertEquals(new BigDecimal("2.00"), repeated.getAwardedMarks());
+        verify(masteryService, times(1)).recordOutcome(any(MasteryService.Learner.class), any(), any(), any(), any(), any());
 
         // completeSession & non-IN_PROGRESS guard on getNextQuestion
         AdaptiveSessionReportResponse report = adaptiveQuizService.completeChildSession(kid, 55);
