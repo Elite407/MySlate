@@ -53,6 +53,8 @@ def health_check():
         "service": "myslate-k3-ai",
         "engine": "python-flask",
         "version": "3.0.0",
+        # Render sets this. It tells "merged" apart from "live".
+        "commit": os.environ.get("RENDER_GIT_COMMIT", "unknown"),
         "telemetryStore": ROUTING_TELEMETRY.snapshot().get("backend", "memory"),
     }), 200
 

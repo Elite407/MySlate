@@ -76,7 +76,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/auth/password-reset/send-otp", "/api/auth/password-reset/reset").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/verify-email").permitAll()
 
-                        .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                        .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers("/actuator/**").hasRole("admin")
                         // Admin endpoints require ROLE_admin or ROLE_sub_admin (fine-grained PERM_* enforced at method level)
                         .requestMatchers("/api/admin/**").hasAnyRole("admin", "sub_admin")

@@ -122,6 +122,13 @@ class ParentChildRouteSecurityTest {
                 .andExpect(jsonPath("$[0].quickPinHash").doesNotExist());
     }
 
+    /** No actuator runs in this test, so an open address ends in 404 and a closed one never gets that far. */
+    @Test
+    void onlyHealthAndTheRunningCommitArePublic() throws Exception {
+        mvc.perform(get("/actuator/info")).andExpect(status().isNotFound());
+        mvc.perform(get("/actuator/env")).andExpect(status().isUnauthorized());
+    }
+
     @Test
     void parentCanCreateAChild() throws Exception {
         mvc.perform(post("/api/parent/children").header("Authorization", bearer(parentToken()))

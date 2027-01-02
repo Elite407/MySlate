@@ -84,6 +84,14 @@ Verify all 4 checks print `[OK]`:
 3. Unsigned `POST /adaptive/diagnose-mistake` -> **`401`** (fails closed).
 4. Signed v2 HMAC `POST /adaptive/diagnose-mistake` (`42 - 17 -> 35`) -> `200`, valid `tier` and `misconceptionTag`.
 
+The script waits for sleeping services. Without the secret it skips check 4 and says so.
+
+**To deploy and check by itself after each merge**, add these repository secrets in GitHub (Settings → Secrets and variables → Actions):
+- `RENDER_DEPLOY_HOOK` and `RENDER_AI_DEPLOY_HOOK`: the Deploy Hook address of `myslate-backend` and `myslate-ai` (Render → the service → Settings).
+- `AI_SERVICE_SECRET`: the same value as on Render, for check 4.
+
+[cd.yml](../../.github/workflows/cd.yml) then waits for the Quality Gate, deploys only what changed, and fails if the live services do not reach the new commit. Until the secrets are set it only warns. **To see what is live:** `/actuator/info` on the backend and `/health` on the AI service name the running commit.
+
 ### B. Evaluation Suite Commands
 - **Deterministic CI Gate (zero LLM calls):**
   ```powershell
