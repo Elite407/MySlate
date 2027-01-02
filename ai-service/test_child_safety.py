@@ -331,7 +331,7 @@ class TestHealthIsQuiet(unittest.TestCase):
     def test_no_counters_without_a_token(self):
         from app import app
         body = app.test_client().get("/health").get_json()
-        self.assertEqual(set(body), {"status", "service", "engine", "version", "telemetryStore"})
+        self.assertEqual(set(body), {"status", "service", "engine", "version", "commit", "telemetryStore"})
 
 
 if __name__ == "__main__":
