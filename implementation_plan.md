@@ -22,7 +22,7 @@ Enterprise LMS v1 preservation: Tag commit `87f5024` (post-Phase 2 & Render depl
 | **Auth, Security & Platform Governance** (`AuthService`, `JwtAuthenticationFilter`, [AdminPlatformConfigService.java](https://github.com/Elite407/MySlate/blob/87f50246faec711b0ea97ca7d2925f25fb80190d/backend/src/main/java/com/olp/service/AdminPlatformConfigService.java)) | **Keep & Repurpose** | Reused for Parent accounts (`PARENT`), admin safety toggles, retention enforcement, and SSRF-safe health checks. |
 | **Gamification Streaks & Badges** ([StudentGamificationService.java](https://github.com/Elite407/MySlate/blob/87f50246faec711b0ea97ca7d2925f25fb80190d/backend/src/main/java/com/olp/service/StudentGamificationService.java)) | **Keep Streaks/Badges; Disable Leaderboards** | Motivation loops (daily streak + milestone badges) stay on; public peer leaderboards are locked off for child safety. |
 | **Family Subscriptions** (`PaymentSubscriptionService`, `StripePaymentService`) | **Simplify to Single Family Plan** | Keep recurring subscription checkout for parents; retire multi-tier instructor split settlement UI. |
-| **Evaluation Framework** (`eval/`, [eval-paramters.txt](eval/eval-paramters.txt)) | **Repurpose to K–3 Tutor Evals** | Benchmark misconception accuracy, child-safe guardrail block rate, mastery gain ($\Delta\theta$), and unit cost/session. |
+| **Evaluation Framework** (`eval/`, [eval-parameters.txt](eval/eval-parameters.txt)) | **Repurpose to K–3 Tutor Evals** | Benchmark misconception accuracy, child-safe guardrail block rate, mastery gain ($\Delta\theta$), and unit cost/session. |
 | **MOOC Marketplace, Payouts & Proctoring** (course storefront, instructor KYC/bank payouts, promo coupons, webcam exam monitoring) | **Archive / Sunset from Public UI** | Preserved in `archive/lms-v1-snapshot` and gated behind internal curriculum tooling only — never shown to parents/kids. |
 
 ---
@@ -37,7 +37,7 @@ Enterprise LMS v1 preservation: Tag commit `87f5024` (post-Phase 2 & Render depl
 | **Diagnostic Adaptive Engine** | [AdaptiveQuizService.java](backend/src/main/java/com/olp/service/AdaptiveQuizService.java) rotates away from failed subtopics (`diverseCandidates`) instead of isolating errors; [LearningToolsPage.jsx](https://github.com/Elite407/MySlate/blob/87f50246faec711b0ea97ca7d2925f25fb80190d/frontend/slate-react/src/components/student/pages/LearningToolsPage.jsx) renders plain dropdown/MCQ forms. | **Diagnostic Subtopic Isolation Loop**: detect misses (`>= 2` or conceptual block), diagnose *why* (e.g., borrowing error `42 - 17 = 35`, `b`/`d` reversal, silent-`e`), drill atomic sub-skill, report progress to parent. |
 | **Multimodal Interaction** | Text/MCQ forms + lecture video embeds only. | **Voice-First Reading** (mic read-aloud + word highlighting + phoneme hints), **Writing Canvas** (touch/stylus letter tracing & spelling), **Visual Arithmetic** (number lines / base-10 blocks). |
 | **Security & Child-Safe Guardrails** | `ai-service/app.py` routes lack auth, `topK` bounds, prompt escaping, and child reading-level / COPPA PII boundaries. | Shared `AiGuardrailService` + `ai-service/guardrails.py`: zero-PII scrubber, prompt-injection block, age-4–9 reading-level/topic filter, deterministic refusal of unsafe/spoiler replies. |
-| **Evals Framework** | [eval/eval-paramters.txt](eval/eval-paramters.txt) is a 22-line text note; zero runnable evals exist. | Automated `eval/run_evals.py` measuring K–3 misconception diagnosis accuracy, zero-PII guardrail pass rate, $\Delta\theta$ learning velocity, and marginal cost per child session. |
+| **Evals Framework** | [eval/eval-parameters.txt](eval/eval-parameters.txt) is a 22-line text note; zero runnable evals exist. | Automated `eval/run_evals.py` measuring K–3 misconception diagnosis accuracy, zero-PII guardrail pass rate, $\Delta\theta$ learning velocity, and marginal cost per child session. |
 
 ---
 
@@ -158,7 +158,7 @@ Child attempts skill item (e.g., Arithmetic "42 - 17" or Reading "cake")
 
 ## Phase 5 — K–3 Outcome Evals (`eval/`), Unit-Cost Telemetry & Pilot Launch (`COMPLETED — PRs #34, #35; Hardened in PRs #46, #47, #49, #50`)
 
-**Goal:** Turn `eval/eval-paramters.txt` into an automated K–3 tutor quality gate, verify low marginal cost per child, align infra/coverage, and instrument the 10–20 family pilot.
+**Goal:** Turn `eval/eval-parameters.txt` into an automated K–3 tutor quality gate, verify low marginal cost per child, align infra/coverage, and instrument the 10–20 family pilot.
 
 ### 5.1 K–3 Focused Evaluation Suite (`#21`, `PR #34` merged at `7981745`, `0070b4b`; hardened in `PR #47`)
 Shipped runnable [eval/run_evals.py](eval/run_evals.py) + versioned datasets (`eval/datasets/*.jsonl`) generating JSON/Markdown scorecards (`eval/reports/k3-eval-report.json`, [eval/reports/k3-eval-report.md](eval/reports/k3-eval-report.md)):

@@ -34,7 +34,7 @@ Bolting a `"Kids"` course tab onto a multi-vendor MOOC + instructor-payout + pro
 ### A. Keep the Deep Backend IP
 1. **IRT/ELO Mastery + Decay ([MasteryService.java](../../backend/src/main/java/com/olp/service/MasteryService.java)):** Tracks ability ($\theta$), difficulty ($\beta$), weighted atomic skills (`QuestionSubtopic`), and spaced-repetition `halfLifeDays`—retargeted directly from CS topics to atomic K–3 skills (e.g., *CVC blending*, *silent-e*, *2-digit subtraction with regrouping*, *letter reversal `b`/`d`*).
 2. **Frontier + Isolation Loop ([AdaptiveQuizService.java](../../backend/src/main/java/com/olp/service/AdaptiveQuizService.java)):** Holds items near $P^* = 0.70$, enters **Subtopic Isolation Mode** after consecutive errors, diagnoses the exact misconception, and produces plain-English strengths/focus summaries for parents.
-3. **Evaluation Harness (`eval/` + [eval-paramters.txt](../../eval/eval-paramters.txt)):** Scores K–3 hint pedagogy, zero-PII child safety, mastery recovery ($\Delta\theta$), and per-child API unit cost before real-family testing.
+3. **Evaluation Harness (`eval/` + [eval-parameters.txt](../../eval/eval-parameters.txt)):** Scores K–3 hint pedagogy, zero-PII child safety, mastery recovery ($\Delta\theta$), and per-child API unit cost before real-family testing.
 
 ### B. Sequencing the Multimodal Wedge (Don't Build Everything at Once)
 1. **First Beachhead (Phase 3 + 4 MVP):** **Visual Arithmetic Tutor** (base-10 blocks + number line + step regrouping diagnosis) paired with **Parent Mastery Dashboard** & **zero-PII Child Studio**.
