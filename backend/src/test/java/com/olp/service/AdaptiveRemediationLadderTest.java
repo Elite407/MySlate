@@ -350,7 +350,7 @@ class AdaptiveRemediationLadderTest {
     // ---- 3.7 one pending item ---------------------------------------------------------------------
 
     @Test
-    void repeatedNextCallsReturnThePendingItemAndAReplayedAnswerIsRefused() {
+    void repeatedNextCallsReturnThePendingItemAndASecondAnswerIsRefused() {
         bank = new ArrayList<>(List.of(item(subtraction, "MEDIUM"), item(reading, "MEDIUM")));
         AdaptiveNextQuestionResponse first = service.getNextQuestionForChild(principal, 55);
         AdaptiveNextQuestionResponse again = service.getNextQuestionForChild(principal, 55);
@@ -359,7 +359,29 @@ class AdaptiveRemediationLadderTest {
         assertEquals(1, session.getQuestionsServed());
 
         answer(first, true, 10);
-        assertThrows(IllegalStateException.class, () -> answer(first, true, 10));
+        assertThrows(IllegalStateException.class, () -> answer(first, false, 10), "a different answer comes too late");
+    }
+
+    @Test
+    void anAnswerSentAgainAfterALostReplyGetsTheSavedReplyAndCountsOnce() {
+        nextDiagnosis = ambiguousWithProbe();
+        bank = new ArrayList<>(List.of(item(subtraction, "MEDIUM"), item(reading, "MEDIUM")));
+        AdaptiveNextQuestionResponse first = service.getNextQuestionForChild(principal, 55);
+        AdaptiveAnswerResponse lost = answer(first, false, 10);
+        int misses = session.getConsecutiveMisses();
+
+        AdaptiveAnswerResponse again = answer(first, false, 10);
+
+        assertEquals("INCORRECT", again.getEvaluationStatus());
+        assertEquals(lost.getGentleHint(), again.getGentleHint());
+        assertEquals(lost.getMisconceptionTag(), again.getMisconceptionTag());
+        assertEquals(lost.getFollowUpProbe(), again.getFollowUpProbe());
+        assertEquals(lost.getRemediationLevel(), again.getRemediationLevel());
+        assertEquals(misses, session.getConsecutiveMisses());
+        verify(masteryService, times(1)).recordOutcome(any(MasteryService.Learner.class), any(), any(), any(), any(), any());
+
+        session.setStatus("PAUSED");
+        assertThrows(IllegalStateException.class, () -> answer(first, false, 10), "a pause comes first");
     }
 
     // ---- 4.3 disambiguating probe ---------------------------------------------------------------------
