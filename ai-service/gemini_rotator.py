@@ -17,6 +17,8 @@ import threading
 import time
 from typing import Dict, List, Optional
 
+from k3_rules import MODEL_TAGS
+
 
 DEFAULT_GEMINI_MODELS = [
     "gemini-2.5-flash",
@@ -33,8 +35,12 @@ MAX_OUTPUT_TOKENS = 2048
 # What every answer must look like. The service makes one kind of request: diagnose a mistake.
 DIAGNOSIS_SCHEMA = {
     "type": "OBJECT",
-    "properties": {name: {"type": "STRING"} for name in
-                   ("misconceptionTag", "whyItHappened", "isolatedMicroSkill", "gentleHint")},
+    "properties": {
+        "misconceptionTag": {"type": "STRING", "enum": MODEL_TAGS},
+        "whyItHappened": {"type": "STRING"},
+        "isolatedMicroSkill": {"type": "STRING"},
+        "gentleHint": {"type": "STRING"},
+    },
     "required": ["misconceptionTag", "whyItHappened", "isolatedMicroSkill", "gentleHint"],
 }
 

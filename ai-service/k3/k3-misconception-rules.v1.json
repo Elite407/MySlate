@@ -9,7 +9,7 @@
       "confidence": 0.95,
       "microSkill": "2-Digit Subtraction with Regrouping",
       "parentReason": "In {left} - {right}, each column took the smaller digit from the larger instead of borrowing a ten.",
-      "childHint": "Look at the ones place first. Can we take {onesR} away from {onesL}? Trade 1 ten to get more ones."
+      "childHint": "Can we take {onesR} from {onesL}? Trade 1 ten to get more ones."
     },
     "SUBTRACTION_FORGOT_BORROW": {
       "domain": "arithmetic",
@@ -30,21 +30,21 @@
       "confidence": 0.95,
       "microSkill": "2-Digit Addition with Regrouping",
       "parentReason": "In {left} + {right}, a column made 10 or more and the extra ten was not carried.",
-      "childHint": "Add the ones first. When they make a new ten, move it up to the tens place."
+      "childHint": "Did the ones make a new ten? Move it to the tens place."
     },
     "ADDITION_CARRY_CONCATENATED": {
       "domain": "arithmetic",
       "confidence": 0.94,
       "microSkill": "2-Digit Addition with Regrouping",
       "parentReason": "In {left} + {right}, each column total was written side by side instead of carrying the ten.",
-      "childHint": "Only one digit fits in each place. Carry the extra ten up to the next place."
+      "childHint": "Each place fits just one digit. Move the new ten up."
     },
     "AMBIGUOUS_REGROUPING": {
       "domain": "arithmetic",
       "confidence": 0.55,
       "microSkill": "2-Digit Subtraction with Regrouping",
       "parentReason": "In {left} - {right}, the answer {submitted} fits more than one regrouping slip. A follow-up question will tell them apart.",
-      "childHint": "Let's look at the ones place together. Try this one next."
+      "childHint": "Look at the ones with me. Then try this one."
     },
     "OPERATION_CONFUSION": {
       "domain": "arithmetic",
@@ -58,14 +58,14 @@
       "confidence": 0.90,
       "microSkill": "Tens and Ones Place Value",
       "parentReason": "The tens and ones digits were swapped ({submitted}).",
-      "childHint": "Which digit is the tens? Which is the ones? Put each in its place."
+      "childHint": "Which one shows the tens? Put the tens first."
     },
     "PLACE_VALUE_SHIFT": {
       "domain": "arithmetic",
       "confidence": 0.88,
       "microSkill": "Place Value Ones and Tens",
       "parentReason": "The answer {submitted} is off by a whole place value (ten times too big or too small).",
-      "childHint": "Count the tens and the ones carefully."
+      "childHint": "Count the tens. Then count the ones."
     },
     "COUNTING_OFF_BY_ONE": {
       "domain": "arithmetic",
@@ -100,28 +100,28 @@
       "confidence": 0.85,
       "microSkill": "Division as Equal Sharing",
       "parentReason": "For {left} / {right}, the child shared into equal groups but miscounted by one.",
-      "childHint": "Share them out one at a time, then count each group again."
+      "childHint": "Share them out one by one. Then count each group again."
     },
     "WORD_PROBLEM_WRONG_OPERATION": {
       "domain": "arithmetic",
       "confidence": 0.90,
       "microSkill": "Choosing the Operation in Word Problems",
       "parentReason": "In the story problem the child used {usedOp} when it called for {neededOp}.",
-      "childHint": "Read the story again. Are things joining, leaving, or being shared?"
+      "childHint": "Read the story once more. Do things join, leave, or get shared?"
     },
     "ARITHMETIC_COMPUTATION_SLIP": {
       "domain": "arithmetic",
       "confidence": 0.78,
       "microSkill": "Core Arithmetic Facts",
       "parentReason": "Computed {submitted} for {left} {op} {right}.",
-      "childHint": "Let's break the numbers into tens and ones and count step by step."
+      "childHint": "Split it into tens and ones. Then count each part."
     },
     "LETTER_REVERSAL_BD": {
       "domain": "literacy",
       "confidence": 0.95,
       "microSkill": "Letter Discrimination b vs d",
       "parentReason": "Reversed b and d, writing '{submitted}' for '{correct}'.",
-      "childHint": "Think of the word bed. The b has its belly on the right. The d faces left."
+      "childHint": "Think of the word bed. The b faces right and the d faces left."
     },
     "LETTER_REVERSAL_PQ": {
       "domain": "literacy",
@@ -156,7 +156,7 @@
       "confidence": 0.90,
       "microSkill": "Vowel Team '{grapheme}'",
       "parentReason": "Wrote '{written}' where '{correct}' needs the vowel team '{grapheme}'.",
-      "childHint": "Two vowels go walking here. They work together to make one sound."
+      "childHint": "Two vowels work as a team here. They make one sound."
     },
     "PHONETIC_SPELLING": {
       "domain": "literacy",
